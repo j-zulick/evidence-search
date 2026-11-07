@@ -8,6 +8,8 @@ permissions:
   security-events: write
 jobs:
   analyze:
+    # Code scanning is free for public repos; on a private repo without GitHub Advanced Security the upload fails.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     strategy:
       matrix: { language: [javascript-typescript, python] }

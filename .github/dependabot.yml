@@ -6,6 +6,11 @@ updates:
   - package-ecosystem: docker
     directories: [/gateway, /services/camoufox-reader, /services/nli-scorer]
     schedule: { interval: weekly }
+    ignore:
+      - dependency-name: node          # stay on the LTS line (24); odd-numbered Node releases are short-lived
+        update-types: [version-update:semver-major]
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
