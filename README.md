@@ -40,7 +40,7 @@ flowchart LR
   J --> E[(Evidence store<br/>hashes + WARC)]
   E --> V[verify_citation<br/>drift + NLI support]
   E --> W[Wayback copy, opt-in]
-  E --> K[Signed package export]
+  E -.-> K[Signed packages<br/>next release]
 ```
 
 A research job plans 1–5 queries and searches several engines. It reads the best sources through the reading
@@ -54,8 +54,9 @@ citation is reported as `unsupported`, never as a finding.
 ```bash
 bash scripts/setup.sh me                       # creates deploy/.env + deploy/clients.json, prints your token once
 docker compose -f deploy/compose.yaml up -d --build
-# optional:  --profile local-llm  (put a GGUF model at deploy/models/model.gguf)
-#            --profile nli        (semantic citation support, ~1 GB RAM)
+# research jobs need a model:  --profile local-llm  (put a GGUF model at deploy/models/model.gguf)
+#                              or set MODEL_MODE=free-tier / paid in deploy/.env
+# optional:                    --profile nli        (semantic citation support, ~1 GB RAM)
 ```
 
 Call a tool over HTTP:
@@ -81,7 +82,7 @@ Or add `http://127.0.0.1:8788/mcp`, with the same bearer token, as an MCP server
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 96-case route × client × tool authorization matrix) | 291 / 291 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 17 WARC / citation / signed-package cases) | 308 / 308 |
 | Browser address policy (private, link-local, metadata, NAT64, IPv4-mapped IPv6, non-web ports) | 26 / 26 |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | 97.9 % accuracy, **0 false "supported"** |
 | NLI on 300 VitaminC pairs (harder, out of domain) | 67 % (about 5 % false support), so it is used as a signal and never as a verdict on its own |
