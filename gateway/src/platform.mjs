@@ -1,0 +1,129 @@
+import { join } from 'node:path';
+import { z } from 'zod';
+import { McpServer } from '@modelcontextprotocol/server';
+import { SearchService, searchSchema } from './search.mjs';
+import { htmlPolicy } from './html-provider.mjs';
+import {ExtractionController,ExtendedReader} from './extraction.mjs';
+import { loadConfig } from '../vendor/page-analysis/src/config.js';
+import { schemas as pageSchemas } from '../vendor/page-analysis/src/schemas.js';
+import { PublicReader } from '../vendor/page-analysis/src/reader.js';
+import { Provider } from '../vendor/page-analysis/src/provider.js';
+import { Store } from '../vendor/page-analysis/src/store.js';
+import { AnalysisService } from '../vendor/page-analysis/src/service.js';
+import { createFirecrawl, FirecrawlFallbackReader } from './firecrawl-fallback.mjs';
+import { createCamoufox } from './camoufox-reader.mjs';
+import { createPlanner } from './local-planner.mjs';
+import { createClearance, ClearanceReader } from './byparr-clearance.mjs';
+import { createGoogleDirect } from './google-direct.mjs';
+import { createDdgDirect } from './ddg-direct.mjs';
+import { createEngineRouter } from './engine-router.mjs';
+import { Tracer, telemetryPolicy, resultMeta } from './trace.mjs';
+import { ResearchProfiles, profilePolicy } from './research-profiles.mjs';
+import { createResearchJobs, jobSchemas, jobDescriptions } from './research-jobs/jobs.mjs';
+import { isPublicURL } from './url-guard.mjs';
+import { applyModelMode } from './model-mode.mjs';
+
+export const descriptions = {
+  research_search: 'Search public web sources through the existing SearXNG service, with caching, engine cooldowns and site-domain checks. When routing is enabled, automatically choose up to three compatible engines by query intent and health, then fuse ranks before limiting results. Explicit engines override automatic routing. When browser routing is enabled, the engine names google and duckduckgo use the private-browser tools (labelled google_direct / duckduckgo_direct, rate limited) and automatic searches may add duckduckgo_direct; see attempts. Optional allow_html_fallback requires operator enablement and applies only to general first-page searches without explicit engines when primary returns no useful results. HTML results have unknown engines. Independent external fallback requires allow_independent_fallback=true and safesearch=0; only general first-page English requests without explicit engines/time filters are eligible. Queries are shared with the external operator only on this opt-in. Inspect status, attempts and source relevance.',
+  research_status: 'Read gateway engine cooldowns and deployment capabilities. This does not execute health checks or change the existing monitor.',
+  analyze_page: 'Ask a focused question about public HTML/text, PDF or image text. Use render=true explicitly for JavaScript pages. Returns a saved snapshot and original evidence references. No Chrome session is used.',
+  ask_saved_page: 'Ask a follow-up against this client’s saved snapshot. The snapshot is not freshly fetched.',
+  read_evidence: 'Retrieve original supporting passages from this client’s saved analysis, without a model call.',
+  search_and_read: 'Search like research_search, then read the top results (default 3, max 5) with the same safety checks as read_page, falling back to Firecrawl for thin or JavaScript pages when enabled. Returns each source separately with rank, engine, title, extractor and bounded text; failures are reported per source, never merged.',
+  plan_research: 'Turn a research question into 1-5 search queries using the private local planner model, falling back to the configured provider. Returns queries only; it does not search or read. Check planner and limitations.',
+  duckduckgo_search: 'Search DuckDuckGo through the private browser (used because DuckDuckGo challenges plain HTTP clients from this server). Rate limited (one query per ~10 s, daily cap, cooldown on challenge). Results are labelled engine=duckduckgo_direct, provenance=camoufox_browser.',
+  research_profile_search: 'Search scholarly papers (profile=papers: OpenAlex + Semantic Scholar, merged by DOI, ranked by cross-source agreement then citations/year) or code repositories (profile=github: stars, license, archived, days since push). Fixed public APIs only (no caller URLs). Each source degrades to an attempt record; OpenAlex needs RESEARCH_OPENALEX_API_KEY. Read the open-access copy before citing a paper.',
+  google_search: 'Search Google directly through a private stealth browser (separate from google_cse via SearXNG). Strictly rate limited (one query per ~20 s, daily cap, long cooldown on CAPTCHA). Results are labelled engine=google_direct, provenance=camoufox_browser. Prefer research_search; use this when Google-specific ranking matters.',
+  ...jobDescriptions,
+  read_page: 'Read bounded public HTML/text, PDF or PNG/JPEG OCR without a model. PDF/OCR extraction is automatic when available. Use render=true explicitly for JavaScript pages; renderer permits same-origin public GET resources only. Inspect coverage/truncation and OCR limitations. Private addresses, credentials and nonstandard ports are blocked.',
+};
+export const toolSchemas = {
+  research_search: searchSchema,
+  research_status: z.object({}).strict(),
+  ...pageSchemas,
+  search_and_read: searchSchema.extend({ num_read: z.number().int().min(1).max(5).default(3), max_chars: z.number().int().min(500).max(8000).default(4000) }),
+  plan_research: z.object({ question: z.string().min(3).max(2000) }).strict(),
+  duckduckgo_search: z.object({ query: z.string().min(1).max(300), num: z.number().int().min(1).max(10).default(10), region: z.string().regex(/^[a-z]{2}-[a-z]{2}$/).default('us-en') }).strict(),
+  research_profile_search: z.object({ query: z.string().trim().min(2).max(300), profile: z.enum(['papers', 'github']), num_results: z.number().int().min(1).max(20).default(8) }).strict(),
+  google_search: z.object({ query: z.string().min(1).max(300), num: z.number().int().min(1).max(10).default(10), language: z.string().regex(/^[a-z]{2}$/).default('en') }).strict(),
+  ...jobSchemas,
+  read_page: z.object({ url: z.string().min(1).max(4096), start_char: z.number().int().min(0).max(2097152).default(0), max_chars: z.number().int().min(100).max(12000).default(6000), render:z.boolean().default(false) }).strict(),
+};
+export function createPlatform(env = process.env, { searchService, pageFactory } = {}) {
+  // MODEL_MODE applies only when set, so an unset deployment behaves exactly as before (provider.env as configured).
+  const modelMode = env.MODEL_MODE ? applyModelMode(env) : null;
+  if (modelMode) env = modelMode.env;
+  const modelSummary = modelMode ? modelMode.summary : { mode: 'unset', cost: env.PAGE_ANALYSIS_BASE_URL ? 'metered' : 'none' };
+  const root = env.RESEARCH_STATE_DIR || './state';
+  const search = searchService || new SearchService({ url: env.SEARXNG_URL || 'http://searxng:8080', stateDir: join(root, 'search'), engines: (env.RESEARCH_ENGINES || 'brave,bing').split(',').map(s=>s.trim()).filter(Boolean), htmlPolicy: htmlPolicy(env), independentEnabled:env.RESEARCH_INDEPENDENT_ENABLED==='true',routingEnabled:env.RESEARCH_ROUTING_ENABLED==='true' });
+  const extraction=env.RESEARCH_WORKER_SOCKET ? new ExtractionController({workerSocket:env.RESEARCH_WORKER_SOCKET,brokerSocket:env.RESEARCH_BROKER_SOCKET}) : null;
+  const extractionReady=extraction?.start();extractionReady?.catch(()=>{});
+  const firecrawl=createFirecrawl(env); const camoufox=createCamoufox(env); const planner=createPlanner(env); const clearance=createClearance(env); const google=createGoogleDirect(env, clearance); const ddgDirect=createDdgDirect(env); const router=createEngineRouter({ env, search, google, ddg: ddgDirect }); const tracer=new Tracer({ policy: telemetryPolicy(env) }); const profiles=env.RESEARCH_PROFILES_ENABLED === 'false' ? null : new ResearchProfiles({ policy: profilePolicy(env) });
+  const jobs = env.RESEARCH_JOBS_ENABLED === 'false' ? null : createResearchJobs({ env, call: (c, n, a, s) => call(c, n, a, s), modelSummary });
+  if (jobs && env.RESEARCH_STATE_DIR) { try { jobs.init(); } catch {} }   // run startup recovery when a state dir is configured
+  const pages = new Map();
+  function pageFor(clientID) {
+    if (!/^[a-z0-9_-]{1,60}$/.test(clientID)) throw Error('invalid_client');
+    if (!pages.has(clientID)) {
+      if (pages.size >= 16) throw Error('client_limit');
+      const config = loadConfig({ ...env, PAGE_ANALYSIS_NAMESPACE: clientID, PAGE_ANALYSIS_DATA_DIR: join(root, 'clients', clientID) });
+      const store = new Store(config), baseReader = extraction ? new ExtendedReader(config,extraction) : new PublicReader(config), ladder = (firecrawl || camoufox) ? new FirecrawlFallbackReader(baseReader, firecrawl, { camoufox, urlCheck: isPublicURL }) : baseReader, reader = clearance ? new ClearanceReader(ladder, clearance, { urlCheck: isPublicURL }) : ladder;
+      const service = pageFactory ? pageFactory(config, store, reader) : new AnalysisService({ config, store, reader, provider: new Provider(config) });
+      pages.set(clientID, { config, store, reader, service });
+    }
+    return pages.get(clientID);
+  }
+  // telemetry-20261110: one metadata-only span per tool call (incl. research-job agent calls); no-op unless RESEARCH_OTLP_ENDPOINT is set.
+  async function call(clientID, name, input, signal) {
+    return tracer.span('tool.' + String(name).slice(0, 40), { tool: String(name).slice(0, 40), client: tracer.hashClient(clientID) }, () => callInner(clientID, name, input, signal), r => resultMeta(String(name), input, r));
+  }
+  async function callInner(clientID, name, input, signal) {
+    try {
+      if (!toolSchemas[name]) return { status: 'unknown_tool', error: true };
+      const args = toolSchemas[name].parse(input);
+      if(extractionReady)await extractionReady;
+      if(args.render && !extraction)return {status:'rendering_unavailable',error:true};
+      if (Object.hasOwn(jobSchemas, name)) return jobs ? await jobs.handle(clientID, name, args) : { status: 'jobs_disabled', error: true };
+      if (name === 'plan_research') return planner ? await planner.plan(args.question, { signal }) : { status: 'planner_disabled', error: true };
+      if (name === 'duckduckgo_search') return ddgDirect ? await ddgDirect.search(args, { signal }) : { status: 'engine_unavailable', error: true };
+      if (name === 'google_search') return google ? await google.search(args, { signal }) : { status: 'engine_unavailable', error: true };
+      if (name === 'research_profile_search') return profiles ? await profiles.search(args) : { status: 'profiles_disabled', error: true };
+      if (name === 'research_search') return await router.search(args, clientID, signal);
+      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: '0.1.0', search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google_direct:google?.status() || {enabled:false}, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken) } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
+      const page = pageFor(clientID);
+      if (name === 'search_and_read') {
+        const { num_read, max_chars, ...searchArgs } = args;
+        const found = await router.search(searchSchema.parse(searchArgs), clientID, signal);
+        const sources = [];
+        for (const [i, r] of (found.results || []).slice(0, num_read).entries()) {
+          const base = { rank: i + 1, url: r.url, title: r.title ?? null, engines: Array.isArray(r.engines) ? r.engines : (r.engine ? [r.engine] : []), published_date: r.published_date ?? null, snippet: r.content ?? null };
+          if (signal?.aborted) { sources.push({ ...base, status: 'cancelled' }); continue; }
+          try { const p = await page.reader.read(r.url, signal, { allowLargeText: true }); sources.push({ ...base, status: 'ok', final_url: p.final_url, extractor: p.coverage?.extractor || 'native', text: p.text.slice(0, max_chars), truncated: p.text.length > max_chars, limitations: p.limitations }); }
+          catch (e) { sources.push({ ...base, status: e.code || 'read_failed' }); }
+        }
+        const ok = sources.filter(x => x.status === 'ok').length;
+        return { status: !sources.length ? (found.status || 'no_results') : ok === sources.length ? 'ok' : ok ? 'partial' : 'failed', search_status: found.status, fetched_at: new Date().toISOString(), sources };
+      }
+      if (name === 'read_page') {
+        const result = await page.reader.read(args.url, signal, { allowLargeText: true,render:args.render });
+        return { status: 'ok', source_url: result.source_url, final_url: result.final_url, title: result.title, coverage:result.coverage, content_hash: result.content_hash, fetched_at: new Date().toISOString(), text: result.text.slice(args.start_char, args.start_char + args.max_chars), start_char: args.start_char, next_char: args.start_char + args.max_chars < result.text.length ? args.start_char + args.max_chars : null, limitations: result.limitations };
+      }
+      return await page.service.call(name, args, signal);
+    } catch (e) {
+      const codes = ['query_too_short', 'unknown_profile', 'engine_not_allowed', 'engine_unavailable', 'time_range_not_supported', 'category_not_supported', 'unsupported_site_operator', 'client_limit', 'backpressure', 'daily_job_limit', 'idempotency_conflict', 'report_tampered'];
+      return { status: e instanceof z.ZodError ? 'invalid_arguments' : codes.includes(e.message) ? e.message : ['extraction_failed','worker_busy','blocked_url','page_too_large','page_http_error','unsupported_content','empty_page','read_error','dns_error','redirect_limit'].includes(e.code) ? e.code : e.name === 'TimeoutError' ? 'read_timeout' : 'operation_failed', error: true, message: 'Request could not be completed. Check arguments and service availability; no raw upstream error or credential is included.' };
+    }
+  }
+  function mcp(clientID, allowedTools = Object.keys(toolSchemas)) {
+    const server = new McpServer({ name: 'research-platform', version: '0.1.0' }, { instructions: 'Use research_search for public discovery, analyze_page for focused reading and read_evidence for citations. Check relevance, degraded engines and snapshot freshness. No personal browser or private account access is available.' });
+    for (const [name, inputSchema] of Object.entries(toolSchemas)) {
+      if (!allowedTools.includes(name)) continue;
+      server.registerTool(name, { inputSchema, description: descriptions[name], annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export'].includes(name) } }, async (args, ctx) => {
+        const result = await call(clientID, name, args, ctx?.mcpReq?.signal);
+        return { isError: Boolean(result.error), content: [{ type: 'text', text: JSON.stringify(result) }] };
+      });
+    }
+    return server;
+  }
+  return { call, mcp, search, jobs, tracer, close() { void tracer.flush(); jobs?.close();extraction?.close();search.close(); for (const p of pages.values()) p.store.close(); } };
+}

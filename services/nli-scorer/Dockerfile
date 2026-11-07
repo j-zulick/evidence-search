@@ -1,0 +1,16 @@
+# nli-scorer (support-20261110 / D5): CPU NLI cross-encoder for verify_citation support scoring.
+# Model weights are baked in at build time; at runtime the service makes no outbound requests (HF offline).
+FROM python:3.12-slim
+ARG NLI_MODEL=MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli
+ENV NLI_MODEL=${NLI_MODEL} HF_HOME=/opt/hf PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir transformers==5.22.2 sentencepiece==0.2.3 protobuf==7.36.2
+COPY nli_scorer.py test_nli_scorer.py /srv/
+RUN python -c "from transformers import AutoTokenizer, AutoModelForSequenceClassification as M; import os; n=os.environ['NLI_MODEL']; AutoTokenizer.from_pretrained(n); M.from_pretrained(n)" \
+ && python -m unittest /srv/test_nli_scorer.py && useradd -r -u 10001 nli && chmod -R a+rX /opt/hf /srv
+ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=2
+USER nli
+WORKDIR /srv
+EXPOSE 8795
+HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8795/healthz',timeout=4)"
+CMD ["python", "nli_scorer.py", "serve", "--host", "0.0.0.0", "--port", "8795"]

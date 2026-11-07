@@ -1,0 +1,53 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: gateway } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: gateway/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: node --test --test-reporter=spec test/*.test.mjs
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Camoufox address policy (no browser needed)
+        run: python services/camoufox-reader/test_policy.py services/camoufox-reader/server.py
+      - name: NLI verdict logic (fake model)
+        working-directory: services/nli-scorer
+        run: python -m unittest test_nli_scorer
+      - name: Benchmark kit (scorer, adapters, fault injection)
+        working-directory: bench
+        run: python -m unittest tests/test_bench.py
+
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [gateway, services/camoufox-reader]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: { context: "${{ matrix.image }}", push: false }
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

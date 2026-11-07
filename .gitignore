@@ -1,0 +1,11 @@
+node_modules/
+__pycache__/
+*.pyc
+.env
+deploy/.env
+deploy/clients.json
+deploy/models/
+secrets/
+state/
+*.warc.gz
+.DS_Store

@@ -1,0 +1,23 @@
+{
+  "name": "evidence-search-gateway",
+  "version": "0.1.0",
+  "description": "MCP/HTTP research gateway: routed search, SSRF-safe reading, research jobs with exact-quote citations, WARC evidence and citation re-verification.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "stdio": "node src/stdio.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.3.1",
+    "@modelcontextprotocol/node": "2.1.1",
+    "ipaddr.js": "2.2.0",
+    "node-html-markdown": "2.0.0",
+    "node-html-parser": "9.0.5",
+    "zod": "4.6.7"
+  }
+}

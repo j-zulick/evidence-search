@@ -1,0 +1,70 @@
+{
+ "total_count": 45,
+ "items": [
+  {
+   "full_name": "ArchiveBox/ArchiveBox",
+   "html_url": "https://github.com/ArchiveBox/ArchiveBox",
+   "description": "🗃 Open source self-hosted web archiving. Takes URLs/browser history/bookmarks/Pocket/Pinboard/etc., saves HTML, JS, PDFs, media, and more...",
+   "stargazers_count": 28972,
+   "forks_count": 1629,
+   "pushed_at": "2026-11-03T19:38:04Z",
+   "archived": false,
+   "fork": false,
+   "language": "Python",
+   "topics": ["archivebox", "backups", "bookmark-archiver", "browser-bookmarks", "chromium", "digipres", "firefox", "headless-browser", "internet-archiving", "pinboard", "pocket", "python", "rss", "self-hosted", "singlefile", "warc", "wayback-machine", "web-archiving", "wget", "youtube-dl"],
+   "license": {"key": "mit", "name": "MIT License", "spdx_id": "MIT", "url": "https://api.github.com/licenses/mit", "node_id": "MDc6TGljZW5zZTEz"}
+  },
+  {
+   "full_name": "webrecorder/warcio",
+   "html_url": "https://github.com/webrecorder/warcio",
+   "description": "Streaming WARC/ARC library for fast web archive IO",
+   "stargazers_count": 484,
+   "forks_count": 77,
+   "pushed_at": "2026-10-28T19:06:45Z",
+   "archived": false,
+   "fork": false,
+   "language": "Python",
+   "topics": ["python", "pywb", "warc", "web-archives", "web-archiving"],
+   "license": {"key": "apache-2.0", "name": "Apache License 2.0", "spdx_id": "Apache-2.0", "url": "https://api.github.com/licenses/apache-2.0", "node_id": "MDc6TGljZW5zZTI="}
+  },
+  {
+   "full_name": "harvard-lil/warc-gpt",
+   "html_url": "https://github.com/harvard-lil/warc-gpt",
+   "description": "WARC + AI - Experimental Retrieval Augmented Generation Pipeline for Web Archive Collections.",
+   "stargazers_count": 281,
+   "forks_count": 28,
+   "pushed_at": "2025-02-11T17:46:55Z",
+   "archived": false,
+   "fork": false,
+   "language": "Python",
+   "topics": ["ai", "rag", "warc", "webarchiving"],
+   "license": {"key": "mit", "name": "MIT License", "spdx_id": "MIT", "url": "https://api.github.com/licenses/mit", "node_id": "MDc6TGljZW5zZTEz"}
+  },
+  {
+   "full_name": "chfoo/warcat",
+   "html_url": "https://github.com/chfoo/warcat",
+   "description": "Tool and library for handling Web ARChive (WARC) files.",
+   "stargazers_count": 168,
+   "forks_count": 20,
+   "pushed_at": "2024-10-11T09:28:20Z",
+   "archived": false,
+   "fork": false,
+   "language": "Python",
+   "topics": ["python"],
+   "license": {"key": "gpl-3.0", "name": "GNU General Public License v3.0", "spdx_id": "GPL-3.0", "url": "https://api.github.com/licenses/gpl-3.0", "node_id": "MDc6TGljZW5zZTk="}
+  },
+  {
+   "full_name": "webrecorder/warcit",
+   "html_url": "https://github.com/webrecorder/warcit",
+   "description": "Convert Directories, Files and ZIP Files to Web Archives (WARC)",
+   "stargazers_count": 102,
+   "forks_count": 17,
+   "pushed_at": "2026-08-28T19:43:52Z",
+   "archived": false,
+   "fork": false,
+   "language": "Python",
+   "topics": [],
+   "license": {"key": "apache-2.0", "name": "Apache License 2.0", "spdx_id": "Apache-2.0", "url": "https://api.github.com/licenses/apache-2.0", "node_id": "MDc6TGljZW5zZTI="}
+  }
+ ]
+}

@@ -1,0 +1,74 @@
+import http from 'node:http';
+import { readFileSync } from 'node:fs';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { NodeStreamableHTTPServerTransport, hostHeaderValidation, originValidation } from '@modelcontextprotocol/node';
+import { createPlatform, toolSchemas } from './platform.mjs';
+
+const hash = s => createHash('sha256').update(s).digest();
+export function loadClients(path) {
+  const clients = JSON.parse(readFileSync(path, 'utf8'));
+  if (!Array.isArray(clients) || !clients.length || clients.length > 16) throw Error('invalid_clients');
+  const ids = new Set(), hashes = new Set();
+  for (const c of clients) {
+    if (!/^[a-z0-9_-]{1,60}$/.test(c.id) || !/^[a-f0-9]{64}$/.test(c.token_sha256) || ids.has(c.id) || hashes.has(c.token_sha256) || !Array.isArray(c.tools) || c.tools.some(t => !Object.hasOwn(toolSchemas,t))) throw Error('invalid_clients');
+    ids.add(c.id); hashes.add(c.token_sha256);
+  }
+  return clients;
+}
+export function createHttpService({ clients, platform, allowedHosts = ['localhost','127.0.0.1'], maxPerMinute = 30 }) {
+  const validateHost = hostHeaderValidation(allowedHosts), validateOrigin = originValidation(allowedHosts);
+  const windows = new Map(), envelopes=new Map(), controls=new Map(); let active = 0;
+  const admit=(map,id,limit)=>{const now=Date.now();let w=map.get(id);if(!w||w.until<now){w={until:now+60000,count:0};map.set(id,w);}return ++w.count<=limit;};
+  const send = (res, code, data) => { res.writeHead(code, { 'Content-Type':'application/json', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff' }); res.end(JSON.stringify(data)); };
+  return http.createServer(async (req,res) => {
+    try {
+      if (!validateHost(req,res) || !validateOrigin(req,res)) return;
+      if (req.url === '/healthz' && req.method === 'GET') return send(res,200,{ status:'alive', version:'0.1.0', upstream_health:'not_checked' });
+      const match = /^Bearer ([A-Za-z0-9_-]{32,200})$/.exec(req.headers.authorization || '');
+      const tokenHash = hash(match?.[1] || '');
+      const client = match && clients.find(c => timingSafeEqual(tokenHash,Buffer.from(c.token_sha256,'hex')));
+      if (!client) { res.setHeader('WWW-Authenticate','Bearer realm="research-platform"'); return send(res,401,{error:'unauthorized'}); }
+      if (!admit(envelopes,client.id,180) || active>=4) { res.setHeader('Retry-After','30'); return send(res,429,{error:'busy'}); }
+      if (req.url !== '/mcp' && req.url !== '/v1/call') return send(res,404,{error:'not_found'});
+      if (req.method !== 'POST') return send(res,405,{error:'method_not_allowed'});
+      if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return send(res,415,{error:'json_required'});
+      active++; let released=false;
+      const release=()=>{if(!released){active--;released=true;}};
+      res.once('close',release);
+      let body;
+      try {
+        const chunks=[];let n=0;
+        for await (const chunk of req) { n+=chunk.length;if(n>16384){send(res,413,{error:'body_too_large'});return;}chunks.push(chunk); }
+        try { body=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'invalid_json'}); }
+        const control=req.url==='/mcp' && !Array.isArray(body) && ['initialize','tools/list','notifications/initialized'].includes(body?.method);
+        if(!admit(control?controls:windows,client.id,control?120:maxPerMinute)){res.setHeader('Retry-After','30');return send(res,429,{error:'busy'});}
+        if (req.url==='/v1/call') {
+          if (!body || typeof body.tool!=='string' || !client.tools.includes(body.tool)) return send(res,403,{error:'tool_not_allowed'});
+          return send(res,200,await platform.call(client.id,body.tool,body.arguments || {}));
+        }
+        if (Array.isArray(body)) return send(res,400,{error:'batch_not_supported'});
+        if (body?.method==='tools/call' && !client.tools.includes(body.params?.name)) return send(res,403,{error:'tool_not_allowed'});
+        const server=platform.mcp(client.id,client.tools);
+        const transport=new NodeStreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
+        await server.connect(transport);
+        res.once('close',()=>{void server.close().catch(()=>{});});
+        await transport.handleRequest(req,res,body);
+      } finally { if(res.writableEnded)release(); }
+    } catch { if(!res.headersSent)send(res,500,{error:'request_failed'});else res.end(); }
+  });
+}
+export function start(env=process.env) {
+  const clients=loadClients(env.RESEARCH_CLIENTS_FILE || './secrets/clients.json');
+  const platform=createPlatform(env);
+  const allowedHosts=(env.RESEARCH_ALLOWED_HOSTS || 'localhost,127.0.0.1').split(',').map(x=>x.trim());
+  const server=createHttpService({clients,platform,allowedHosts});
+  server.requestTimeout=200000;server.headersTimeout=10000;
+  server.listen(Number(env.PORT || 8788),env.RESEARCH_BIND || '127.0.0.1',()=>process.stderr.write('Research service listening; credentials are not logged.\n'));
+  const shutdown=()=>server.close(()=>{platform.close();process.exit(0);});
+  process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
+  return {server,platform};
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  try { start(); } catch { process.stderr.write('Research service: invalid configuration.\n');process.exitCode=1; }
+}
