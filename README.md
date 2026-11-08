@@ -1,5 +1,10 @@
 # Evidence Search
 
+[![ci](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml)
+![license](https://img.shields.io/badge/license-Apache--2.0-blue)
+![node](https://img.shields.io/badge/node-24-green)
+![MCP](https://img.shields.io/badge/MCP-18%20tools-purple)
+
 **A self-hosted research engine whose citations can be re-checked later.**
 Search finds candidates; scraping produces evidence.
 
@@ -137,7 +142,9 @@ docs/                    architecture, evidence format, design decisions, exampl
 
 ## Design decisions
 
-The reasoning behind the main choices is in [docs/DESIGN-DECISIONS.md](docs/DESIGN-DECISIONS.md):
+The one-page story (problem, decisions, what broke in production, results) is
+[docs/CASE-STUDY.md](docs/CASE-STUDY.md). The reasoning behind each choice is in
+[docs/DESIGN-DECISIONS.md](docs/DESIGN-DECISIONS.md):
 
 - why the agent runs its own search stack instead of a search API;
 - why citations are exact quotes plus WARC instead of URLs;
@@ -150,6 +157,10 @@ v0.2. It runs privately on a few small DigitalOcean droplets, serves MCP clients
 behind a login. See [CHANGELOG.md](CHANGELOG.md).
 Roadmap: hosted multi-user mode (OAuth for MCP, per-user quotas), domain profiles (vehicle listings, company and role
 research), and the published benchmark.
+
+## Author
+
+Built and operated by [Joseph Zulick](https://github.com/j-zulick).
 
 ## License
 
