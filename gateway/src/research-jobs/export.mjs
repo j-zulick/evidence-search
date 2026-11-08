@@ -11,7 +11,7 @@ export function canonicalJSON(v) {
 }
 export const reportHash = r => createHash('sha256').update(canonicalJSON(r), 'utf8').digest('hex');
 export function verifyReport(report, expected) { if (!report || !expected || reportHash(report) !== expected) throw Error('report_tampered'); }
-export const safeExportName = (jobId, ext) => { if (!/^rj_[a-f0-9]{24}$/.test(jobId) || !['md', 'json', 'docx'].includes(ext)) throw Error('unsafe_export_name'); return `${jobId}.${ext}`; };
+export const safeExportName = (jobId, ext) => { if (!/^rj_[a-f0-9]{24}$/.test(jobId) || !['md', 'json', 'docx', 'tar'].includes(ext)) throw Error('unsafe_export_name'); return `${jobId}.${ext}`; };
 
 const mdEsc = s => String(s ?? '').replace(/([\\`*_[\]<>|])/g, '\\$1');
 const mdQuote = s => String(s).split('\n').map(l => '> ' + mdEsc(l)).join('\n');

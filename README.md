@@ -38,6 +38,9 @@ someone else, and offline.
 - **Re-verifiable.** `verify_citation` re-reads the live page and reports what changed: `unchanged`,
   `changed_quote_present`, `quote_removed`, `page_gone`, `blocked_now`, and more. It also scores whether the passage
   really supports the claim, using an NLI model, with an optional local-LLM tie-break.
+- **Portable proof.** `research_export format=package` produces one `.tar`: the report, every evidence record and
+  WARC capture, and an Ed25519-signed SHA-256 manifest. Anyone can verify it offline with no dependencies:
+  `node gateway/bin/verify-package.mjs report.tar publisher.pub.pem`. One edited byte, missing file or extra file fails.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
 - **MCP-native.** Claude, ChatGPT, Cursor or any MCP client can call the same 18 tools. Plain HTTP works too, and a
@@ -64,6 +67,7 @@ flowchart LR
   J --> E[(Evidence store<br/>hashes + WARC)]
   E --> V[verify_citation<br/>drift + NLI support]
   E --> W[Wayback copy, opt-in]
+  E --> K[Signed package export<br/>verify offline]
 ```
 
 A research job plans 1–5 queries and searches several engines. It reads the best sources through the reading
@@ -133,7 +137,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 17 WARC / citation / signed-package cases) | 323 / 323 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 324 / 324 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 8 / 8 and 14 / 14 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |

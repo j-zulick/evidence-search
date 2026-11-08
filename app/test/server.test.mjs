@@ -19,7 +19,7 @@ function fakeGateway({ authFail = false } = {}) {
       if (tool === 'research_report') return { status: 'ok', report: { summary: 'S', findings: [] } };
       if (tool === 'research_cancel') return { status: 'ok', cancel_state: 'requested' };
       if (tool === 'verify_citation') return { status: 'ok', drift: 'unchanged', quote: { status: 'present_at_locator' } };
-      if (tool === 'research_export') return args.format === 'docx' ? { status: 'ok', encoding: 'base64', content: Buffer.from('PK-docx').toString('base64') } : { status: 'ok', encoding: 'utf8', content: '# Report' };
+      if (tool === 'research_export') return args.format === 'docx' || args.format === 'package' ? { status: 'ok', encoding: 'base64', content: Buffer.from('PK-docx').toString('base64') } : { status: 'ok', encoding: 'utf8', content: '# Report' };
       return { status: 'unknown_tool', error: true };
     },
   };
@@ -85,6 +85,8 @@ test('report, cancel, verify (live by default) and exports map to the right tool
   assert.equal(md.headers.get('content-disposition'), `attachment; filename="${ID}.md"`); assert.equal(await md.text(), '# Report');
   const dx = await fetch(`${base}/api/jobs/${ID}/export?format=docx`);
   assert.equal(Buffer.from(await dx.arrayBuffer()).toString(), 'PK-docx');
+  const pk = await fetch(`${base}/api/jobs/${ID}/export?format=package`);
+  assert.equal(pk.headers.get('content-type'), 'application/x-tar'); assert.equal(pk.headers.get('content-disposition'), `attachment; filename="${ID}.tar"`);
   assert.equal((await fetch(`${base}/api/jobs/${ID}/export?format=exe`)).status, 400);
 });
 

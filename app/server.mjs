@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const JOB = /^rj_[a-f0-9]{24}$/;
 const SRC = /^S\d{1,4}$/;
-const FORMATS = { markdown: ['text/markdown; charset=utf-8', 'md'], json: ['application/json', 'json'], docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'] };
+const FORMATS = { markdown: ['text/markdown; charset=utf-8', 'md'], json: ['application/json', 'json'], docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'], package: ['application/x-tar', 'tar'] };
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'partial']);
 const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],

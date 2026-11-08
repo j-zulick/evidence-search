@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.0 — Portable proof
+
+### Added
+- **Signed evidence packages.** `research_export format=package` produces one deterministic ustar archive: the
+  report, every evidence record and WARC capture, the signer's public key and an Ed25519-signed SHA-256 manifest.
+  Without `RESEARCH_SIGNING_KEY_FILE` the export is refused; there are no unsigned packages.
+- **`gateway/bin/verify-package.mjs` reads the `.tar` directly** (or an extracted folder). It checks the signature,
+  every hash, missing and unlisted files and the WARC digests, and prints the signer fingerprint.
+- **Web app:** a "Signed package" download next to the other exports.
+- **Dependency-free tar writer and reader** (`src/citations/tar.mjs`). They reject unsafe paths, links and bad
+  checksums.
+
 ## v0.3.0 — Measured
 
 ### Added

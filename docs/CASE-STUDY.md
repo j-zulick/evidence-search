@@ -55,8 +55,8 @@ Running the system for real surfaced problems that unit tests didn't:
 
 ## What's next
 
-- Signed evidence packages through `research_export`. The library and offline verifier are done; key management is
-  what's left.
+- Publish the signer key fingerprint, so packages can be checked for identity as well as integrity. Packages
+  themselves ship in v0.4.
 - The published benchmark against GPT Researcher, Open Deep Research, deep-research and STORM: same model,
   fault-injected web, losses included.
 - Domain profiles on the same engine: vehicle listings (structured extraction with Crawlee) and company and role
