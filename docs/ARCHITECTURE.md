@@ -67,7 +67,9 @@ PDF and image OCR run in a separate worker with no network access when it is con
    SHA-256 of the cleaned text, and a WARC/1.1 capture;
 4. asks the model for findings with exact quotes, then validates every quote against the stored text (see
    [EVIDENCE.md](EVIDENCE.md));
-5. returns the report: findings, contradictions, gaps, uncertainty, sources, failures and the stop reason.
+5. if `depth` > 1, runs follow-up rounds: the draft's `follow_up_queries` (new ones only) are searched and read
+   within the remaining budget, then the report is re-synthesized. Rounds stop early when nothing new is found;
+6. returns the report: findings, contradictions, gaps, uncertainty, sources, failures and the stop reason.
 
 Jobs survive restarts (SQLite plus startup recovery), report progress for streaming UIs, can be cancelled, and
 accept idempotency keys.

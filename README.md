@@ -70,7 +70,8 @@ flowchart LR
   E --> K[Signed package export<br/>verify offline]
 ```
 
-A research job plans 1–5 queries and searches several engines. It reads the best sources through the reading
+A research job plans 1–5 queries (previewable in the web app) and searches several engines. With `depth` 2–3 it runs
+follow-up rounds on the gaps its draft identifies. It reads the best sources through the reading
 ladder and saves each read as evidence. Then the model drafts findings that cite exact quotes. Every quote is located
 character-for-character in the stored text: quotes that aren't found are rejected, and a finding left without a valid
 citation is reported as `unsupported`, never as a finding.
@@ -137,8 +138,8 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 326 / 326 |
-| Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 8 / 8 and 14 / 14 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 327 / 327 |
+| Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
 | Encrypted backup, then restore into isolated network-less containers (jobs DB, evidence, WARC, search index) | restore drill passes; a restored gateway serves a saved passage |

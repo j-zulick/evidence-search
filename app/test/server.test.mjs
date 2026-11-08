@@ -17,6 +17,7 @@ function fakeGateway({ authFail = false } = {}) {
         return { status: 'ok', state: polls >= 2 ? 'completed' : 'running', usage: { searches: 1, pages: 1, model_calls: 1 }, events: evs };
       }
       if (tool === 'research_report') return { status: 'ok', report: { summary: 'S', findings: [] } };
+      if (tool === 'plan_research') return { status: 'ok', planner: 'local', queries: ['q1', 'q2'] };
       if (tool === 'research_cancel') return { status: 'ok', cancel_state: 'requested' };
       if (tool === 'verify_citation') return { status: 'ok', drift: 'unchanged', quote: { status: 'present_at_locator' } };
       if (tool === 'research_export') return args.format === 'docx' || args.format === 'package' ? { status: 'ok', encoding: 'base64', content: Buffer.from('PK-docx').toString('base64') } : { status: 'ok', encoding: 'utf8', content: '# Report' };
@@ -54,6 +55,16 @@ test('start validates input, forwards only allowed budgets, and requires the CSR
   assert.equal((await post('/api/jobs', { objective: 'hello there' }, { origin: 'https://evil.example' })).status, 403);
   const sameHost = new URL(base).host;
   assert.equal((await post('/api/jobs', { objective: 'hello there' }, { origin: 'https://' + sameHost.replace(/:\d+$/, '') })).status, 200);
+});
+
+test('plan preview calls plan_research with the question; depth is forwarded only when valid', async t => {
+  const gw = fakeGateway(); const { base, post } = await serve(t, gw);
+  const r = await post('/api/plan', { objective: 'What changed in PEP 779?' });
+  assert.equal(r.status, 200); assert.deepEqual((await r.json()).queries, ['q1', 'q2']);
+  assert.deepEqual(gw.calls.at(-1), { tool: 'plan_research', args: { question: 'What changed in PEP 779?' } });
+  assert.equal((await fetch(base + '/api/plan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"objective":"hello there"}' })).status, 403);
+  await post('/api/jobs', { objective: 'hello there friend', depth: 3 }); assert.equal(gw.calls.at(-1).args.depth, 3);
+  await post('/api/jobs', { objective: 'hello there friend', depth: 9 }); assert.ok(!('depth' in gw.calls.at(-1).args));
 });
 
 test('ids are validated before any gateway call (no path traversal into tool args)', async t => {

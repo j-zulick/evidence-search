@@ -101,6 +101,14 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
       const path = url.pathname;
       if (req.method === 'GET' && files[path]) { const [b, t] = files[path]; res.writeHead(200, { 'content-type': t, 'cache-control': 'no-cache', ...SECURITY_HEADERS }); return res.end(b); }
       if (req.method === 'GET' && path === '/healthz') return send(res, 200, { status: 'alive' });
+      if (path === '/api/plan') {   // plan preview: the queries the planner would run, before starting a job
+        if (req.method !== 'POST') return send(res, 405, { status: 'method_not_allowed' });
+        if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+        const b = await readJSON(req);
+        const question = typeof b.objective === 'string' ? b.objective.trim() : '';
+        if (question.length < 5 || question.length > 2000) return send(res, 400, { status: 'invalid_objective' });
+        return fromGateway(res, await gateway.call('plan_research', { question }));
+      }
       const m = /^\/api\/jobs(?:\/([^/]+))?(?:\/(events|cancel|report|verify|export))?$/.exec(path);
       if (!m) return send(res, 404, { status: 'not_found' });
       const [, id, action] = m;
@@ -115,6 +123,7 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
         if (Number.isInteger(b.max_pages) && b.max_pages >= 1 && b.max_pages <= 20) budgets.max_pages = b.max_pages;
         if (Number.isInteger(b.max_seconds) && b.max_seconds >= 30 && b.max_seconds <= 300) budgets.max_seconds = b.max_seconds;
         const args = { objective, budgets };
+        if (Number.isInteger(b.depth) && b.depth >= 1 && b.depth <= 3) args.depth = b.depth;
         if (typeof b.idempotency_key === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(b.idempotency_key)) args.idempotency_key = b.idempotency_key;
         return fromGateway(res, await gateway.call('research_start', args));
       }

@@ -28,7 +28,18 @@
             <option value="8" selected>8 · standard</option>
             <option value="15">15 · thorough</option>
           </select>
+          <label for="depth">Depth</label>
+          <select id="depth" name="depth">
+            <option value="1">1 · single pass</option>
+            <option value="2" selected>2 · one follow-up round</option>
+            <option value="3">3 · two follow-up rounds</option>
+          </select>
+          <button type="button" id="plan-btn" class="ghost">Preview plan</button>
           <button type="submit" id="start-btn" class="primary">Research</button>
+        </div>
+        <div id="plan" class="plan" hidden aria-live="polite">
+          <p class="small muted" id="plan-note"></p>
+          <ol id="plan-list" class="plain"></ol>
         </div>
         <p id="form-error" class="error" role="alert" hidden></p>
       </form>

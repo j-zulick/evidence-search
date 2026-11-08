@@ -49,13 +49,28 @@
     $('start-btn').disabled = true;
     try {
       const key = 'ui' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-      const r = await api('api/jobs', { method: 'POST', body: JSON.stringify({ objective: q, max_pages: Number($('pages').value), idempotency_key: key }) });
+      const r = await api('api/jobs', { method: 'POST', body: JSON.stringify({ objective: q, max_pages: Number($('pages').value), depth: Number($('depth').value), idempotency_key: key }) });
       store.add(r.job_id, q); renderHistory();
       location.hash = 'job=' + r.job_id;
     } catch (x) {
       err.textContent = x.message === 'rate_limited' ? 'Too many requests. Wait a minute and try again.' : 'Could not start the job (' + x.message + ').';
       err.hidden = false;
     } finally { $('start-btn').disabled = false; }
+  }
+
+  async function previewPlan() {
+    const q = $('objective').value.trim(), err = $('form-error');
+    err.hidden = true;
+    if (q.length < 5) { err.textContent = 'Please enter a question of at least 5 characters.'; err.hidden = false; $('objective').focus(); return; }
+    $('plan-btn').disabled = true; $('plan-btn').textContent = 'Planning…';
+    try {
+      const p = await api('api/plan', { method: 'POST', body: JSON.stringify({ objective: q }) });
+      $('plan-list').replaceChildren(...(p.queries || []).map(x => el('li', { text: x })));
+      const who = { local: 'the local model', fallback_provider: 'the fallback model', passthrough: 'no planner (your question as-is)' }[p.planner] || p.planner;
+      $('plan-note').textContent = `The first round will search these queries (planned by ${who}). Follow-up rounds add queries for gaps the draft finds.`;
+      $('plan').hidden = false;
+    } catch (x) { err.textContent = 'Could not preview the plan (' + x.message + ').'; err.hidden = false; }
+    finally { $('plan-btn').disabled = false; $('plan-btn').textContent = 'Preview plan'; }
   }
 
   function openJob(id) {
@@ -176,6 +191,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     $('ask-form').addEventListener('submit', start);
     $('cancel-btn').addEventListener('click', cancel);
+    $('plan-btn').addEventListener('click', previewPlan);
     window.addEventListener('hashchange', route);
     window.addEventListener('online', () => { if (current && !es) connect(lastSeq); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && current && !es && $('report').hidden) connect(lastSeq); });

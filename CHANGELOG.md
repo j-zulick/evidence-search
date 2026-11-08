@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.0 — Deeper research
+
+### Added
+- **Research depth** (`research_start depth: 1–3`, default 2). Each follow-up round searches the gaps the draft names
+  (new queries only), reads within the remaining budget and re-synthesizes. It stops early when nothing new turns up.
+- **Plan preview in the web app.** See the queries the planner will run before starting, and pick the depth.
+
 ## v0.4.0 — Portable proof
 
 ### Added

@@ -32,6 +32,7 @@ export function replayGateway({ stepMs = 450 } = {}) {
           usage: { searches: n >= 2 ? 1 : 0, pages: reads, model_calls: done ? 1 : 0 }, events: timeline.slice(0, n).filter(e => e.seq > (args.after_seq || 0)) };
       }
       if (tool === 'research_report') return { status: 'ok', report };
+      if (tool === 'plan_research') return { status: 'ok', planner: 'local', queries: ['PEP 779 free-threaded Python 3.14 supported', 'Python 3.14 free-threaded build optional or default', 'PEP 779 Steering Council acceptance phase II'] };
       if (tool === 'research_cancel') return { status: 'ok', cancel_state: 'requested' };
       if (tool === 'verify_citation') {
         if (args.source_id === liveS1.source_id) return liveS1;
