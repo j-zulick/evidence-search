@@ -4,6 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { NodeStreamableHTTPServerTransport, hostHeaderValidation, originValidation } from '@modelcontextprotocol/node';
 import { createPlatform, toolSchemas } from './platform.mjs';
+import { tavilySearch } from './tavily-compat.mjs';
 
 const hash = s => createHash('sha256').update(s).digest();
 export function loadClients(path) {
@@ -30,7 +31,7 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
       const client = match && clients.find(c => timingSafeEqual(tokenHash,Buffer.from(c.token_sha256,'hex')));
       if (!client) { res.setHeader('WWW-Authenticate','Bearer realm="research-platform"'); return send(res,401,{error:'unauthorized'}); }
       if (!admit(envelopes,client.id,180) || active>=4) { res.setHeader('Retry-After','30'); return send(res,429,{error:'busy'}); }
-      if (req.url !== '/mcp' && req.url !== '/v1/call') return send(res,404,{error:'not_found'});
+      if (req.url !== '/mcp' && req.url !== '/v1/call' && req.url !== '/search') return send(res,404,{error:'not_found'});
       if (req.method !== 'POST') return send(res,405,{error:'method_not_allowed'});
       if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return send(res,415,{error:'json_required'});
       active++; let released=false;
@@ -43,6 +44,10 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
         try { body=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'invalid_json'}); }
         const control=req.url==='/mcp' && !Array.isArray(body) && ['initialize','tools/list','notifications/initialized'].includes(body?.method);
         if(!admit(control?controls:windows,client.id,control?120:maxPerMinute)){res.setHeader('Retry-After','30');return send(res,429,{error:'busy'});}
+        if (req.url==='/search') {   // Tavily-compatible search (src/tavily-compat.mjs)
+          const r = await tavilySearch({ platform, clientID: client.id, tools: client.tools, body });
+          return send(res, r.code, r.payload);
+        }
         if (req.url==='/v1/call') {
           if (!body || typeof body.tool!=='string' || !client.tools.includes(body.tool)) return send(res,403,{error:'tool_not_allowed'});
           return send(res,200,await platform.call(client.id,body.tool,body.arguments || {}));
