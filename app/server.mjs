@@ -49,7 +49,8 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
     res.end(JSON.stringify(data));
   };
-  const fromGateway = (res, r) => send(res, r?.http || (r?.error ? (['invalid_arguments', 'not_found', 'unknown_job'].includes(r.status) ? 400 : 502) : 200), stripHttp(r));
+  const NOT_FOUND = new Set(['job_not_found', 'not_found', 'unknown_job', 'source_not_found']);
+  const fromGateway = (res, r) => send(res, r?.http || (r?.error ? (NOT_FOUND.has(r.status) ? 404 : r.status === 'invalid_arguments' ? 400 : 502) : 200), stripHttp(r));
   // CSRF: state-changing requests need our custom header, and any Origin must be this host.
   const sameOrigin = req => {
     if (req.headers['x-requested-with'] !== 'evidence-search') return false;
@@ -78,7 +79,7 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
       if (p?.error) {
         failures++;
         write('upstream', { status: p.status, attempt: failures });
-        if (p.status === 'invalid_arguments' || p.status === 'not_found' || p.status === 'unknown_job' || failures >= 20) { write('done', { state: 'unknown', reason: p.status }); break; }
+        if (p.status === 'invalid_arguments' || NOT_FOUND.has(p.status) || failures >= 20) { write('done', { state: 'unknown', reason: p.status }); break; }
       } else {
         failures = 0;
         const evs = Array.isArray(p.events) ? p.events : [];

@@ -96,6 +96,13 @@ test('gateway credential failures become 502 (the browser never re-prompts for l
   assert.equal(big.status, 413);
 });
 
+test('a job owned by another client is a 404, not a gateway error', async t => {
+  const gw = fakeGateway(); gw.call = async () => ({ status: 'job_not_found', error: true });
+  const { base } = await serve(t, gw);
+  assert.equal((await fetch(`${base}/api/jobs/${ID}/report`)).status, 404);
+  assert.match(await (await fetch(`${base}/api/jobs/${ID}/events`)).text(), /event: done\ndata: \{"state":"unknown","reason":"job_not_found"\}/);
+});
+
 test('GatewayClient sends the bearer token only to the gateway and maps 401 to gateway_auth_failed', async () => {
   let seen;
   const c = new GatewayClient({ url: 'http://gw:8788/', token: 't'.repeat(40), fetchImpl: async (u, o) => { seen = [u, o.headers.authorization]; return { status: 401, ok: false, json: async () => ({}) }; } });
