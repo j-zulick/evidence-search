@@ -140,7 +140,7 @@
     for (const s of r.sources || []) {
       const href = safeHref(s.url);
       const name = el(href ? 'a' : 'span', href ? { href, rel: 'noopener noreferrer', target: '_blank', text: s.title || s.url } : { text: s.title || s.url });
-      const meta = [s.source_id, host(s.url), s.renderer, s.failure ? 'failed: ' + s.failure : (s.warc_sha256 ? 'WARC ' + s.warc_sha256.slice(0, 10) + '…' : null)].filter(Boolean).join(' · ');
+      const meta = [s.source_id, host(s.url), s.source_type?.type === 'primary' ? 'primary source' : null, s.renderer, s.failure ? 'failed: ' + s.failure : (s.warc_sha256 ? 'WARC ' + s.warc_sha256.slice(0, 10) + '…' : null)].filter(Boolean).join(' · ');
       so.append(el('li', { id: 'src-' + s.source_id }, name, el('div', { class: 'muted small', text: meta })));
     }
     $('limitations').textContent = (r.limitations || []).join(' · ');

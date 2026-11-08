@@ -33,8 +33,9 @@ export function toMarkdown(report) {
   if (report.gaps.length) { L.push('## Gaps', ''); for (const g of report.gaps) L.push(`- ${mdEsc(g)}`); L.push(''); }
   if (report.uncertainty) L.push('## Uncertainty', '', mdEsc(report.uncertainty), '');
   if (report.unsupported.length) { L.push('## Claims dropped (no exact citation)', ''); for (const u of report.unsupported) L.push(`- ${mdEsc(u.claim)}`); L.push(''); }
-  L.push('## Sources', '', '| ID | Title | URL | Coverage | Captured |', '|---|---|---|---|---|');
-  for (const s of report.sources) L.push(`| ${s.source_id} | ${mdEsc(s.title || '').slice(0, 120)} | ${s.url} | ${s.coverage} | ${s.captured_at} |`);
+  if (report.source_quality?.citations) L.push(`Citations to primary sources: ${report.source_quality.by_type.primary} of ${report.source_quality.citations}.`, '');
+  L.push('## Sources', '', '| ID | Type | Title | URL | Coverage | Captured |', '|---|---|---|---|---|---|');
+  for (const s of report.sources) L.push(`| ${s.source_id} | ${s.source_type?.type || ''} | ${mdEsc(s.title || '').slice(0, 120)} | ${s.url} | ${s.coverage} | ${s.captured_at} |`);
   L.push('');
   if (report.failures.length) { L.push('## Failures', ''); for (const f of report.failures) L.push(`- ${f.stage}: ${mdEsc(f.target || '')} → ${f.status}`); L.push(''); }
   if (report.limitations.length) { L.push('## Limitations', ''); for (const l of report.limitations) L.push(`- ${mdEsc(l)}`); L.push(''); }

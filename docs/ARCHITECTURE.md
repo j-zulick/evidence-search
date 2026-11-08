@@ -65,6 +65,12 @@ candidates for a model pass. This removes the dependency on Firecrawl's crawl en
 
 ## Research jobs
 
+Before reading, candidate pages are ordered by **source type**, then by search rank. The types are primary
+(government, standards, official docs, or the organisation named in the question), reference (encyclopedias,
+lifecycle trackers), unclassified, secondary (blogs, forums) and low-value (dictionaries, video, social). The same
+type is passed to the synthesis model, which is told to cite primary sources when they support a claim. Each report
+includes `source_quality`, the share of its citations that point to primary sources.
+
 `research_start` launches a bounded background job. The defaults are also the maximums: 5 minutes, 30 searches,
 20 pages and 8,000 characters per page, and callers can only lower them. The agent:
 
