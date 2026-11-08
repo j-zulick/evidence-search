@@ -33,6 +33,14 @@ jobs:
         if: always()
         with: { name: app-screenshots, path: app/shots, if-no-files-found: ignore }
 
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node --test ops/monitor/test/monitors.test.mjs
+
   python:
     runs-on: ubuntu-latest
     steps:
