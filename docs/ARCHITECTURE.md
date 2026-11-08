@@ -6,8 +6,10 @@
 |---|---|---|
 | `gateway/` | Node 24 | MCP + HTTP server. Auth, tool grants, rate limits, search routing, reading ladder, research jobs, evidence store, citation verification. |
 | `services/camoufox-reader` | Python | Stealth Firefox (Camoufox) for JavaScript pages and for the browser-only Google and DuckDuckGo search routes. Enforces its own address policy on every browser request. |
+| `app/` | Node | Web UI. A dependency-free server holds its own gateway token (job tools only), streams progress to the browser over server-sent events, and exposes report, export and live re-check endpoints. |
+| `ops/monitor/` | Node | Scheduled engine-health and citation-rot monitors that call the gateway's HTTP API. |
 | `services/nli-scorer` | Python | CPU NLI cross-encoder (`DeBERTa-v3-base-mnli-fever-anli`) that scores whether a passage supports a claim. No network at runtime. |
-| SearXNG | external image | Meta-search over Brave, Bing, Wikipedia, arXiv, etc. JSON API only, private network only. |
+| SearXNG | external image | Meta-search over Brave, Bing, YaCy, Wikipedia, arXiv, etc. JSON API only, private network only. |
 | Local LLM | external image | Any OpenAI-compatible server (llama.cpp, Ollama, vLLM) for planning and synthesis. |
 | Firecrawl, Byparr | optional | Extra reading tiers for hard pages, off by default. |
 
@@ -31,6 +33,14 @@
    license, archived, last push).
 
 Engine health, cooldowns and counters are exposed by `research_status`.
+
+### Tavily-compatible API
+
+`POST /search` accepts Tavily's request body (`query`, `max_results`, `search_depth`, `topic`, `time_range`/`days`,
+`include_domains`, `exclude_domains`, `include_raw_content`) with the same bearer token and grants as `/v1/call`. It
+maps onto `research_search`, and onto `search_and_read` for raw content or advanced depth. Responses use Tavily's
+shape plus an `evidence_search` block with engine provenance and notes. `answer` is always `null` and `images` always
+`[]`; they are reported as unsupported rather than faked.
 
 ## Reading ladder
 
@@ -61,6 +71,21 @@ PDF and image OCR run in a separate worker with no network access when it is con
 
 Jobs survive restarts (SQLite plus startup recovery), report progress for streaming UIs, can be cancelled, and
 accept idempotency keys.
+
+## Web app
+
+The browser talks only to the app, which runs behind nginx basic auth (`deploy/app/nginx-location.conf`). The app
+holds a gateway client of its own, granted only the job tools, and the token never reaches the browser.
+
+- **Server side:** strict CSP (no inline script), a custom-header + same-host-Origin CSRF check on every POST, job and
+  source id validation before any gateway call, and gateway credential failures mapped to 502 so the browser never
+  re-prompts.
+- **Progress:** `research_progress` is polled and only changes are forwarded as server-sent events, with event ids
+  for `Last-Event-ID` resume, pings, and a client-side stall watchdog.
+- **Citations:** each one shows its exact quote, source and character offsets. **Re-check live** calls
+  `verify_citation(check_live: true)` and renders four badges: snapshot integrity, quote position, live drift, and
+  NLI support with its score.
+- **Rendering:** everything goes through `textContent`, and only http(s) links are rendered.
 
 ## Security model
 
