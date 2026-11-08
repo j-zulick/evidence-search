@@ -18,6 +18,10 @@ _REFDEF = re.compile(r"^\s*(?:\[(\d{1,3})\]|(\d{1,3})\.)\s*(?:.*?)(https?://\S+)
 
 
 def gateway_report(report: dict, *, system="ours", question_id, repeat=1, status="ok", **meta) -> dict:
+    # research_report carries the job state ("completed", "partial", "failed", ...); map it to the scorer's vocabulary.
+    state = report.get("status")
+    if status == "ok" and state is not None:
+        status = {"completed": "ok", "ok": "ok", "partial": "partial"}.get(state, state)
     claims = []
     for f in report.get("findings", []) or []:
         claims.append({"text": f.get("claim", ""), "citations": [{"url": c.get("url"), "quote": c.get("quote")} for c in f.get("citations", []) or []]})

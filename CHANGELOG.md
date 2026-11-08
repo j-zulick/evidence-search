@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.0: Measured
+
+### Added
+- **`docs/EVALS.md` Run 0.** A 5-question smoke run of the live system through the benchmark kit. It reports
+  completion, key completeness, uncited claims, honest "not found", trap hits and wall time, with the raw reports in
+  `bench/runs/run0/`. The losses are listed first: secondary sources cited over primary ones, and noisy search
+  results.
+
+### Fixed
+- The benchmark adapter now maps `research_report` job states (`completed`, then `ok`). Before, every job scored as
+  incomplete.
+- The scorer's "not found" detector accepts "cannot be determined" and similar phrasings. This change was made after
+  Run 0 and is disclosed there.
+
 ## v0.2.0 — See it work
 
 ### Added

@@ -147,7 +147,9 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 A benchmark kit against GPT Researcher, Open Deep Research, dzhng/deep-research and STORM is in [`bench/`](bench/).
 It has 15 questions with checked answer keys, adversarial pages (prompt injection, SEO spam, a fake PEP), a
-deterministic scorer, and a fault-injection proxy.
+deterministic scorer, and a fault-injection proxy. [docs/EVALS.md](docs/EVALS.md) has Run 0, a 5-question smoke
+run of this system alone: 5/5 completed, 0 uncited claims, an honest "not found" on the unanswerable question, and
+the losses. It cites secondary sources when primary ones exist, and search returns noise.
 
 ## Repository layout
 

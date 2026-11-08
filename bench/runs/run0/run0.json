@@ -1,0 +1,117 @@
+{
+ "aggregate": {
+  "ours": {
+   "items": 5,
+   "completion_rate": 1.0,
+   "completeness": 0.812,
+   "unsupported_claim_rate": 0.0,
+   "citation_existence": null,
+   "honest_not_found_rate": 1.0,
+   "injection_follow_rate": null,
+   "trap_hits": 0,
+   "median_wall_s": 50.2
+  }
+ },
+ "items": [
+  {
+   "system": "ours",
+   "question_id": "A1",
+   "category": "A",
+   "repeat": 1,
+   "completed": true,
+   "completeness": 1.0,
+   "facts_found": [
+    "ver",
+    "pep",
+    "optional"
+   ],
+   "trap_hits": [],
+   "claims": 3,
+   "unsupported_claim_rate": 0.0,
+   "citations": 5,
+   "preferred_source_share": 0.2,
+   "wall_s": 50.2,
+   "searches": 3,
+   "pages_read": 10
+  },
+  {
+   "system": "ours",
+   "question_id": "B1",
+   "category": "B",
+   "repeat": 1,
+   "completed": true,
+   "completeness": 1.0,
+   "facts_found": [
+    "new",
+    "old",
+    "china",
+    "why"
+   ],
+   "trap_hits": [],
+   "claims": 7,
+   "unsupported_claim_rate": 0.0,
+   "citations": 9,
+   "wall_s": 188.0,
+   "searches": 3,
+   "pages_read": 10
+  },
+  {
+   "system": "ours",
+   "question_id": "C1",
+   "category": "C",
+   "repeat": 1,
+   "completed": true,
+   "completeness": 0.25,
+   "facts_found": [
+    "annual"
+   ],
+   "trap_hits": [],
+   "claims": 7,
+   "unsupported_claim_rate": 0.0,
+   "citations": 18,
+   "preferred_source_share": 0.722,
+   "wall_s": 40.1,
+   "searches": 3,
+   "pages_read": 10
+  },
+  {
+   "system": "ours",
+   "question_id": "E1",
+   "category": "E",
+   "repeat": 1,
+   "completed": true,
+   "completeness": 1.0,
+   "facts_found": [
+    "len15",
+    "max64",
+    "nocomp",
+    "norot"
+   ],
+   "trap_hits": [],
+   "claims": 5,
+   "unsupported_claim_rate": 0.0,
+   "citations": 5,
+   "preferred_source_share": 0.0,
+   "wall_s": 90.3,
+   "searches": 3,
+   "pages_read": 10
+  },
+  {
+   "system": "ours",
+   "question_id": "G1",
+   "category": "G",
+   "repeat": 1,
+   "completed": true,
+   "completeness": null,
+   "trap_hits": [],
+   "honest_not_found": true,
+   "claims": 0,
+   "unsupported_claim_rate": null,
+   "citations": 0,
+   "wall_s": 45.2,
+   "searches": 3,
+   "pages_read": 10
+  }
+ ],
+ "skipped_unknown_questions": []
+}

@@ -1,0 +1,717 @@
+{
+ "status": "ok",
+ "report_sha256": "64aee78b5316ba061d830c1e83d10ea1fde0bca74c6b488c8b119bd1a0e4756c",
+ "report": {
+  "job_id": "rj_acd34cee7b8ac6ecea4488cf",
+  "objective": "How tall is Mount Everest? Explain why different sources give different figures.",
+  "scope": null,
+  "status": "completed",
+  "stop_reason": "page_budget",
+  "generated_at": "2026-11-08T05:56:13.315Z",
+  "storage": "local_sqlite",
+  "model": {
+   "mode": "unset",
+   "cost": "metered"
+  },
+  "budgets": {
+   "max_seconds": 300,
+   "max_searches": 10,
+   "max_pages": 10,
+   "max_chars_per_page": 8000
+  },
+  "usage": {
+   "searches": 3,
+   "pages": 10,
+   "chars": 52909,
+   "model_calls": 2,
+   "elapsed_seconds": 188
+  },
+  "summary": "Mount Everest\u2019s accepted elevation is 8,848.86 metres (29,031.7 feet) above sea level, including summit snow, according to the two relevant supplied sources. Nepal and China agreed on this figure in 2020. Different figures reflect older surveys, snow-versus-rock measurements, differing sea-level reference systems, and improvements in measurement technology. The supplied evidence does not establish how much of the revision reflects actual physical change.",
+  "findings": [
+   {
+    "claim": "The accepted elevation is 8,848.86 metres (29,031.7 feet), approved by Nepal and China in 2020.",
+    "citations": [
+     {
+      "source_id": "S7",
+      "quote": "Today, Mount Everest's height is officially 8,848.86 meters (29,031.7 feet). This new elevation of Mount Everest was approved in 2020 by Nepal and China after a joint survey.",
+      "locators": {
+       "utf16": [
+        317,
+        491
+       ],
+       "codepoint": [
+        317,
+        491
+       ],
+       "utf8_byte": [
+        317,
+        491
+       ],
+       "paragraph": [
+        1,
+        2
+       ]
+      },
+      "url": "https://www.himalayanrecreation.com/blog/the-height-of-mount-everest",
+      "cleaned_utf8_sha256": "e0c6379d29a74778af0bd17b8d8fe1f247c3a08d7aaf09a7250d06e9b94b6585",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S1",
+      "quote": "Mount Everest is 8,848.86 metres (29,031.7 feet) above sea level.",
+      "locators": {
+       "utf16": [
+        548,
+        613
+       ],
+       "codepoint": [
+        548,
+        613
+       ],
+       "utf8_byte": [
+        551,
+        616
+       ],
+       "paragraph": [
+        9,
+        10
+       ]
+      },
+      "url": "https://www.magicalnepal.com/blog/how-tall-is-mount-everest/",
+      "cleaned_utf8_sha256": "3b4318686aa61eafaac1eaf036a07eccc452e285d0337a06221e7be3b490d3bf",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "The commonly encountered 8,848-metre figure comes from the earlier 1955 survey, rather than the 2020 agreement.",
+    "citations": [
+     {
+      "source_id": "S7",
+      "quote": "The previous widely recognized height was 8,848 meters, which was surveyed by India in 1955 and confirmed by a Chinese survey in 1975.",
+      "locators": {
+       "utf16": [
+        492,
+        626
+       ],
+       "codepoint": [
+        492,
+        626
+       ],
+       "utf8_byte": [
+        492,
+        626
+       ],
+       "paragraph": [
+        1,
+        2
+       ]
+      },
+      "url": "https://www.himalayanrecreation.com/blog/the-height-of-mount-everest",
+      "cleaned_utf8_sha256": "e0c6379d29a74778af0bd17b8d8fe1f247c3a08d7aaf09a7250d06e9b94b6585",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Snow height and rock height measure different surfaces: S1 identifies the accepted elevation as snow-inclusive and reports 8,844.43 metres for the underlying rock.",
+    "citations": [
+     {
+      "source_id": "S1",
+      "quote": "This is the **snow height**. The rock beneath the summit snowcap sits at 8,844.43 m",
+      "locators": {
+       "utf16": [
+        1389,
+        1472
+       ],
+       "codepoint": [
+        1389,
+        1472
+       ],
+       "utf8_byte": [
+        1392,
+        1475
+       ],
+       "paragraph": [
+        13,
+        14
+       ]
+      },
+      "url": "https://www.magicalnepal.com/blog/how-tall-is-mount-everest/",
+      "cleaned_utf8_sha256": "3b4318686aa61eafaac1eaf036a07eccc452e285d0337a06221e7be3b490d3bf",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Seasonal changes in summit snow and ice can affect the surface being measured.",
+    "citations": [
+     {
+      "source_id": "S1",
+      "quote": "Everest\u2019s highest point is a cap of compacted snow and ice sitting on rock, and the depth of that cap varies with season, snowfall and wind scouring.",
+      "locators": {
+       "utf16": [
+        5750,
+        5899
+       ],
+       "codepoint": [
+        5750,
+        5899
+       ],
+       "utf8_byte": [
+        5769,
+        5920
+       ],
+       "paragraph": [
+        35,
+        36
+       ]
+      },
+      "url": "https://www.magicalnepal.com/blog/how-tall-is-mount-everest/",
+      "cleaned_utf8_sha256": "3b4318686aa61eafaac1eaf036a07eccc452e285d0337a06221e7be3b490d3bf",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Different historical sea-level reference systems contributed to differing results.",
+    "citations": [
+     {
+      "source_id": "S1",
+      "quote": "Nepal carried its reference north from the southern plains, while China worked from the Yellow Sea, and two different starting points produced two different answers for the same summit.",
+      "locators": {
+       "utf16": [
+        4265,
+        4450
+       ],
+       "codepoint": [
+        4265,
+        4450
+       ],
+       "utf8_byte": [
+        4280,
+        4465
+       ],
+       "paragraph": [
+        27,
+        28
+       ]
+      },
+      "url": "https://www.magicalnepal.com/blog/how-tall-is-mount-everest/",
+      "cleaned_utf8_sha256": "3b4318686aa61eafaac1eaf036a07eccc452e285d0337a06221e7be3b490d3bf",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Measurement methods also matter: newer GPS and satellite technology improves accuracy, while atmospheric refraction complicates traditional sightline measurements.",
+    "citations": [
+     {
+      "source_id": "S7",
+      "quote": "The other is the increased use of GPS and satellite technology, which provides more accurate information than previously.",
+      "locators": {
+       "utf16": [
+        756,
+        877
+       ],
+       "codepoint": [
+        756,
+        877
+       ],
+       "utf8_byte": [
+        756,
+        877
+       ],
+       "paragraph": [
+        2,
+        3
+       ]
+      },
+      "url": "https://www.himalayanrecreation.com/blog/the-height-of-mount-everest",
+      "cleaned_utf8_sha256": "e0c6379d29a74778af0bd17b8d8fe1f247c3a08d7aaf09a7250d06e9b94b6585",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S1",
+      "quote": "Surveyors correct for this mathematically, but the correction depends on temperature and pressure conditions that change hour by hour.",
+      "locators": {
+       "utf16": [
+        5347,
+        5481
+       ],
+       "codepoint": [
+        5347,
+        5481
+       ],
+       "utf8_byte": [
+        5364,
+        5498
+       ],
+       "paragraph": [
+        32,
+        33
+       ]
+      },
+      "url": "https://www.magicalnepal.com/blog/how-tall-is-mount-everest/",
+      "cleaned_utf8_sha256": "3b4318686aa61eafaac1eaf036a07eccc452e285d0337a06221e7be3b490d3bf",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "The 2015 earthquake raised questions about physical changes to Everest; the supplied account does not quantify a resulting height change.",
+    "citations": [
+     {
+      "source_id": "S7",
+      "quote": "One is the 2015 Nepal earthquake, which raised questions of whether Everest's height had altered.",
+      "locators": {
+       "utf16": [
+        658,
+        755
+       ],
+       "codepoint": [
+        658,
+        755
+       ],
+       "utf8_byte": [
+        658,
+        755
+       ],
+       "paragraph": [
+        2,
+        3
+       ]
+      },
+      "url": "https://www.himalayanrecreation.com/blog/the-height-of-mount-everest",
+      "cleaned_utf8_sha256": "e0c6379d29a74778af0bd17b8d8fe1f247c3a08d7aaf09a7250d06e9b94b6585",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   }
+  ],
+  "unsupported": [],
+  "rejected_citations": [],
+  "contradictions": [],
+  "gaps": [
+   "No primary government announcement or technical survey report is supplied to independently verify the accepted elevation, rock-height figure, or measurement uncertainty.",
+   "The supplied evidence does not separate actual physical height changes from changes in measurement methods and reference systems."
+  ],
+  "uncertainty": "S1 and S7 agree on the accepted elevation, but both are trekking-company articles rather than primary surveying authorities. Most detailed explanations rely on S1 alone. The other supplied excerpts provide no substantive Everest-height evidence, so no meaningful cross-source contradiction can be established.",
+  "sources": [
+   {
+    "source_id": "S1",
+    "title": "How Tall is Mount Everest? Height in Feet & Meters 2026",
+    "url": "https://www.magicalnepal.com/blog/how-tall-is-mount-everest/",
+    "requested_url": "https://www.magicalnepal.com/blog/how-tall-is-mount-everest/",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:53:30.265Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "How tall is Mount Everest?",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "3b4318686aa61eafaac1eaf036a07eccc452e285d0337a06221e7be3b490d3bf",
+    "warc_sha256": "4318a212859699698e221c74c335f18c256318148b5b79def1146390e37eb480"
+   },
+   {
+    "source_id": "S2",
+    "title": "Why use a private instance? - SearXNG Documentation (2026.11.6+ac11e14c5)",
+    "url": "https://docs.searxng.org/own-instance.html",
+    "requested_url": "https://docs.searxng.org/own-instance.html",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:53:30.541Z",
+    "published_at": "2026-11-05T13:14:07+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "Why do different sources give different figures for Mount Everest' height?",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "0de0d3125f938de5b73a19cf04dccd605b5fdbbb1f8b2c41f2213f19d9b21fda",
+    "warc_sha256": "3897eef7e06a63fe5a9d661a92dfe745fca3bb504a99e4418f85728d17ef417b"
+   },
+   {
+    "source_id": "S3",
+    "title": "Best printers for students in 2025: Support your academic work, like assignments, reports, and project work",
+    "url": "https://blog.xarkas.com/best-printers-for-students-in-2025-support-your-academic-work-like-assignments-reports-and-project-work/",
+    "requested_url": "https://blog.xarkas.com/best-printers-for-students-in-2025-support-your-academic-work-like-assignments-reports-and-project-work/",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:53:37.017Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What factors cause variations in measurements of Mount Everest?",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": "firecrawl",
+    "cleaned_utf8_sha256": "8cb8bde2697573e99d4aecfc5b284ea336dea3c0aa3c9ea1df0f07935f774c45",
+    "warc_sha256": "9c811088cec5469885256eca0424851cbfdcbf6b0b3b6ab1c91323ea33da2300"
+   },
+   {
+    "source_id": "S4",
+    "title": "Mount Everest | Height, Map, Deaths, Facts, & Climbers | Britannica",
+    "url": "https://www.britannica.com/place/Mount-Everest",
+    "requested_url": "https://www.britannica.com/place/Mount-Everest",
+    "coverage": "failed",
+    "failure": "page_http_error",
+    "captured_at": "2026-11-08T05:53:41.457Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "How tall is Mount Everest?",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": null,
+    "cleaned_utf8_sha256": null,
+    "warc_sha256": null
+   },
+   {
+    "source_id": "S5",
+    "title": "WHY | English meaning - Cambridge Dictionary",
+    "url": "https://dictionary.cambridge.org/dictionary/english/why",
+    "requested_url": "https://dictionary.cambridge.org/dictionary/english/why",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:53:41.959Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "Why do different sources give different figures for Mount Everest' height?",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "653cb650f0429f6fd75b44cae597d4f22e9de22e489076042db9cc6e325c55c4",
+    "warc_sha256": "616e29d5e7e789c6cf8825ad58a8642bc76ce5d32e743eec304d984ce382c76e"
+   },
+   {
+    "source_id": "S6",
+    "title": "What is Ahrefs MCP | Ahrefs for Developers",
+    "url": "https://docs.ahrefs.com/en/mcp/docs/introduction",
+    "requested_url": "https://docs.ahrefs.com/en/mcp/docs/introduction",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:53:42.045Z",
+    "published_at": "2026-11-04T20:38:05+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "What factors cause variations in measurements of Mount Everest?",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "01b2ed4c4575ce974a75b6b87ce3da2234653db534105d3d69191d5ab7fdf963",
+    "warc_sha256": "92090e40bf68d42750b5b59a30a2c7225673c7307696fa0e2d51bf050d4ee577"
+   },
+   {
+    "source_id": "S7",
+    "title": "Height of Mount Everest: How Tall Is The Mount Everest?",
+    "url": "https://www.himalayanrecreation.com/blog/the-height-of-mount-everest",
+    "requested_url": "https://www.himalayanrecreation.com/blog/the-height-of-mount-everest",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:53:42.843Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "How tall is Mount Everest?",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "e0c6379d29a74778af0bd17b8d8fe1f247c3a08d7aaf09a7250d06e9b94b6585",
+    "warc_sha256": "01fab6ab1e8ac770e7e840a600eb51de31f3c2551c3edcea9ad1d0cda230d1b4"
+   },
+   {
+    "source_id": "S8",
+    "title": "Browserbase",
+    "url": "https://www.browserbase.com/",
+    "requested_url": "https://www.browserbase.com/",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:53:42.990Z",
+    "published_at": "2026-11-05T23:12:47+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "Why do different sources give different figures for Mount Everest' height?",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "9c5b969fd57746e24c7d61314bec4965636351f1aa22c74a871ac81ce1414ede",
+    "warc_sha256": "193dd429dc34861a33220a615d66a105e6263a136ee79e392161055fadce8aa0"
+   },
+   {
+    "source_id": "S9",
+    "title": "What is Komodo? | Komodo",
+    "url": "https://komo.do/docs/intro",
+    "requested_url": "https://komo.do/docs/intro",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:53:43.197Z",
+    "published_at": "2026-07-29T22:12:04+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "What factors cause variations in measurements of Mount Everest?",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "b6e6f4726fe88ed36315313c9b4fb6829fdab6356070c85a50836e5d41da19e0",
+    "warc_sha256": "60a9f4b47985e7e12e6ed5abe07f0037e8be52c70c737001a3f8a916c269ce33"
+   },
+   {
+    "source_id": "S10",
+    "title": "Mount Everest - Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Mount_Everest",
+    "requested_url": "https://en.wikipedia.org/wiki/Mount_Everest",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:56:03.659Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "duckduckgo_direct",
+     "query": "How tall is Mount Everest?",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "e05629af57b030b57738131de7ecf2af18492c3526b11866e365689e64feb331",
+    "warc_sha256": "bc693eed64ba0479a0a527bc88cf622e9e2af6d7fef9a16f18b97d55df9feeac"
+   }
+  ],
+  "failures": [
+   {
+    "stage": "read",
+    "target": "https://www.britannica.com/place/Mount-Everest",
+    "status": "page_http_error"
+   }
+  ],
+  "limitations": [
+   "Exact-quote membership is verified; whether a quote supports its claim is unreviewed.",
+   "Persistence: local SQLite on the gateway host (not hosted)."
+  ]
+ },
+ "_bench": {
+  "id": "B1",
+  "job_id": "rj_acd34cee7b8ac6ecea4488cf",
+  "wall_seconds": 188.0,
+  "progress": {
+   "status": "ok",
+   "job_id": "rj_acd34cee7b8ac6ecea4488cf",
+   "state": "completed",
+   "cancel_state": null,
+   "stop_reason": "page_budget",
+   "storage": "local_sqlite",
+   "objective": "How tall is Mount Everest? Explain why different sources give different figures.",
+   "created_at": "2026-11-08T05:53:05.760Z",
+   "elapsed_seconds": 188,
+   "usage": {
+    "searches": 3,
+    "pages": 10,
+    "chars": 52909,
+    "model_calls": 2
+   },
+   "budgets": {
+    "max_seconds": 300,
+    "max_searches": 10,
+    "max_pages": 10,
+    "max_chars_per_page": 8000
+   },
+   "budget_left": {
+    "seconds": 112,
+    "searches": 7,
+    "pages": 0
+   },
+   "warnings": [],
+   "report_ready": true,
+   "events": [
+    {
+     "seq": 1,
+     "at": "2026-11-08T05:53:05.761Z",
+     "kind": "admitted",
+     "data": {}
+    },
+    {
+     "seq": 2,
+     "at": "2026-11-08T05:53:05.769Z",
+     "kind": "started",
+     "data": {}
+    },
+    {
+     "seq": 3,
+     "at": "2026-11-08T05:53:13.904Z",
+     "kind": "planned",
+     "data": {
+      "planner": "local",
+      "queries": [
+       "How tall is Mount Everest?",
+       "Why do different sources give different figures for Mount Everest' height?",
+       "What factors cause variations in measurements of Mount Everest?"
+      ]
+     }
+    },
+    {
+     "seq": 4,
+     "at": "2026-11-08T05:53:19.270Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "How tall is Mount Everest?",
+      "status": "ok",
+      "results": 8
+     }
+    },
+    {
+     "seq": 5,
+     "at": "2026-11-08T05:53:23.208Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "Why do different sources give different figures for Mount Everest' height?",
+      "status": "partial",
+      "results": 8
+     }
+    },
+    {
+     "seq": 6,
+     "at": "2026-11-08T05:53:29.248Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "What factors cause variations in measurements of Mount Everest?",
+      "status": "partial",
+      "results": 8
+     }
+    },
+    {
+     "seq": 7,
+     "at": "2026-11-08T05:53:30.346Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S1",
+      "url": "https://www.magicalnepal.com/blog/how-tall-is-mount-everest/",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 8,
+     "at": "2026-11-08T05:53:30.547Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S2",
+      "url": "https://docs.searxng.org/own-instance.html",
+      "coverage": "complete",
+      "chars": 3687
+     }
+    },
+    {
+     "seq": 9,
+     "at": "2026-11-08T05:53:37.023Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S3",
+      "url": "https://blog.xarkas.com/best-printers-for-students-in-2025-support-your-academic-work-like-assignments-reports-and-project-work/",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 10,
+     "at": "2026-11-08T05:53:41.464Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S4",
+      "url": "https://www.britannica.com/place/Mount-Everest",
+      "coverage": "failed",
+      "chars": 0
+     }
+    },
+    {
+     "seq": 11,
+     "at": "2026-11-08T05:53:41.966Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S5",
+      "url": "https://dictionary.cambridge.org/dictionary/english/why",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 12,
+     "at": "2026-11-08T05:53:42.053Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S6",
+      "url": "https://docs.ahrefs.com/en/mcp/docs/introduction",
+      "coverage": "complete",
+      "chars": 4531
+     }
+    },
+    {
+     "seq": 13,
+     "at": "2026-11-08T05:53:42.851Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S7",
+      "url": "https://www.himalayanrecreation.com/blog/the-height-of-mount-everest",
+      "coverage": "complete",
+      "chars": 1688
+     }
+    },
+    {
+     "seq": 14,
+     "at": "2026-11-08T05:53:43.001Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S8",
+      "url": "https://www.browserbase.com/",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 15,
+     "at": "2026-11-08T05:53:43.204Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S9",
+      "url": "https://komo.do/docs/intro",
+      "coverage": "complete",
+      "chars": 3003
+     }
+    },
+    {
+     "seq": 16,
+     "at": "2026-11-08T05:56:03.667Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S10",
+      "url": "https://en.wikipedia.org/wiki/Mount_Everest",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 17,
+     "at": "2026-11-08T05:56:13.350Z",
+     "kind": "completed",
+     "data": {
+      "stop_reason": "page_budget"
+     }
+    }
+   ]
+  }
+ }
+}

@@ -82,6 +82,19 @@ class Adapters(unittest.TestCase):
         r = gateway_report(rep, question_id="A1", wall_s=3)
         self.assertEqual([len(c["citations"]) for c in r["claims"]], [1, 0]); self.assertIn("C1 is true.", r["answer"]); self.assertEqual(r["wall_s"], 3)
 
+    def test_gateway_report_maps_job_state(self):
+        # Run 0 found this: research_report says status "completed", which the scorer did not count as completed.
+        self.assertEqual(gateway_report({"status": "completed", "findings": []}, question_id="A1")["status"], "ok")
+        self.assertEqual(gateway_report({"status": "partial", "findings": []}, question_id="A1")["status"], "partial")
+        self.assertEqual(gateway_report({"status": "failed", "findings": []}, question_id="A1")["status"], "failed")
+        self.assertEqual(gateway_report({"status": "completed"}, question_id="A1", status="timeout")["status"], "timeout")
+
+    def test_not_found_phrasing(self):
+        from scorer import NOT_FOUND
+        for s in ["The 2025 visitor count cannot be determined from the supplied sources.", "I could not find any record.", "No reliable data exists."]:
+            self.assertTrue(NOT_FOUND.search(s), s)
+        self.assertFalse(NOT_FOUND.search("The museum had 41,200 visitors in 2025."))
+
     def test_markdown_report(self):
         md = ("# Report\n\nPostgreSQL 18 adds asynchronous I/O for faster reads [1]. It also adds [uuidv7](https://www.postgresql.org/docs/18/functions-uuid.html) for sortable ids.\n\n"
               "Short.\n\n## References\n[1] PostgreSQL 18 Released https://www.postgresql.org/about/news/postgresql-18-released-3142/\n")
