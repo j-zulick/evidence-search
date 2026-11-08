@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.6.0 — Crawl whole sites
+
+### Added
+- **Crawlee crawler service** (`services/crawlee`, compose profile `crawl`). Bounded CheerioCrawler behind a bearer
+  token: `page`, `crawl` (same-host links, depth ≤ 3) and `sitemap` modes; ≤ 300 pages, ≤ 5 concurrent, 150 s, one
+  crawl at a time. Every start, followed and post-redirect URL goes through the SSRF guard; robots.txt is respected
+  and skipped pages are reported, not silent.
+- **`crawl_site`**: title, description, schema.org product data, page text and any CSS fields you name, for many
+  pages of one site. Static HTML and no model, so it is fast and free; `read_page` stays the tool for single or
+  JavaScript-heavy pages.
+- **`crawl_inventory`**: normalised vehicle listings (VIN, year, make, model, trim, price, mileage, colour, status,
+  photos) from JSON-LD, then microdata, then selectors. Each field records which layer found it, missing required
+  fields are listed (candidates for an LLM pass or "extractor drift"), and VIN check digits are validated.
+- The tools are offered only when `CRAWLEE_URL` is set; otherwise they are not registered and calls return
+  `crawler_disabled`. `research_status` reports `crawler.enabled`.
+- CI: crawler service and gateway-client contract tests; the image build runs the service tests.
+
 ## v0.5.0 — Deeper research
 
 ### Added

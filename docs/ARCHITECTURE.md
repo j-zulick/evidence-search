@@ -9,6 +9,7 @@
 | `app/` | Node | Web UI. A dependency-free server holds its own gateway token (job tools only), streams progress to the browser over server-sent events, and exposes report, export and live re-check endpoints. |
 | `ops/monitor/` | Node | Scheduled engine-health and citation-rot monitors that call the gateway's HTTP API. |
 | `services/nli-scorer` | Python | CPU NLI cross-encoder (`DeBERTa-v3-base-mnli-fever-anli`) that scores whether a passage supports a claim. No network at runtime. |
+| `services/crawlee` | Node | Optional Crawlee (Cheerio) crawler for many pages of one site: generic records or normalised vehicle listings. Token-protected, SSRF-guarded on every hop, robots.txt respected. Backs `crawl_site` / `crawl_inventory`. |
 | SearXNG | external image | Meta-search over Brave, Bing, YaCy, Wikipedia, arXiv, etc. JSON API only, private network only. |
 | Local LLM | external image | Any OpenAI-compatible server (llama.cpp, Ollama, vLLM) for planning and synthesis. |
 | Firecrawl, Byparr | optional | Extra reading tiers for hard pages, off by default. |
@@ -55,6 +56,12 @@ shape plus an `evidence_search` block with engine provenance and notes. `answer`
 4. **Byparr clearance** (optional) for interstitial challenges, with per-domain intervals and daily caps.
 
 PDF and image OCR run in a separate worker with no network access when it is configured.
+
+**Crawling is a separate path, not a ladder rung.** The ladder reads one page as well as possible; the crawler
+(`crawl_site`, `crawl_inventory`) reads many pages of one known site quickly, from static HTML, with no model. It
+extracts JSON-LD first, then microdata, then CSS selectors, and records which layer produced each field so a site
+change shows up as "extractor drift" rather than silently wrong data. Records with missing required fields are the
+candidates for a model pass. This removes the dependency on Firecrawl's crawl endpoint for multi-page work.
 
 ## Research jobs
 

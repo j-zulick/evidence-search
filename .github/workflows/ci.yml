@@ -69,6 +69,17 @@ jobs:
         with: { node-version: 24 }
       - run: node --test ops/monitor/test/monitors.test.mjs
 
+  crawlee:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: services/crawlee } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: services/crawlee/package-lock.json }
+      - run: npm ci --ignore-scripts
+      - name: Service + gateway-client contract tests (offline fixture site)
+        run: node --test test/*.test.mjs
+
   python:
     runs-on: ubuntu-latest
     steps:
@@ -88,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        image: [gateway, services/camoufox-reader, app]
+        image: [gateway, services/camoufox-reader, services/crawlee, app]
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3

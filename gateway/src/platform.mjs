@@ -23,6 +23,7 @@ import { createResearchJobs, jobSchemas, jobDescriptions } from './research-jobs
 import { isPublicURL } from './url-guard.mjs';
 import { applyModelMode } from './model-mode.mjs';
 import { VERSION } from './version.mjs';
+import { crawlToolSchemas, crawlToolDescriptions, CrawlClient, crawlPolicyFromEnv } from './crawl-tools.mjs';
 
 export const descriptions = {
   research_search: 'Search public web sources through the existing SearXNG service, with caching, engine cooldowns and site-domain checks. When routing is enabled, automatically choose up to three compatible engines by query intent and health, then fuse ranks before limiting results. Explicit engines override automatic routing. When browser routing is enabled, the engine names google and duckduckgo use the private-browser tools (labelled google_direct / duckduckgo_direct, rate limited) and automatic searches may add duckduckgo_direct; see attempts. Optional allow_html_fallback requires operator enablement and applies only to general first-page searches without explicit engines when primary returns no useful results. HTML results have unknown engines. Independent external fallback requires allow_independent_fallback=true and safesearch=0; only general first-page English requests without explicit engines/time filters are eligible. Queries are shared with the external operator only on this opt-in. Inspect status, attempts and source relevance.',
@@ -36,6 +37,7 @@ export const descriptions = {
   research_profile_search: 'Search scholarly papers (profile=papers: OpenAlex + Semantic Scholar, merged by DOI, ranked by cross-source agreement then citations/year) or code repositories (profile=github: stars, license, archived, days since push). Fixed public APIs only (no caller URLs). Each source degrades to an attempt record; OpenAlex needs RESEARCH_OPENALEX_API_KEY. Read the open-access copy before citing a paper.',
   google_search: 'Search Google directly through a private stealth browser (separate from google_cse via SearXNG). Strictly rate limited (one query per ~20 s, daily cap, long cooldown on CAPTCHA). Results are labelled engine=google_direct, provenance=camoufox_browser. Prefer research_search; use this when Google-specific ranking matters.',
   ...jobDescriptions,
+  ...crawlToolDescriptions,
   read_page: 'Read bounded public HTML/text, PDF or PNG/JPEG OCR without a model. PDF/OCR extraction is automatic when available. Use render=true explicitly for JavaScript pages; renderer permits same-origin public GET resources only. Inspect coverage/truncation and OCR limitations. Private addresses, credentials and nonstandard ports are blocked.',
 };
 export const toolSchemas = {
@@ -48,6 +50,7 @@ export const toolSchemas = {
   research_profile_search: z.object({ query: z.string().trim().min(2).max(300), profile: z.enum(['papers', 'github']), num_results: z.number().int().min(1).max(20).default(8) }).strict(),
   google_search: z.object({ query: z.string().min(1).max(300), num: z.number().int().min(1).max(10).default(10), language: z.string().regex(/^[a-z]{2}$/).default('en') }).strict(),
   ...jobSchemas,
+  ...Object.fromEntries(Object.entries(crawlToolSchemas(z)).map(([k, shape]) => [k, z.object(shape).strict()])),
   read_page: z.object({ url: z.string().min(1).max(4096), start_char: z.number().int().min(0).max(2097152).default(0), max_chars: z.number().int().min(100).max(12000).default(6000), render:z.boolean().default(false) }).strict(),
 };
 export function createPlatform(env = process.env, { searchService, pageFactory } = {}) {
@@ -60,6 +63,8 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
   const extraction=env.RESEARCH_WORKER_SOCKET ? new ExtractionController({workerSocket:env.RESEARCH_WORKER_SOCKET,brokerSocket:env.RESEARCH_BROKER_SOCKET}) : null;
   const extractionReady=extraction?.start();extractionReady?.catch(()=>{});
   const firecrawl=createFirecrawl(env); const camoufox=createCamoufox(env); const planner=createPlanner(env); const clearance=createClearance(env); const google=createGoogleDirect(env, clearance); const ddgDirect=createDdgDirect(env); const router=createEngineRouter({ env, search, google, ddg: ddgDirect }); const tracer=new Tracer({ policy: telemetryPolicy(env) }); const profiles=env.RESEARCH_PROFILES_ENABLED === 'false' ? null : new ResearchProfiles({ policy: profilePolicy(env) });
+  // v0.6: Crawlee crawl tools exist only when CRAWLEE_URL points at services/crawlee; otherwise they are not registered over MCP.
+  const crawlPolicy = crawlPolicyFromEnv(env); const crawler = crawlPolicy && new CrawlClient({ policy: crawlPolicy });
   const jobs = env.RESEARCH_JOBS_ENABLED === 'false' ? null : createResearchJobs({ env, call: (c, n, a, s) => call(c, n, a, s), modelSummary });
   if (jobs && env.RESEARCH_STATE_DIR) { try { jobs.init(); } catch {} }   // run startup recovery when a state dir is configured
   const pages = new Map();
@@ -85,12 +90,17 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
       if(extractionReady)await extractionReady;
       if(args.render && !extraction)return {status:'rendering_unavailable',error:true};
       if (Object.hasOwn(jobSchemas, name)) return jobs ? await jobs.handle(clientID, name, args) : { status: 'jobs_disabled', error: true };
+      if (name === 'crawl_site' || name === 'crawl_inventory') {
+        if (!crawler) return { status: 'crawler_disabled', error: true };
+        const r = await crawler.crawl(name === 'crawl_inventory' ? { ...args, profile: 'vehicle' } : args, signal);
+        return r.error ? { status: r.error, error: true, ...(r.reason ? { reason: r.reason } : {}), ...(r.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) } : r;
+      }
       if (name === 'plan_research') return planner ? await planner.plan(args.question, { signal }) : { status: 'planner_disabled', error: true };
       if (name === 'duckduckgo_search') return ddgDirect ? await ddgDirect.search(args, { signal }) : { status: 'engine_unavailable', error: true };
       if (name === 'google_search') return google ? await google.search(args, { signal }) : { status: 'engine_unavailable', error: true };
       if (name === 'research_profile_search') return profiles ? await profiles.search(args) : { status: 'profiles_disabled', error: true };
       if (name === 'research_search') return await router.search(args, clientID, signal);
-      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google_direct:google?.status() || {enabled:false}, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken) } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
+      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google_direct:google?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken) } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
       const page = pageFor(clientID);
       if (name === 'search_and_read') {
         const { num_read, max_chars, ...searchArgs } = args;
@@ -119,6 +129,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
     const server = new McpServer({ name: 'research-platform', version: VERSION }, { instructions: 'Use research_search for public discovery, analyze_page for focused reading and read_evidence for citations. Check relevance, degraded engines and snapshot freshness. No personal browser or private account access is available.' });
     for (const [name, inputSchema] of Object.entries(toolSchemas)) {
       if (!allowedTools.includes(name)) continue;
+      if (!crawler && (name === 'crawl_site' || name === 'crawl_inventory')) continue;
       server.registerTool(name, { inputSchema, description: descriptions[name], annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export'].includes(name) } }, async (args, ctx) => {
         const result = await call(clientID, name, args, ctx?.mcpReq?.signal);
         return { isError: Boolean(result.error), content: [{ type: 'text', text: JSON.stringify(result) }] };

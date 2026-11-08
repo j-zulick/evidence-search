@@ -64,6 +64,7 @@ flowchart LR
   L --> N[Native fetch<br/>DNS-pinned, SSRF-guarded]
   L --> F[Firecrawl, optional]
   L --> CR[Camoufox render]
+  G --> CW[Crawlee crawler, optional<br/>many pages of one site, no AI]
   G --> J[Research jobs<br/>plan, search, read, synthesize]
   J --> E[(Evidence store<br/>hashes + WARC)]
   E --> V[verify_citation<br/>drift + NLI support]
@@ -131,6 +132,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 |---|---|
 | Search | `research_search` (routed + fused), `google_search`, `duckduckgo_search`, `research_profile_search` (papers / github), `plan_research` |
 | Read | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence` |
+| Crawl (optional, profile `crawl`) | `crawl_site` (catalogues, docs sections, listing sets), `crawl_inventory` (normalised vehicle listings with per-field provenance and VIN check digits) |
 | Research jobs | `research_start`, `research_progress`, `research_cancel`, `research_report`, `research_export` |
 | Evidence | `verify_citation`, `research_archive` (Wayback, opt-in) |
 | Ops | `research_status` (engine health, cooldowns, model mode, capabilities) |
@@ -139,7 +141,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 329 / 329 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 334 / 334 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -148,6 +150,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 | NLI support scorer on 48 hand-labeled claim/passage pairs | 97.9 % accuracy, **0 false "supported"** |
 | NLI on 300 VitaminC pairs (harder, out of domain) | 67 % (about 5 % false support), so it is used as a signal and never as a verdict on its own |
 | Tavily-compatible API with the official clients (`tavily-python` 0.8.5, `langchain-tavily` 0.2.18) | search, domain filters and raw content round-trip unchanged |
+| Crawlee crawler on a fixture dealer site (JSON-LD, microdata and plain-HTML listings; sold, call-for-price, missing VIN, duplicate, robots-disallowed and off-site links) | 108 / 108 fields correct, 12 / 12 tests |
 | Live Google route (resolves Google's opaque `/goto` links inside the browser) | real destination URLs, about 20 s per query by design |
 
 A benchmark kit against GPT Researcher, Open Deep Research, dzhng/deep-research and STORM is in [`bench/`](bench/).
@@ -163,6 +166,7 @@ gateway/                 Node 24 MCP/HTTP service (src/, test/, bin/verify-warc.
 app/                     web UI: dependency-free server + static client, replay demo, browser checks
 services/camoufox-reader Python: stealth Firefox for rendering and browser-only search routes
 services/nli-scorer      Python: CPU NLI cross-encoder for citation support (DeBERTa-v3, MIT)
+services/crawlee         Node: bounded Crawlee (Cheerio) crawler behind a token-protected API
 bench/                   benchmark questions, corpus, scorer, adapters, fault-injection proxy
 ops/monitor/             engine-health and citation-rot monitors (cron-friendly, exit 2 on alert)
 deploy/                  compose.yaml, SearXNG settings, .env.example, nginx snippet for the app

@@ -11,10 +11,12 @@ if [ ! -f .env ]; then
 else
   echo "deploy/.env exists; left unchanged"
 fi
+# Shared secret between the gateway and the optional crawlee service (profile `crawl`).
+[ -f crawl.token ] || (umask 077; openssl rand -hex 32 > crawl.token)
 if [ -f clients.json ]; then echo "deploy/clients.json exists; use scripts/new-client.sh to add clients"; exit 0; fi
 TOKEN=$(openssl rand -hex 32)
 HASH=$(printf %s "$TOKEN" | (sha256sum 2>/dev/null || shasum -a 256) | cut -d' ' -f1)
-TOOLS='"research_search","research_status","analyze_page","ask_saved_page","read_evidence","search_and_read","plan_research","duckduckgo_search","research_profile_search","google_search","research_start","research_progress","research_cancel","research_report","research_export","verify_citation","research_archive","read_page"'
+TOOLS='"research_search","research_status","analyze_page","ask_saved_page","read_evidence","search_and_read","plan_research","duckduckgo_search","research_profile_search","google_search","research_start","research_progress","research_cancel","research_report","research_export","verify_citation","research_archive","read_page","crawl_site","crawl_inventory"'
 # A second client for the web app, limited to the job tools; its token goes to deploy/app.token for the app container.
 APP_TOKEN=$(openssl rand -hex 32)
 APP_HASH=$(printf %s "$APP_TOKEN" | (sha256sum 2>/dev/null || shasum -a 256) | cut -d' ' -f1)

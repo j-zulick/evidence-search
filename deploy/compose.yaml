@@ -1,6 +1,7 @@
 # One-command stack. Default: gateway + SearXNG + Camoufox reader (free, no API keys).
 # Opt-in profiles:  --profile nli        semantic citation support (CPU NLI model, ~1 GB RAM)
 #                   --profile local-llm  llama.cpp server for planning and report synthesis
+#                   --profile crawl      Crawlee site/inventory crawler (crawl_site, crawl_inventory); also set CRAWLEE_URL in .env
 # Usage:  bash scripts/setup.sh me          (creates deploy/.env + deploy/clients.json, prints a token once)
 #         docker compose -f deploy/compose.yaml up -d --build
 name: evidence-search
@@ -25,6 +26,7 @@ services:
       RESEARCH_ALLOWED_HOSTS: localhost,127.0.0.1,gateway
     volumes:
       - ./clients.json:/run/secrets/clients.json:ro
+      - ./crawl.token:/run/secrets/crawl.token:ro
       - gateway-state:/state
     tmpfs: [/tmp]
     ports: ["127.0.0.1:8788:8788"]
@@ -64,6 +66,22 @@ services:
     profiles: [nli]
     build: ../services/nli-scorer
     mem_limit: 1600m
+
+  crawlee:
+    <<: *hardened
+    profiles: [crawl]
+    build: ../services/crawlee
+    environment:
+      CRAWL_TOKEN_FILE: /run/secrets/crawl.token
+      CRAWL_MAX_PAGES: "300"
+      CRAWL_MAX_CONCURRENCY: "5"
+      CRAWL_MAX_SECONDS: "150"
+    volumes:
+      - ./crawl.token:/run/secrets/crawl.token:ro
+    tmpfs: ["/tmp:size=256m"]
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 256
 
   llm:
     <<: *hardened
