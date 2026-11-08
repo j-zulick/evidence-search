@@ -9,3 +9,5 @@ secrets/
 state/
 *.warc.gz
 .DS_Store
+node_modules/
+shots/

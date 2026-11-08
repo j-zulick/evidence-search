@@ -1,0 +1,49 @@
+// Replays the real job in docs/examples/pep-779 through the web app, with no network and no credentials.
+// Used for screenshots, the README GIF and browser tests:  node app/demo/replay-gateway.mjs  (serves on :8792)
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createApp } from '../server.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const EX = join(HERE, '..', '..', 'docs', 'examples', 'pep-779');
+const report = JSON.parse(readFileSync(join(EX, 'report.json'), 'utf8')).report;
+const liveS1 = JSON.parse(readFileSync(join(EX, 'verify-S1-live.json'), 'utf8'));
+export const JOB_ID = report.job_id;
+
+export function replayGateway({ stepMs = 450 } = {}) {
+  const started = new Map();
+  const timeline = [
+    { kind: 'planned', data: { planner: 'local', queries: [report.objective] } },
+    { kind: 'search', data: { round: 1, query: report.objective, status: 'ok', results: 10 } },
+    ...report.sources.map(s => ({ kind: 'read', data: { source_id: s.source_id, url: s.url, coverage: s.coverage } })),
+    { kind: 'completed', data: { stop_reason: report.stop_reason } },
+  ].map((e, i) => ({ seq: i + 1, at: new Date(0).toISOString(), ...e }));
+  return {
+    async call(tool, args) {
+      const t0 = started.get(JOB_ID);
+      if (tool === 'research_start') { started.set(JOB_ID, Date.now()); return { status: 'ok', job_id: JOB_ID, state: 'queued', created: true }; }
+      if (args?.job_id && args.job_id !== JOB_ID) return { status: 'not_found', error: true };
+      if (tool === 'research_progress') {
+        const n = t0 == null ? timeline.length : Math.min(timeline.length, Math.floor((Date.now() - t0) / stepMs));
+        const done = n >= timeline.length;
+        const reads = timeline.slice(0, n).filter(e => e.kind === 'read').length;
+        return { status: 'ok', state: done ? 'completed' : n ? 'running' : 'queued', stop_reason: done ? report.stop_reason : null,
+          usage: { searches: n >= 2 ? 1 : 0, pages: reads, model_calls: done ? 1 : 0 }, events: timeline.slice(0, n).filter(e => e.seq > (args.after_seq || 0)) };
+      }
+      if (tool === 'research_report') return { status: 'ok', report };
+      if (tool === 'research_cancel') return { status: 'ok', cancel_state: 'requested' };
+      if (tool === 'verify_citation') {
+        if (args.source_id === liveS1.source_id) return liveS1;
+        return { ...liveS1, source_id: args.source_id, url: report.sources.find(s => s.source_id === args.source_id)?.url, support: { verdict: 'supported', score: 0.97, method: liveS1.support.method } };
+      }
+      if (tool === 'research_export') return { status: 'ok', encoding: 'utf8', content: args.format === 'json' ? JSON.stringify({ report }, null, 2) : readFileSync(join(EX, 'report.md'), 'utf8') };
+      return { status: 'unknown_tool', error: true };
+    },
+  };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const port = Number(process.env.PORT || 8792);
+  createApp({ gateway: replayGateway(), pollMs: 400 }).listen(port, '127.0.0.1', () => process.stderr.write(`replay demo on http://127.0.0.1:${port}/  (job ${JOB_ID})\n`));
+}

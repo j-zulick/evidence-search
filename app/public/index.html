@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evidence Search</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">◆</span> Evidence Search</div>
+    <p class="tag">Search finds candidates; scraping produces evidence.</p>
+  </header>
+
+  <main>
+    <section class="ask" aria-labelledby="ask-h">
+      <h1 id="ask-h">Ask a research question</h1>
+      <form id="ask-form" novalidate>
+        <label for="objective">Question</label>
+        <textarea id="objective" name="objective" rows="3" minlength="5" maxlength="2000" required
+          placeholder="e.g. What did PEP 779 change about free-threaded Python in 3.14?"></textarea>
+        <div class="row">
+          <label for="pages">Pages to read</label>
+          <select id="pages" name="pages">
+            <option value="5">5 · quick</option>
+            <option value="8" selected>8 · standard</option>
+            <option value="15">15 · thorough</option>
+          </select>
+          <button type="submit" id="start-btn" class="primary">Research</button>
+        </div>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+      <details class="history-wrap">
+        <summary>Recent jobs</summary>
+        <ul id="history" class="history"></ul>
+      </details>
+    </section>
+
+    <section id="job" class="job" hidden aria-labelledby="job-h">
+      <div class="job-head">
+        <h2 id="job-h">Research job</h2>
+        <code id="job-id"></code>
+        <span id="job-state" class="pill"></span>
+        <button type="button" id="cancel-btn" class="ghost" hidden>Cancel</button>
+      </div>
+      <div id="usage" class="usage"></div>
+      <ol id="log" class="log" aria-live="polite" aria-label="Progress" tabindex="0"></ol>
+    </section>
+
+    <section id="report" class="report" hidden aria-labelledby="report-h">
+      <div class="report-head">
+        <h2 id="report-h">Report</h2>
+        <div class="exports" role="group" aria-label="Export">
+          <a id="exp-md" class="btn ghost" download>Markdown</a>
+          <a id="exp-json" class="btn ghost" download>JSON</a>
+          <a id="exp-docx" class="btn ghost" download>Word</a>
+        </div>
+      </div>
+      <p class="legend">Every quote below was found character-for-character in a hashed copy of the page.
+        <strong>Re-check live</strong> compares it with the page today and scores whether the passage supports the claim.</p>
+      <p id="summary" class="summary"></p>
+      <ol id="findings" class="findings"></ol>
+      <div id="contradictions-wrap" hidden><h3>Contradictions</h3><ul id="contradictions" class="plain"></ul></div>
+      <div id="unsupported-wrap" hidden><h3>Dropped: no exact supporting quote</h3><ul id="unsupported" class="plain muted"></ul></div>
+      <div id="gaps-wrap" hidden><h3>Gaps</h3><ul id="gaps" class="plain"></ul></div>
+      <h3>Sources</h3>
+      <ol id="sources" class="sources"></ol>
+      <p id="limitations" class="muted small"></p>
+    </section>
+  </main>
+
+  <footer class="foot small muted">Self-hosted · exact-quote citations · WARC evidence · <a href="https://github.com/j-zulick/evidence-search" rel="noopener noreferrer">source</a></footer>
+</body>
+</html>
