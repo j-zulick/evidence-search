@@ -131,10 +131,10 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 | Group | Tools |
 |---|---|
 | Search | `research_search` (routed + fused), `google_search`, `duckduckgo_search`, `research_profile_search` (papers / github), `plan_research` |
-| Read | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence` |
+| Read | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence`, `map_site` (list a site's pages via Firecrawl) |
 | Crawl (optional, profile `crawl`) | `crawl_site` (catalogues, docs sections, listing sets), `crawl_inventory` (normalised vehicle listings with per-field provenance and VIN check digits) |
 | Research jobs | `research_start`, `research_progress`, `research_cancel`, `research_report`, `research_export` |
-| Evidence | `verify_citation`, `research_archive` (Wayback, opt-in) |
+| Evidence | `verify_citation`, `page_changes` (paragraph diff of a saved source against the live page), `research_archive` (Wayback, opt-in) |
 | Ops | `research_status` (engine health, cooldowns, model mode, capabilities) |
 
 ## What's measured

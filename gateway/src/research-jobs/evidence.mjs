@@ -31,7 +31,7 @@ export function buildEvidence({ sourceId, requestedUrl, page, discovery = {}, ca
     times: { captured_at: capturedAt, published_at: discovery.published_date || null },
     discovery: { engine: discovery.engine ?? null, query: discovery.query ?? null, rank: discovery.rank ?? null, language: discovery.language ?? null },
     backend: { name: 'personal-research-gateway', renderer: ok ? (page.coverage?.renderer || page.coverage?.extractor || 'native') : null, extractor_version: ok ? (page.coverage?.extractor_version ?? null) : null },
-    hashes: { raw_file_sha256: null, cleaned_utf8_sha256: ok ? sha(text) : null, upstream_content_hash: ok ? (page.content_hash ?? null) : null },
+    hashes: { raw_file_sha256: ok && typeof page.raw?.body_base64 === 'string' ? createHash('sha256').update(Buffer.from(page.raw.body_base64, 'base64')).digest('hex') : null, cleaned_utf8_sha256: ok ? sha(text) : null, upstream_content_hash: ok ? (page.content_hash ?? null) : null },
     coverage: coverageOf(page, maxChars),
     failure: ok ? null : (page?.status || 'read_failed'),
     limitations: ok ? (page.limitations || []).slice(0, 10) : [],
