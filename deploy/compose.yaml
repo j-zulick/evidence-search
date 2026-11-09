@@ -92,6 +92,20 @@ services:
     volumes:
       - ./models:/models:ro
 
+  # Tracing (profile `observability`): Jaeger v2 (OpenTelemetry Collector inside) receives OTLP/HTTP from the gateway.
+  # Set RESEARCH_OTLP_ENDPOINT=http://jaeger:4318 in .env, then open http://127.0.0.1:16686. Spans carry metadata only
+  # (tool, status, durations, counts; URLs hashed), never page text or tokens. In-memory storage: traces reset on restart.
+  jaeger:
+    <<: *hardened
+    profiles: [observability]
+    image: jaegertracing/jaeger:2.19.0
+    environment:
+      JAEGER_LISTEN_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:16686:16686"
+    tmpfs: ["/tmp"]
+    mem_limit: 512m
+
 volumes:
   gateway-state:
 

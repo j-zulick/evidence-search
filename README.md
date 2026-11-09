@@ -44,11 +44,14 @@ someone else, and offline.
   `node gateway/bin/verify-package.mjs report.tar publisher.pub.pem`. One edited byte, missing file or extra file fails.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
-- **MCP-native.** Claude, ChatGPT, Cursor or any MCP client can call the same 22 tools. Plain HTTP works too, and a
-  Tavily-compatible `POST /search` lets existing agent frameworks use it as a search backend. CI checks it with the
-  official `tavily-python` and `langchain-tavily` clients.
-- **Built to be exposed safely.** Per-client tokens and tool grants. SSRF protection on every hop, including browser
-  redirects and sub-resources. Read-only, capability-dropped containers. Logs and traces are metadata-only.
+- **MCP-native, remote-ready.** Claude, ChatGPT, Cursor or any MCP client can call the same 22 tools. Remote clients can
+  sign in with **OAuth 2.1**: the gateway is a resource server with RFC 9728 metadata, verifies JWT access tokens
+  against your identity provider, and maps scopes to tool grants ([docs/REMOTE-MCP.md](docs/REMOTE-MCP.md)).
+  Plain HTTP works too, and a Tavily-compatible `POST /search` lets existing agent frameworks use it as a
+  search backend. CI checks it with the official `tavily-python` and `langchain-tavily` clients.
+- **Built to be exposed safely.** Per-client tokens or OAuth scopes, and per-tool grants. SSRF protection on every
+  hop, including browser redirects and sub-resources. Read-only, capability-dropped containers. Logs and
+  OpenTelemetry traces are metadata-only (compose profile `observability` adds Jaeger).
 
 ## How it works
 
@@ -194,7 +197,8 @@ The one-page story (problem, decisions, what broke in production, results) is
   9,200 characters. A larger local model or `MODEL_MODE=paid` gives fuller reports.
 - **The Tavily API covers search, not answers.** `include_answer` and `include_images` are reported as unsupported
   instead of being faked.
-- **Single operator.** Clients are static tokens with per-tool grants; there is no multi-user sign-in in this release.
+- **Single operator.** Remote MCP clients can use OAuth 2.1 against your own identity provider, but there are no per-user
+  quotas or hosted multi-user mode.
 - **Measured alone so far.** Run 0 covers this system only, on 5 questions. Head-to-head runs against other research
   agents are not part of this release.
 
