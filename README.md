@@ -101,7 +101,7 @@ node gateway/bin/verify-warc.mjs docs/examples/pep-779/warc/S1.warc.gz --quote "
 
 ```bash
 bash scripts/setup.sh me                       # creates deploy/.env + deploy/clients.json, prints your token once
-docker compose -f deploy/compose.yaml up -d --build
+docker compose -f deploy/compose.yaml up -d --build      # or use released images: docs/DEPLOY.md
 # research jobs need a model:  --profile local-llm  (put a GGUF model at deploy/models/model.gguf)
 #                              or set MODEL_MODE=free-tier / paid in deploy/.env
 # optional:                    --profile nli        (semantic citation support, ~1 GB RAM)
@@ -204,10 +204,12 @@ The one-page story (problem, decisions, what broke in production, results) is
 
 ## Status
 
-v0.9. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
-behind a login. See [CHANGELOG.md](CHANGELOG.md).
-Roadmap: hosted multi-user mode with per-user quotas, domain profiles (vehicle listings, company and role research),
-and head-to-head benchmark runs.
+v1.0. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+behind a login. Each release publishes ready-built, multi-arch images with SBOM and provenance, and deploying is a
+`docker compose pull` ([docs/DEPLOY.md](docs/DEPLOY.md)). See [CHANGELOG.md](CHANGELOG.md).
+
+Roadmap: head-to-head benchmark runs against other research agents on the same model, per-user quotas for hosted
+OAuth deployments, and more domain profiles (company and role research).
 
 ## My role and AI assistance
 

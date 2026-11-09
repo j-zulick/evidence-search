@@ -32,7 +32,7 @@ for item in "${TRAIN[@]}"; do
   pr=$(gh api "repos/$REPO/pulls/$n" --jq '"\(.state)|\(.merged)|\(.draft)|\(.head.ref)|\(.base.ref)|\(.head.sha)|\(.merge_commit_sha)"' 2>/dev/null) || { echo "  #$n $v: PR not found"; problems=1; break; }
   IFS='|' read -r state merged draft head base sha mergesha <<< "$pr"
   title=$(notes --title "$v" 2>/dev/null) || { echo "  #$n $v: no CHANGELOG section"; problems=1; break; }
-  rel=$(gh api "repos/$REPO/releases/tags/$v" --jq .html_url 2>/dev/null || echo "-")
+  rel=$(gh api "repos/$REPO/releases/tags/$v" --jq .html_url 2>/dev/null) || rel="-"
   status=$( [ "$merged" = true ] && echo merged || ci "$sha")
   printf '  #%-3s %-7s %-6s -> %-5s  %-8s  ci=%-10s release=%s  (%s)\n' "$n" "$v" "$head" "$base" "$( [ "$merged" = true ] && echo merged || { [ "$draft" = true ] && echo draft || echo ready; })" "$status" "$rel" "$title"
   [ "$merged" != true ] && [ "$status" != ok ] && problems=1
