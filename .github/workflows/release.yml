@@ -1,0 +1,94 @@
+# Release: on a v1+ tag, build every service image once, push it to GHCR with an SBOM and max-mode provenance,
+# and make sure the GitHub Release exists with the CHANGELOG section as its notes.
+# Deploying a release is then `docker compose pull && docker compose up -d --no-build` (see docs/DEPLOY.md).
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Existing tag to (re)build, e.g. v1.0.0", required: true }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  images:
+    # v0.x tags are history (published together by scripts/release-train.sh); images start at v1.0.0.
+    if: ${{ !startsWith(github.event.inputs.tag || github.ref_name, 'v0.') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: gateway, context: gateway, platforms: "linux/amd64,linux/arm64" }
+          - { name: app, context: app, platforms: "linux/amd64,linux/arm64" }
+          - { name: crawlee, context: services/crawlee, platforms: "linux/amd64,linux/arm64" }
+          - { name: nli-scorer, context: services/nli-scorer, platforms: "linux/amd64" }
+          - { name: camoufox-reader, context: services/camoufox-reader, platforms: "linux/amd64" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ env.TAG }}" }
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/evidence-search-${{ matrix.name }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=evidence-search-${{ matrix.name }}
+            org.opencontainers.image.licenses=Apache-2.0
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: ${{ matrix.platforms }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      # Sigstore-backed attestation. GitHub offers it for private repos only on Enterprise Cloud, so it runs once the
+      # repo is public; the BuildKit SBOM and provenance above are attached to the image either way.
+      - if: ${{ github.event.repository.visibility == 'public' }}
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/evidence-search-${{ matrix.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  notes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ env.TAG }}" }
+      - name: Create the GitHub Release from CHANGELOG.md if it does not exist yet
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
+          bash scripts/release-notes.sh "$TAG" > notes.md
+          title=$(bash scripts/release-notes.sh --title "$TAG")
+          gh release create "$TAG" --verify-tag --title "$title" --notes-file notes.md
