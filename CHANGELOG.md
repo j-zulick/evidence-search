@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.7.0: Primary sources first
+## v0.7.0 — Primary sources first
 
 ### Added
 - **Source typing.** Each source in a research report is labelled `primary`, `reference`, `secondary`, `low_value`
