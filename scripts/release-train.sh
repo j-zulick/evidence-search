@@ -18,9 +18,9 @@ gh api "repos/$REPO/contents/CHANGELOG.md?ref=$NOTES_REF" -H 'Accept: applicatio
 gh api "repos/$REPO/contents/scripts/release-notes.sh?ref=$NOTES_REF" -H 'Accept: application/vnd.github.raw' > "$tmp/release-notes.sh"
 notes() { CHANGELOG="$tmp/CHANGELOG.md" bash "$tmp/release-notes.sh" "$@"; }
 ci() {  # summary of check runs on a commit: "ok", "pending" or "failed: names"
-  local runs; runs=$(gh api "repos/$REPO/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | "\(.name)|\(.status)|\(.conclusion)"')
-  # A job can run twice (push + pull_request); it counts as passed when its latest run passed.
-  awk -F'|' '{ last[$1] = $2 "|" $3 } END { bad = ""; pend = 0
+  local runs; runs=$(gh api "repos/$REPO/commits/$1/check-runs?per_page=100" --jq '.check_runs | sort_by(.started_at) | .[] | "\(.name)|\(.status)|\(.conclusion)"')
+  # A job can run twice (push + pull_request) and be re-run; it passes when any of its completed runs passed.
+  awk -F'|' '{ if (ok[$1] != 1) { last[$1] = $2 "|" $3; if ($2 == "completed" && ($3 == "success" || $3 == "skipped" || $3 == "neutral")) ok[$1] = 1 } } END { bad = ""; pend = 0
       for (n in last) { split(last[n], a, "|"); if (a[1] != "completed") pend = 1; else if (a[2] != "success" && a[2] != "skipped" && a[2] != "neutral") bad = bad " " n }
       if (bad != "") print "failed:" bad; else if (pend) print "pending"; else print "ok" }' <<< "$runs"
 }
