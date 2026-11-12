@@ -103,6 +103,11 @@ if (process.argv.includes('--run-tests')) {
   const n = k => Number(new RegExp(`^ℹ ${k} (\\d+)`, 'm').exec(out)?.[1] ?? NaN);
   const [tests, fail, skipped] = [n('tests'), n('fail'), n('skipped')];
   check(fail === 0 && skipped === 0, `gateway suite ${tests} tests, 0 failed, 0 skipped`, `gateway suite: ${fail} failed, ${skipped} skipped (both must be 0)`);
+  // name what failed or was skipped, so a CI log is enough to act on
+  const named = new Set();
+  for (const m of out.matchAll(/^\s*✖ (.+?) \([\d.]+m?s\)/gm)) named.add(`  failed: ${m[1]}`);
+  for (const m of out.matchAll(/^\s*﹣ (.+?) \([\d.]+m?s\)(?: # (.*))?$/gm)) named.add(`  skipped: ${m[1]}${m[2] ? ' (' + m[2] + ')' : ''}`);
+  problems.push(...named);
   check(stated && Number(stated[1]) === tests, 'README test count matches the suite', `README says ${stated?.[1]} gateway tests, the suite has ${tests}`);
 }
 
