@@ -22,7 +22,7 @@ const run = (...a) => { try { return { code: 0, out: execFileSync(process.execPa
 
 async function finishedJob(extraEnv) {
   const dir = tmp();
-  const jobs = createResearchJobs({ env: { ...base, ...extraEnv }, call, stateDir: dir, fetchImpl });
+  const jobs = createResearchJobs({ env: { RESEARCH_WARC_MIN_FREE: '0', ...base, ...extraEnv }, call, stateDir: dir, fetchImpl });
   const s = await jobs.handle('c1', 'research_start', jobSchemas.research_start.parse({ objective: 'package test', budgets: { max_pages: 2 } }));
   await jobs.wait(s.job_id);
   return { jobs, id: s.job_id, dir };
