@@ -17,11 +17,11 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v0.8:** the exact HTTP response is kept as a raw-bytes WARC, and `page_changes` shows paragraph by paragraph what changed
-  on a cited page since it was saved.
+- **New in v0.9:** remote MCP clients sign in with OAuth 2.1 against your own identity provider, with scopes mapped to tool grants,
+  plus metadata-only OpenTelemetry traces.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 355 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 361 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -144,7 +144,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 355 / 355 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 361 / 361 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -204,10 +204,10 @@ The one-page story (problem, decisions, what broke in production, results) is
 
 ## Status
 
-v0.8. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+v0.9. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
 behind a login. See [CHANGELOG.md](CHANGELOG.md).
-Roadmap: hosted multi-user mode (OAuth for MCP, per-user quotas), domain profiles (vehicle listings, company and role
-research), and the published benchmark.
+Roadmap: hosted multi-user mode with per-user quotas, domain profiles (vehicle listings, company and role research),
+and head-to-head benchmark runs.
 
 ## My role and AI assistance
 
