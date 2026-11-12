@@ -1,6 +1,6 @@
 {
   "name": "evidence-search-crawlee",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Bounded Crawlee (CheerioCrawler) site and inventory crawler behind a token-protected HTTP API; backs the gateway's crawl_site and crawl_inventory tools.",
   "license": "Apache-2.0",
   "type": "module",
