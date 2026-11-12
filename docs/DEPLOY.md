@@ -50,6 +50,7 @@ The stacked release PRs are merged and released in order by one script. It defau
 ```bash
 bash scripts/release-train.sh          # check: PR states, CI per commit, notes, existing releases
 bash scripts/release-train.sh --go     # merge each PR into main, then tag and release it with its CHANGELOG notes
+bash scripts/release-train.sh --go --through v0.4.0   # stop after one version, to ship releases one at a time
 ```
 
 The script can be re-run: merged PRs and existing releases are skipped, and it stops at the first problem (failed

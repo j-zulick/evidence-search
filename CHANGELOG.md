@@ -11,6 +11,7 @@
 - **`scripts/release-train.sh`.** Merges the stacked release PRs in order and publishes one GitHub Release per
   version with its CHANGELOG notes. Read-only check by default, resumable, stops at the first problem, deletes
   nothing.
+- **`--through vX.Y.Z`** on the release train stops after one version, so releases can ship one at a time.
 - **`scripts/release-notes.sh`.** Prints the CHANGELOG section for a version. A CI job checks that every version has
   notes.
 

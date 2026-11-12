@@ -4,13 +4,22 @@
 #
 #   bash scripts/release-train.sh          # check only (read-only): PR states, CI, notes, releases
 #   bash scripts/release-train.sh --go     # merge + release, stopping at the first problem
+#   bash scripts/release-train.sh --go --through v0.2.0   # stop after that release (ship one version at a time)
 #
 # Nothing is deleted: branches stay, and the repository's visibility is not changed. Needs `gh auth login`.
 set -euo pipefail
 REPO="${REPO:-j-zulick/evidence-search}"
 NOTES_REF="${NOTES_REF:-v1.0}"          # branch whose CHANGELOG.md has every section
 TRAIN=("10 v0.2.0" "14 v0.3.0" "11 v0.4.0" "12 v0.5.0" "13 v0.6.0" "15 v0.7.0" "16 v0.8.0" "17 v0.9.0" "18 v1.0.0")
-MODE=check; [ "${1:-}" = "--go" ] && MODE=go
+MODE=check; THROUGH="${TRAIN[${#TRAIN[@]}-1]#* }"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --go) MODE=go ;;
+    --through) THROUGH="${2:?--through needs a version, e.g. v0.2.0}"; shift ;;
+    *) echo "unknown option: $1"; exit 2 ;;
+  esac; shift
+done
+printf '%s\n' "${TRAIN[@]}" | grep -q " $THROUGH\$" || { echo "--through $THROUGH is not in the train"; exit 2; }
 
 command -v gh >/dev/null || { echo "gh is not installed (brew install gh)"; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -36,7 +45,7 @@ for item in "${TRAIN[@]}"; do
   status=$( [ "$merged" = true ] && echo merged || ci "$sha")
   printf '  #%-3s %-7s %-6s -> %-5s  %-8s  ci=%-10s release=%s  (%s)\n' "$n" "$v" "$head" "$base" "$( [ "$merged" = true ] && echo merged || { [ "$draft" = true ] && echo draft || echo ready; })" "$status" "$rel" "$title"
   [ "$merged" != true ] && [ "$status" != ok ] && problems=1
-  [ "$MODE" = check ] && continue
+  if [ "$MODE" = check ]; then [ "$v" = "$THROUGH" ] && break; continue; fi
 
   if [ "$merged" != true ]; then
     [ "$status" = ok ] || { echo "  stop: CI on #$n is '$status'. Re-run the failed job, then run this script again."; exit 1; }
@@ -49,14 +58,16 @@ for item in "${TRAIN[@]}"; do
     echo "    merged #$n -> main at ${mergesha:0:7}"
   fi
   if [ "$rel" = "-" ]; then
-    latest=false; [ "$v" = "${TRAIN[-1]#* }" ] && latest=true
+    latest=false; [ "$v" = "$THROUGH" ] && latest=true
     notes "$v" > "$tmp/notes.md"
     gh release create "$v" -R "$REPO" --target "$mergesha" --title "$title" --notes-file "$tmp/notes.md" --latest="$latest" >/dev/null
     echo "    released $v"
   fi
+  [ "$v" = "$THROUGH" ] && break
 done
 if [ "$MODE" = check ]; then
   [ "$problems" = 0 ] && echo "All checks passed. Run again with --go to merge and release." || echo "Fix the items above before --go (the train stops at the first problem anyway)."
 else
-  echo "Done. Images for v1.0.0 build in the 'release' workflow: gh run list -R $REPO --workflow release"
+  echo "Done through $THROUGH."
+  if [ "$THROUGH" = v1.0.0 ]; then echo "Images for v1.0.0 build in the 'release' workflow: gh run list -R $REPO --workflow release"; fi
 fi

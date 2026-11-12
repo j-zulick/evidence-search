@@ -17,8 +17,8 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v0.9:** remote MCP clients sign in with OAuth 2.1 against your own identity provider, with scopes mapped to tool grants,
-  plus metadata-only OpenTelemetry traces.
+- **New in v1.0:** every release publishes multi-arch images with an SBOM and provenance, so deploying or rolling back is a
+  `docker compose pull`.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
 - **Proof:** 361 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
