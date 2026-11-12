@@ -34,7 +34,7 @@ function harness(env = {}) {
   };
   const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ summary: 'S', findings: [{ claim: 'c', citations: [{ source_id: 'S1', quote: 'Verifiers SHALL require passwords to be a minimum of fifteen characters' }] }], contradictions: [], gaps: [], uncertainty: 'u', follow_up_queries: [] }) } }] }) });
   const stateDir = mkdtempSync(join(tmpdir(), 'rawwarc-'));
-  const jobs = createResearchJobs({ env: { PAGE_ANALYSIS_BASE_URL: 'https://api.x/v1', PAGE_ANALYSIS_MODEL: 'm', ...env }, call, stateDir, fetchImpl });
+  const jobs = createResearchJobs({ env: { RESEARCH_WARC_MIN_FREE: '0', PAGE_ANALYSIS_BASE_URL: 'https://api.x/v1', PAGE_ANALYSIS_MODEL: 'm', ...env }, call, stateDir, fetchImpl });
   return { jobs, asked, stateDir };
 }
 
