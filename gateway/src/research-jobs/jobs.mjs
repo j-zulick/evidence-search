@@ -104,6 +104,8 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
   const S = () => { if (!db) db = new SqliteJobStore(join(root, 'jobs.db'), { now }); if (recovered === null) recovered = db.recover(); return db; };
   const synth = synthesisPolicy(env);
   const warcOn = env.RESEARCH_WARC !== 'off';
+  // Skip WARC capture when free disk drops below this fraction (default 15 %; 0 disables the guard).
+  const warcMinFree = Math.min(1, Math.max(0, Number(env.RESEARCH_WARC_MIN_FREE ?? 0.15) || 0));
   const wbPolicy = waybackPolicy(env);
   const support = createSupportScorer(env, fetchImpl);   // support-20261110: null unless RESEARCH_SUPPORT_NLI_URL / _LLM_URL set
   const wayback = new WaybackArchiver({ policy: wbPolicy, fetchImpl, now, ...(waybackSleep ? { sleep: waybackSleep } : {}) });
@@ -114,7 +116,7 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
     if (!warcOn || !rec.text) return;
     try {
       const dir = join(root, 'warc', jobID); mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const fs = statfsSync(dir); if (fs.bavail / fs.blocks < 0.15) { if (!warnings.includes('warc_skipped:low_disk')) warnings.push('warc_skipped:low_disk'); return; }
+      const fs = statfsSync(dir); if (fs.bavail / fs.blocks < warcMinFree) { if (!warnings.includes('warc_skipped:low_disk')) warnings.push('warc_skipped:low_disk'); return; }
       const cap = captureToWarc({ requestedUrl: rec.urls.requested, finalUrl: rec.urls.final, capturedAt: rec.times.captured_at, httpStatus: null, cleanedText: rec.text, renderer: rec.backend.renderer || 'unknown' });
       if (cap.cleaned_sha256 !== rec.hashes.cleaned_utf8_sha256) throw Error('warc_hash_mismatch');
       const p = warcPath(jobID, rec.source_id), tmp = p + '.tmp'; writeFileSync(tmp, cap.warc, { mode: 0o600 }); renameSync(tmp, p);

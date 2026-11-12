@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { NodeStreamableHTTPServerTransport, hostHeaderValidation, originValidation } from '@modelcontextprotocol/node';
 import { createPlatform, toolSchemas } from './platform.mjs';
 import { tavilySearch } from './tavily-compat.mjs';
+import { VERSION } from './version.mjs';
 
 const hash = s => createHash('sha256').update(s).digest();
 export function loadClients(path) {
@@ -25,7 +26,7 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
   return http.createServer(async (req,res) => {
     try {
       if (!validateHost(req,res) || !validateOrigin(req,res)) return;
-      if (req.url === '/healthz' && req.method === 'GET') return send(res,200,{ status:'alive', version:'0.1.0', upstream_health:'not_checked' });
+      if (req.url === '/healthz' && req.method === 'GET') return send(res,200,{ status:'alive', version:VERSION, upstream_health:'not_checked' });
       const match = /^Bearer ([A-Za-z0-9_-]{32,200})$/.exec(req.headers.authorization || '');
       const tokenHash = hash(match?.[1] || '');
       const client = match && clients.find(c => timingSafeEqual(tokenHash,Buffer.from(c.token_sha256,'hex')));

@@ -8,6 +8,22 @@
 **A self-hosted research engine whose citations can be re-checked later.**
 Search finds candidates; scraping produces evidence.
 
+## TL;DR
+
+- **What:** a self-hosted research engine. Ask a question; every claim in the answer links to the exact quote in a
+  saved, SHA-256-hashed WARC copy of the source, so anyone can re-check it later, even offline.
+- **Why it's different:** no paid search API by default; quotes are matched character for character;
+  `verify_citation` reports whether the page has changed since; an NLI model scores whether the quote actually
+  supports the claim.
+- **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
+  of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
+- **New in v0.2:** a web app to watch research happen live and re-check any citation in one click, plus a Tavily-compatible
+  API tested with the official `tavily-python` and `langchain-tavily` clients.
+- **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
+  and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
+- **Proof:** 323 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+  capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
+
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
 
 Most open-source "deep research" agents send queries to a paid search API by default and hand back a report whose
@@ -23,13 +39,11 @@ someone else, and offline.
 - **Re-verifiable.** `verify_citation` re-reads the live page and reports what changed: `unchanged`,
   `changed_quote_present`, `quote_removed`, `page_gone`, `blocked_now`, and more. It also scores whether the passage
   really supports the claim, using an NLI model, with an optional local-LLM tie-break.
-- **Portable proof.** A signing library and a dependency-free offline verifier for evidence packages (Ed25519 +
-  hash manifest + WARC files): `node gateway/bin/verify-package.mjs <dir> <public-key.pem>`. Wiring it into
-  `research_export` is the next step.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
 - **MCP-native.** Claude, ChatGPT, Cursor or any MCP client can call the same 18 tools. Plain HTTP works too, and a
-  Tavily-compatible `POST /search` lets existing agent frameworks use it as a drop-in search backend.
+  Tavily-compatible `POST /search` lets existing agent frameworks use it as a search backend. CI checks it with the
+  official `tavily-python` and `langchain-tavily` clients.
 - **Built to be exposed safely.** Per-client tokens and tool grants. SSRF protection on every hop, including browser
   redirects and sub-resources. Read-only, capability-dropped containers. Logs and traces are metadata-only.
 
@@ -51,7 +65,6 @@ flowchart LR
   J --> E[(Evidence store<br/>hashes + WARC)]
   E --> V[verify_citation<br/>drift + NLI support]
   E --> W[Wayback copy, opt-in]
-  E -.-> K[Signed packages<br/>next release]
 ```
 
 A research job plans 1–5 queries and searches several engines. It reads the best sources through the reading
@@ -95,8 +108,17 @@ curl -s http://127.0.0.1:8788/v1/call -H "Authorization: Bearer $TOKEN" -H 'Cont
   -d '{"tool":"research_search","arguments":{"query":"python 3.14 free threading","engines":["google","brave"]}}'
 ```
 
-Or add `http://127.0.0.1:8788/mcp`, with the same bearer token, as an MCP server in your client. Code that already
-uses Tavily can point at `http://127.0.0.1:8788/search` with the same token as its API key.
+Or add `http://127.0.0.1:8788/mcp`, with the same bearer token, as an MCP server in your client.
+
+Code that already uses Tavily only needs a new base URL, with the gateway token as its API key:
+
+```python
+from langchain_tavily import TavilySearch
+from langchain_tavily._utilities import TavilySearchAPIWrapper
+
+search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
+    tavily_api_key=TOKEN, api_base_url="http://127.0.0.1:8788"))
+```
 
 ## Tools
 
@@ -112,7 +134,7 @@ uses Tavily can point at `http://127.0.0.1:8788/search` with the same token as i
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 17 WARC / citation / signed-package cases) | 321 / 321 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 17 WARC / citation / signed-package cases) | 323 / 323 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 8 / 8 and 14 / 14 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -120,12 +142,12 @@ uses Tavily can point at `http://127.0.0.1:8788/search` with the same token as i
 | Browser address policy (private, link-local, metadata, NAT64, IPv4-mapped IPv6, non-web ports) | 26 / 26 |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | 97.9 % accuracy, **0 false "supported"** |
 | NLI on 300 VitaminC pairs (harder, out of domain) | 67 % (about 5 % false support), so it is used as a signal and never as a verdict on its own |
+| Tavily-compatible API with the official clients (`tavily-python` 0.8.5, `langchain-tavily` 0.2.18) | search, domain filters and raw content round-trip unchanged |
 | Live Google route (resolves Google's opaque `/goto` links inside the browser) | real destination URLs, about 20 s per query by design |
 
 A benchmark kit against GPT Researcher, Open Deep Research, dzhng/deep-research and STORM is in [`bench/`](bench/).
 It has 15 questions with checked answer keys, adversarial pages (prompt injection, SEO spam, a fake PEP), a
-deterministic scorer, and a fault-injection proxy. Results will be published in `docs/EVALS.md` with the losses
-included.
+deterministic scorer, and a fault-injection proxy.
 
 ## Repository layout
 
@@ -151,6 +173,20 @@ The one-page story (problem, decisions, what broke in production, results) is
 - why browser routes are rate-limited instead of scaled out;
 - why NLI is never the final judge.
 
+## Limitations
+
+- **Browser routes are slow on purpose.** Google and DuckDuckGo go through a real browser, rate-limited to about one
+  query every 20 s, and can still be challenged with a CAPTCHA. The router falls back to the other engines and says so.
+- **Support scores are a signal, not a verdict.** The NLI scorer is 97.9 % accurate on the hand-labeled set but 67 % on
+  the harder VitaminC pairs, so a low score asks for a human look rather than rejecting a claim.
+- **Small local models write short reports.** With a ~2B model and a 4k context, synthesis input is capped at about
+  9,200 characters. A larger local model or `MODEL_MODE=paid` gives fuller reports.
+- **The Tavily API covers search, not answers.** `include_answer` and `include_images` are reported as unsupported
+  instead of being faked.
+- **Single operator.** Clients are static tokens with per-tool grants; there is no multi-user sign-in in this release.
+- **No head-to-head benchmark yet.** The benchmark kit is included, but no comparison against other agents has been
+  run for this version.
+
 ## Status
 
 v0.2. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
@@ -158,9 +194,12 @@ behind a login. See [CHANGELOG.md](CHANGELOG.md).
 Roadmap: hosted multi-user mode (OAuth for MCP, per-user quotas), domain profiles (vehicle listings, company and role
 research), and the published benchmark.
 
-## Author
+## My role and AI assistance
 
-Built and operated by [Joseph Zulick](https://github.com/j-zulick).
+Built and operated by [Joseph Zulick](https://github.com/j-zulick): scope, architecture, production operations and
+the review of every change. Much of the code and documentation was drafted with an AI coding assistant under that
+review, and those commits are marked with a `Co-Authored-By:` trailer. Details are in
+[docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md).
 
 ## License
 

@@ -21,6 +21,12 @@
   - a citation-rot re-check that reports durability.
 - **Deployment:** the web app in Compose, an nginx snippet, and a second, job-only client created by
   `scripts/setup.sh`.
+- **Tavily client interop check** (`gateway/test/interop/`): the official `tavily-python` and `langchain-tavily`
+  clients call `POST /search` in CI with only the base URL and key changed.
+- **Release gate** (`scripts/release-check.mjs`, CI job `release-check`): Node 24, one version across the CHANGELOG and
+  packages, required docs, every Markdown link, verified default engines, no private details, the README test count
+  and a full suite run with nothing failing or skipped.
+- **`docs/CONTRIBUTIONS.md`**, plus README sections on limitations and on authorship and AI assistance.
 
 ### Fixed (found by running the live stack)
 - **Report synthesis with reasoning models.** Every research job's report failed with HTTP 400, because these models
@@ -31,9 +37,15 @@
     first complete object that has queries.
   - The paid fallback sent `temperature` and `max_tokens`, which reasoning models reject. Both are now handled.
 - **Job ownership in the web app.** A job owned by another client is a 404, not a gateway error.
+- **Version reporting.** `/healthz`, `research_status` and the MCP server info read the version from
+  `gateway/package.json`; they reported a fixed 0.1.0.
+- **WARC capture on full disks.** The free-space guard is configurable with `RESEARCH_WARC_MIN_FREE` (default 0.15, 0
+  turns it off), and the tests no longer depend on the test machine's free disk.
+- **Worked example from a fresh clone.** The PEP 779 capture is committed, so the README's offline verify command works.
+- Node 24 is pinned with `.nvmrc`.
 
-## v0.1.0 — Citations you can re-check
-First release:
+## Initial import — 2026-11-07 (not released)
+The code the releases build on:
 - routed, fused search with browser routes for Google and DuckDuckGo;
 - an SSRF-safe reading ladder;
 - research jobs with exact-quote citations and WARC capture;

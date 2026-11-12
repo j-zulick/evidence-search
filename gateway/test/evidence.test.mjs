@@ -25,7 +25,8 @@ function gateway({ live = n => ({ status: 'ok', text: PAGE(n) }) } = {}) {
 const QUOTE = 'The measured throughput of system 1 was 42 requests per second';
 async function runJob(gw, extra = {}) {
   const state = tmp();
-  const jobs = createResearchJobs({ env: {}, call: gw.call, stateDir: state, ...extra });
+  // RESEARCH_WARC_MIN_FREE=0: capture regardless of how full the test machine's disk is.
+  const jobs = createResearchJobs({ call: gw.call, stateDir: state, ...extra, env: { RESEARCH_WARC_MIN_FREE: '0', ...(extra.env || {}) } });
   const s = await jobs.handle('c1', 'research_start', jobSchemas.research_start.parse({ objective: 'evidence test', budgets: { max_pages: 2 } }));
   const job = await jobs.wait(s.job_id);
   return { jobs, job, state };
@@ -114,4 +115,9 @@ test('MODEL_MODE wiring: synthesis limits from env; model summary on report; pla
   assert.equal(job.report.findings.length, 1);
   assert.deepEqual(jobs.status().model, summary);
   jobs.close();
+});
+
+test('WARC capture is skipped with a warning when free disk is below RESEARCH_WARC_MIN_FREE', async () => {
+  const { job } = await runJob(gateway(), { env: { RESEARCH_WARC_MIN_FREE: '1' } });
+  assert.ok(job.warnings.includes('warc_skipped:low_disk'));
 });
