@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.0: Measured
+## v0.3.0 — Measured
 
 ### Added
 - **`docs/EVALS.md` Run 0.** A 5-question smoke run of the live system through the benchmark kit. It reports
