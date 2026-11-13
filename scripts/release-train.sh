@@ -9,8 +9,8 @@
 # Nothing is deleted: branches stay, and the repository's visibility is not changed. Needs `gh auth login`.
 set -euo pipefail
 REPO="${REPO:-j-zulick/evidence-search}"
-NOTES_REF="${NOTES_REF:-v1.0}"          # branch whose CHANGELOG.md has every section
-TRAIN=("10 v0.2.0" "14 v0.3.0" "11 v0.4.0" "12 v0.5.0" "13 v0.6.0" "15 v0.7.0" "16 v0.8.0" "17 v0.9.0" "18 v1.0.0")
+NOTES_REF="${NOTES_REF:-v1.1}"          # branch whose CHANGELOG.md has every section
+TRAIN=("10 v0.2.0" "14 v0.3.0" "11 v0.4.0" "12 v0.5.0" "13 v0.6.0" "15 v0.7.0" "16 v0.8.0" "17 v0.9.0" "18 v1.0.0" "27 v1.1.0")
 MODE=check; THROUGH="${TRAIN[${#TRAIN[@]}-1]#* }"
 while [ $# -gt 0 ]; do
   case "$1" in
