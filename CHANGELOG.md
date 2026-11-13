@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.2.0 — Simple
+
+### Added
+- **Five simple tools that cover the whole flow:**
+  - `search`: Google and the open web in one list, or either alone, with `site`, `exclude_sites` and `filetype`
+    applied as operators and as a post-filter;
+  - `read`;
+  - `research`: waits for the cited answer, or returns a `job_id` to collect later;
+  - `verify`: checks the live page by default;
+  - `status`: a short summary.
+
+  The `simple` client preset grants only these five and is now the default in `gateway/bin/clients.mjs`.
+- **One-box web app.** The search box and the source choice come first; time, file type, language, SafeSearch,
+  "only this site" and "leave out sites" sit under More filters. Filters are kept in the shareable URL.
+- **Lite stack** (`deploy/compose.lite.yaml`, `.env.lite.example`): gateway, SearXNG and web app in about 1 GB.
+  It has no browser container, so Google comes through a SERP API key. `scripts/setup.sh <name> --lite` sets it up.
+- **`scripts/setup.sh --simple`** creates a five-tool client for the full stack.
+- **`RESEARCH_STDIO_TOOLS=simple`** limits the local stdio MCP server to the five tools.
+- `docs/SIMPLE.md`, with one-line setups for Claude Code, Claude Desktop, Cursor, n8n and curl.
+
+### Changed
+- The web app's search API uses the single `search` tool, so its gateway client needs only `search` for the search
+  page.
+
 ## v1.1.0 — Search engine
 
 ### Added

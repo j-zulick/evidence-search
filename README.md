@@ -3,7 +3,7 @@
 [![ci](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![node](https://img.shields.io/badge/node-24-green)
-![MCP](https://img.shields.io/badge/MCP-23%20tools-purple)
+![MCP](https://img.shields.io/badge/MCP-28%20tools-purple)
 
 **A self-hosted research engine whose citations can be re-checked later.**
 Search finds candidates; scraping produces evidence.
@@ -17,11 +17,11 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v1.1:** a plain search page with Google ranks next to the other engines, organic-only Google results with real
-  destination URLs, optional SERP API keys for volume, and per-user daily limits for sharing.
+- **New in v1.2:** simple mode. Five tools (`search`, `read`, `research`, `verify`, `status`) cover the whole flow, the
+  web app is one search box, and a lite stack runs in about 1 GB of RAM ([docs/SIMPLE.md](docs/SIMPLE.md)).
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 391 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 407 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -50,7 +50,7 @@ someone else, and offline.
   `node gateway/bin/verify-package.mjs report.tar publisher.pub.pem`. One edited byte, missing file or extra file fails.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
-- **MCP-native, remote-ready.** Claude, ChatGPT, Cursor or any MCP client can call the same 23 tools. Remote clients can
+- **MCP-native, remote-ready.** Claude, ChatGPT, Cursor or any MCP client can call the same 28 tools (or only the five simple ones). Remote clients can
   sign in with **OAuth 2.1**: the gateway is a resource server with RFC 9728 metadata, verifies JWT access tokens
   against your identity provider, and maps scopes to tool grants ([docs/REMOTE-MCP.md](docs/REMOTE-MCP.md)).
   Plain HTTP works too, and a Tavily-compatible `POST /search` lets existing agent frameworks use it as a
@@ -58,6 +58,18 @@ someone else, and offline.
 - **Built to be exposed safely.** Per-client tokens or OAuth scopes, and per-tool grants. SSRF protection on every
   hop, including browser redirects and sub-resources. Read-only, capability-dropped containers. Logs and
   OpenTelemetry traces are metadata-only (compose profile `observability` adds Jaeger).
+
+## Start here: five tools
+
+| Tool | What it does |
+|---|---|
+| `search` | Google and the open web in one list (or either alone). Links only: no AI Overview, no ads. Filters for time, site, excluded sites and file type. |
+| `read` | Clean text of any page, PDF or image, saved as evidence. |
+| `research` | A cited answer: every claim quotes a saved page. Waits for the answer, or gives a job id to collect it later. |
+| `verify` | Is the quote still on the saved and live page, and does it support the claim? |
+| `status` | What's working right now. |
+
+Search both, read the best pages, then research and verify. Connecting Claude, Cursor or n8n takes one line ([docs/SIMPLE.md](docs/SIMPLE.md)). The other 23 tools stay available for detailed work.
 
 <img src="docs/media/search-light.png" width="720" alt="The search page: links first, each result with its Google rank beside its Bing and Brave ranks and whether they agree">
 
@@ -141,6 +153,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Group | Tools |
 |---|---|
+| Simple (start here) | `search`, `read`, `research`, `verify`, `status` |
 | Search | `research_search` (routed + fused), `google_search` (organic only; browser → SERP API chain), `compare_search` (Google rank beside every other engine), `duckduckgo_search`, `research_profile_search` (papers / github), `plan_research` |
 | Read | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence`, `map_site` (list a site's pages via Firecrawl) |
 | Crawl (optional, profile `crawl`) | `crawl_site` (catalogues, docs sections, listing sets), `crawl_inventory` (normalised vehicle listings with per-field provenance and VIN check digits) |
@@ -155,7 +168,7 @@ client its usage.
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 391 / 391 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 407 / 407 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -215,6 +228,8 @@ The one-page story (problem, decisions, what broke in production, results) is
   9,200 characters. A larger local model or `MODEL_MODE=paid` gives fuller reports.
 - **The Tavily API covers search, not answers.** `include_answer` and `include_images` are reported as unsupported
   instead of being faked.
+- **Lite stack trade-offs.** Without the browser container there is no free Google route (add a SERP API key), and
+  `research` needs a model endpoint.
 - **Shared, not hosted.** Per-client and per-user daily limits make it safe to share with a team or a small public demo,
   but there is no sign-up, billing or admin web UI; clients are managed with a script.
 - **Measured alone so far.** Run 0 covers this system only, on 5 questions. Head-to-head runs against other research
@@ -222,7 +237,7 @@ The one-page story (problem, decisions, what broke in production, results) is
 
 ## Status
 
-v1.1. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+v1.2. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
 behind a login. Each release publishes ready-built, multi-arch images with SBOM and provenance, and deploying is a
 `docker compose pull` ([docs/DEPLOY.md](docs/DEPLOY.md)). See [CHANGELOG.md](CHANGELOG.md).
 

@@ -18,3 +18,6 @@ deploy/app.token
 deploy/crawl.token
 deploy/signing.pem
 *.pem
+
+# Lite stack: SERP API / model keys
+deploy/secrets/
