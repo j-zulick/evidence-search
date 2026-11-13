@@ -1,0 +1,18 @@
+{
+  "name": "evidence-search-app",
+  "version": "0.2.0",
+  "description": "Web UI for Evidence Search: live research progress, exact-quote citations and one-click live re-verification.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "demo": "node demo/replay-gateway.mjs",
+    "test": "node --test test/server.test.mjs",
+    "test:browser": "node test/browser-checks.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.0",
+    "playwright-core": "1.63.0"
+  }
+}

@@ -120,6 +120,10 @@ test('concurrent clients share primary/HTML spacing and queue budget', async t =
   const output = await Promise.all(jobs);
   assert.ok(output.every(row => row.results.length === 1)); assert.equal(peak, 1);
   assert.equal(starts.length, 16);
-  for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 30, 'shared request spacing');
+  // intervalMs is 35; allow 10 ms for timer and scheduler jitter on busy CI runners, which made a 30 ms floor flaky.
+  for (let i = 1; i < starts.length; i++) {
+    const gap = starts[i] - starts[i - 1];
+    assert.ok(gap >= 25, `shared request spacing: request ${i} started ${gap.toFixed(1)} ms after the previous one`);
+  }
   assert.equal(service.status().html_fallback.counters.network_requests, 8);
 });

@@ -14,7 +14,7 @@ const fakeResolver = async (h) => ({ 'pub.example': [{ address: '93.184.216.34',
 const check = (u) => isPublicURL(u, { resolver: fakeResolver });
 
 test('url-guard: literal private, mapped v6, metadata, ports, credentials, rebinding name are refused', async () => {
-  for (const u of ['http://169.254.169.254/x', 'http://[::ffff:172.17.0.1]/', 'http://127.0.0.1/', 'http://10.116.0.2/', 'http://pub.example:8090/', 'http://u:p@pub.example/', 'http://rebind.example/', 'ftp://pub.example/', 'http://localhost/'])
+  for (const u of ['http://169.254.169.254/x', 'http://[::ffff:172.17.0.1]/', 'http://127.0.0.1/', 'http://10.0.0.2/', 'http://pub.example:8090/', 'http://u:p@pub.example/', 'http://rebind.example/', 'ftp://pub.example/', 'http://localhost/'])
     assert.equal(await check(u), false, u);
   assert.equal(await check('https://pub.example/a'), true);
   await assert.rejects(assertPublicURL('http://169.254.169.254/', { resolver: fakeResolver }), e => e.code === 'blocked_url');
@@ -50,7 +50,7 @@ test('Byparr solve that ended on a private URL -> content not returned', async (
   assert.ok(!String(r.text).includes('PRIVATE')); assert.ok(r.limitations.includes('byparr_clearance_unavailable:non_public_final_url'));
 });
 test('Byparr cookie reuse that ended on a private URL -> content not returned', async () => {
-  const mgr = { readWithClearance: async () => ({ status: 'ok', text: 'PRIVATE ' + okBody, final_url: 'http://10.116.0.2:8090/' }), solve: async () => ({ status: 'failed', outcome: 'x' }) };
+  const mgr = { readWithClearance: async () => ({ status: 'ok', text: 'PRIVATE ' + okBody, final_url: 'http://10.0.0.2:8090/' }), solve: async () => ({ status: 'failed', outcome: 'x' }) };
   const r = await new ClearanceReader(inner, mgr, { urlCheck: check }).read('https://pub.example/');
   assert.ok(!String(r.text).includes('PRIVATE'));
 });

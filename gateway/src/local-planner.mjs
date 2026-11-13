@@ -11,17 +11,33 @@ export function plannerPolicy(env = {}) {
   if (!['http:', 'https:'].includes(local.protocol)) throw Error('invalid_planner_configuration');
   const t = Number(env.RESEARCH_PLANNER_TIMEOUT_MS ?? 30000);
   if (!Number.isInteger(t) || t < 2000 || t > 60000) throw Error('invalid_planner_configuration');
+  const reasoning = /^(minimal|low|medium|high)$/.test(env.PAGE_ANALYSIS_REASONING_EFFORT || '') ? 'low' : null;   // planning is short: cap effort
   const fb = env.RESEARCH_PLANNER_FALLBACK !== 'off' && env.PAGE_ANALYSIS_BASE_URL && env.PAGE_ANALYSIS_MODEL
-    ? { endpoint: env.PAGE_ANALYSIS_BASE_URL.replace(/\/+$/, ''), model: env.PAGE_ANALYSIS_MODEL, apiKey: env.PAGE_ANALYSIS_API_KEY || '' } : null;
+    ? { endpoint: env.PAGE_ANALYSIS_BASE_URL.replace(/\/+$/, ''), model: env.PAGE_ANALYSIS_MODEL, apiKey: env.PAGE_ANALYSIS_API_KEY || '',
+        tokenField: env.PAGE_ANALYSIS_TOKEN_FIELD === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens', reasoning } : null;
   return { local: { endpoint: local.href.replace(/\/+$/, ''), model: env.RESEARCH_PLANNER_MODEL || 'local', apiKey: '' }, fallback: fb, timeoutMs: t };
+}
+
+// Returns each top-level balanced {...} substring (string-aware), so trailing prose or a second object is ignored.
+function jsonObjects(s) {
+  const out = [];
+  for (let i = s.indexOf('{'); i >= 0 && out.length < 8; i = s.indexOf('{', i + 1)) {
+    let depth = 0, inStr = false, esc = false;
+    for (let j = i; j < s.length; j++) {
+      const c = s[j];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) { out.push(s.slice(i, j + 1)); i = j; break; }
+    }
+  }
+  return out;
 }
 
 export function parsePlan(text) {
   if (typeof text !== 'string') return null;
-  const s = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-  const m = s.match(/\{[\s\S]*\}/); if (!m) return null;
-  let d; try { d = JSON.parse(m[0]); } catch { return null; }
-  if (!d || !Array.isArray(d.queries)) return null;
+  const s = text.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/<\/?think>/g, '').trim();
+  let d = null;
+  for (const o of jsonObjects(s)) { try { const v = JSON.parse(o); if (v && Array.isArray(v.queries)) { d = v; break; } } catch {} }
+  if (!d) return null;
   const seen = new Set(), queries = [];
   for (const q of d.queries) {
     if (typeof q !== 'string') continue;
@@ -39,7 +55,9 @@ export class ResearchPlanner {
     const s = AbortSignal.any([AbortSignal.timeout(this.policy.timeoutMs), ...(signal ? [signal] : [])]);
     const res = await this.fetch(target.endpoint + '/chat/completions', { method: 'POST', redirect: 'error', signal: s,
       headers: { 'content-type': 'application/json', ...(target.apiKey ? { authorization: 'Bearer ' + target.apiKey } : {}) },
-      body: JSON.stringify({ model: target.model, stream: false, temperature: 0.2, max_tokens: 400,
+      body: JSON.stringify({ model: target.model, stream: false,
+        // reasoning models reject temperature != 1, need max_completion_tokens, and spend tokens on hidden reasoning
+        ...(target.reasoning ? { reasoning_effort: target.reasoning, [target.tokenField]: 2000 } : { temperature: 0.2, [target.tokenField || 'max_tokens']: 400 }),
         messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify({ question }) }] }) });
     if (!res.ok) throw Object.assign(Error('http'), { code: 'http_' + res.status });
     const body = await res.json();

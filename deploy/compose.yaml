@@ -22,7 +22,7 @@ services:
       SEARXNG_URL: http://searxng:8080
       RESEARCH_CAMOUFOX_ENABLED: "true"
       RESEARCH_CAMOUFOX_URL: http://camoufox-reader:8790
-      RESEARCH_ALLOWED_HOSTS: localhost,127.0.0.1
+      RESEARCH_ALLOWED_HOSTS: localhost,127.0.0.1,gateway
     volumes:
       - ./clients.json:/run/secrets/clients.json:ro
       - gateway-state:/state
@@ -46,6 +46,18 @@ services:
     read_only: false            # the browser needs a writable profile directory
     shm_size: 512m
     mem_limit: 1500m
+
+  app:
+    <<: *hardened
+    build: ../app
+    environment:
+      GATEWAY_URL: http://gateway:8788
+      GATEWAY_TOKEN_FILE: /run/secrets/app.token
+      BIND: 0.0.0.0
+    volumes:
+      - ./app.token:/run/secrets/app.token:ro
+    ports: ["127.0.0.1:8792:8792"]
+    depends_on: [gateway]
 
   nli-scorer:
     <<: *hardened

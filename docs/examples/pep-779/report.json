@@ -1,0 +1,359 @@
+{
+  "format": "research-report/1",
+  "report_sha256": "1c8e7af475f2f735ee3b37a5b4e7f92b4299ee5086674933eda6e41c8ce2cd7f",
+  "report": {
+    "budgets": {
+      "max_chars_per_page": 8000,
+      "max_pages": 8,
+      "max_searches": 8,
+      "max_seconds": 300
+    },
+    "contradictions": [
+      {
+        "description": "S7’s heading “The GIL Is Officially Gone” is misleading if read as applying to Python 3.14 generally. S1 explicitly keeps free-threading optional in Phase II, and S3 says making it the default or sole build remains undecided.",
+        "source_ids": [
+          "S7",
+          "S1",
+          "S3"
+        ]
+      }
+    ],
+    "failures": [
+      {
+        "stage": "read",
+        "status": "page_http_error",
+        "target": "https://www.buildmvpfast.com/blog/free-threaded-python-3-14-should-you-switch-2026"
+      }
+    ],
+    "findings": [
+      {
+        "citations": [
+          {
+            "cleaned_utf8_sha256": "4d732b1775c67c7fd0bfb51c50c41699e16d6a12b21082ebf331f0b5753ee89b",
+            "locators": {
+              "codepoint": [
+                303,
+                479
+              ],
+              "paragraph": [
+                5,
+                6
+              ],
+              "utf16": [
+                303,
+                479
+              ],
+              "utf8_byte": [
+                303,
+                483
+              ]
+            },
+            "quote": "The Steering Council (SC) approves [PEP 779](https://peps.python.org/pep-0779/), with the effect of removing the “experimental” tag from the free-threaded build of Python 3.14.",
+            "semantic_support": "unreviewed",
+            "source_id": "S3",
+            "url": "https://discuss.python.org/t/pep-779-criteria-for-supported-status-for-free-threaded-python/84319/123?featured_on=talkpython"
+          }
+        ],
+        "claim": "The central change in Python 3.14 was supported status: PEP 779 removed the free-threaded build’s experimental label."
+      },
+      {
+        "citations": [
+          {
+            "cleaned_utf8_sha256": "8129a9a52dff10dd00fc23ddc4415712e89f740a20663cb7d4890348328e1bba",
+            "locators": {
+              "codepoint": [
+                1543,
+                1689
+              ],
+              "paragraph": [
+                23,
+                24
+              ],
+              "utf16": [
+                1543,
+                1689
+              ],
+              "utf8_byte": [
+                1549,
+                1695
+              ]
+            },
+            "quote": "Phase II would make the free-threaded build officially supported but still optional, and phase III would make the free-threaded build the default.",
+            "semantic_support": "unreviewed",
+            "source_id": "S1",
+            "url": "https://peps.python.org/pep-0779/"
+          },
+          {
+            "cleaned_utf8_sha256": "b14096f1dd6e3715df0edb2fe9fe4563eebd982590cb02c38c4448dcac91b93e",
+            "locators": {
+              "codepoint": [
+                398,
+                574
+              ],
+              "paragraph": [
+                6,
+                7
+              ],
+              "utf16": [
+                398,
+                574
+              ],
+              "utf8_byte": [
+                401,
+                577
+              ]
+            },
+            "quote": "No. Python 3.14 makes the free-threaded (no-GIL) build officially supported, but it is still a separate, optional build, and standard CPython keeps the global interpreter lock.",
+            "semantic_support": "unreviewed",
+            "source_id": "S5",
+            "url": "https://www.shoppercove.com/blog/is-python-3-14-free-threaded-by-default"
+          }
+        ],
+        "claim": "Official support does not mean default: Phase II keeps the free-threaded build optional, while the standard CPython build retains the GIL."
+      },
+      {
+        "citations": [
+          {
+            "cleaned_utf8_sha256": "4d732b1775c67c7fd0bfb51c50c41699e16d6a12b21082ebf331f0b5753ee89b",
+            "locators": {
+              "codepoint": [
+                4421,
+                4576
+              ],
+              "paragraph": [
+                10,
+                11
+              ],
+              "utf16": [
+                4421,
+                4576
+              ],
+              "utf8_byte": [
+                4429,
+                4584
+              ]
+            },
+            "quote": "free-threading is a supported Python build option now and into the future, and that it will not be removed without following a proper deprecation schedule.",
+            "semantic_support": "unreviewed",
+            "source_id": "S3",
+            "url": "https://discuss.python.org/t/pep-779-criteria-for-supported-status-for-free-threaded-python/84319/123?featured_on=talkpython"
+          }
+        ],
+        "claim": "Supported status includes a commitment that the free-threaded build will not be removed without a proper deprecation schedule."
+      },
+      {
+        "citations": [
+          {
+            "cleaned_utf8_sha256": "4d732b1775c67c7fd0bfb51c50c41699e16d6a12b21082ebf331f0b5753ee89b",
+            "locators": {
+              "codepoint": [
+                4761,
+                4974
+              ],
+              "paragraph": [
+                11,
+                12
+              ],
+              "utf16": [
+                4761,
+                4974
+              ],
+              "utf8_byte": [
+                4773,
+                4986
+              ]
+            },
+            "quote": "Keep in mind that any decision to transition to Phase III, with free-threading as the default or sole build of Python is still undecided, and dependent on many factors both within CPython itself and the community.",
+            "semantic_support": "unreviewed",
+            "source_id": "S3",
+            "url": "https://discuss.python.org/t/pep-779-criteria-for-supported-status-for-free-threaded-python/84319/123?featured_on=talkpython"
+          }
+        ],
+        "claim": "The Steering Council left any transition to free-threading as the default or sole Python build undecided."
+      }
+    ],
+    "gaps": [],
+    "generated_at": "2026-11-08T05:06:19.977Z",
+    "job_id": "rj_b43cf8b078a85f8401e1d1a5",
+    "limitations": [
+      "Exact-quote membership is verified; whether a quote supports its claim is unreviewed.",
+      "Persistence: local SQLite on the gateway host (not hosted).",
+      "local_planner_unavailable:invalid_plan",
+      "fallback_planner_unavailable:http_400"
+    ],
+    "model": {
+      "cost": "metered",
+      "mode": "unset"
+    },
+    "objective": "What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?",
+    "rejected_citations": [],
+    "scope": null,
+    "sources": [
+      {
+        "captured_at": "2026-11-08T05:06:05.059Z",
+        "cleaned_utf8_sha256": "8129a9a52dff10dd00fc23ddc4415712e89f740a20663cb7d4890348328e1bba",
+        "coverage": "truncated",
+        "discovery": {
+          "engine": "brave",
+          "language": "en",
+          "query": "What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?",
+          "rank": 1
+        },
+        "failure": null,
+        "published_at": null,
+        "renderer": "native",
+        "requested_url": "https://peps.python.org/pep-0779/",
+        "source_id": "S1",
+        "title": "PEP 779 – Criteria for supported status for free-threaded Python | peps.python.org",
+        "url": "https://peps.python.org/pep-0779/",
+        "warc_sha256": "05f3a997f231182ff31c8dc40c4dbd7db63d1f94c6ce9b4c388723c811607641"
+      },
+      {
+        "captured_at": "2026-11-08T05:06:05.420Z",
+        "cleaned_utf8_sha256": "070d9fb6e16dbf4b31943f1db6ce32eeefe9891ec9196b6139fc1e017bf8ba92",
+        "coverage": "complete",
+        "discovery": {
+          "engine": "brave",
+          "language": "en",
+          "query": "What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?",
+          "rank": 2
+        },
+        "failure": null,
+        "published_at": "2026-10-09T00:00:00",
+        "renderer": "native",
+        "requested_url": "https://pythonresources.com/guides/python-free-threading-explained/",
+        "source_id": "S2",
+        "title": "Python Free-Threaded Mode (No-GIL) Explained",
+        "url": "https://pythonresources.com/guides/python-free-threading-explained/",
+        "warc_sha256": "84777082f9f0d64535fc075cb1d5bccf59ffa2e5244d6b6c55255bb5bbb8fc6c"
+      },
+      {
+        "captured_at": "2026-11-08T05:06:05.742Z",
+        "cleaned_utf8_sha256": "4d732b1775c67c7fd0bfb51c50c41699e16d6a12b21082ebf331f0b5753ee89b",
+        "coverage": "complete",
+        "discovery": {
+          "engine": "bing",
+          "language": "en",
+          "query": "What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?",
+          "rank": 3
+        },
+        "failure": null,
+        "published_at": null,
+        "renderer": "native",
+        "requested_url": "https://discuss.python.org/t/pep-779-criteria-for-supported-status-for-free-threaded-python/84319/123?featured_on=talkpython",
+        "source_id": "S3",
+        "title": "PEP 779: Criteria for supported status for free-threaded Python - #123 by corona10 - PEPs - Discussions on Python.org",
+        "url": "https://discuss.python.org/t/pep-779-criteria-for-supported-status-for-free-threaded-python/84319/123?featured_on=talkpython",
+        "warc_sha256": "c54ecc6840670cbfbb9e46a40d102abf60a71499e08d3867a89be25896786932"
+      },
+      {
+        "captured_at": "2026-11-08T05:06:06.395Z",
+        "cleaned_utf8_sha256": "4b437e3750a08f30128675b8500269161522007d59229970f9f71eb8fb7fb061",
+        "coverage": "truncated",
+        "discovery": {
+          "engine": "bing",
+          "language": "en",
+          "query": "What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?",
+          "rank": 4
+        },
+        "failure": null,
+        "published_at": null,
+        "renderer": "native",
+        "requested_url": "https://blog.teliaz.com/2026/09/25/free-threaded-python-is-now-officially-supported-what-pep-779-changes-and-what-it-costs/",
+        "source_id": "S4",
+        "title": "Free-Threaded Python Is Now Officially Supported: What PEP 779 Changes and What It Costs – WorthPosting",
+        "url": "https://blog.teliaz.com/2026/09/25/free-threaded-python-is-now-officially-supported-what-pep-779-changes-and-what-it-costs/",
+        "warc_sha256": "79972d4f7fea407a52d1425c674a14629fae1df747c50af17964a23f98cc19b0"
+      },
+      {
+        "captured_at": "2026-11-08T05:06:07.227Z",
+        "cleaned_utf8_sha256": "b14096f1dd6e3715df0edb2fe9fe4563eebd982590cb02c38c4448dcac91b93e",
+        "coverage": "complete",
+        "discovery": {
+          "engine": "brave",
+          "language": "en",
+          "query": "What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?",
+          "rank": 5
+        },
+        "failure": null,
+        "published_at": "2026-10-11T10:40:55",
+        "renderer": "firecrawl",
+        "requested_url": "https://www.shoppercove.com/blog/is-python-3-14-free-threaded-by-default",
+        "source_id": "S5",
+        "title": "Is Python 3.14 Free-Threaded by Default? GIL Explained — ShopperCove",
+        "url": "https://www.shoppercove.com/blog/is-python-3-14-free-threaded-by-default",
+        "warc_sha256": "0032b0724b71acb9fa6cd6e008160a7b3eea349c7599840593fa5f983ef6d5b9"
+      },
+      {
+        "captured_at": "2026-11-08T05:06:07.541Z",
+        "cleaned_utf8_sha256": "4de8ae81317f125134cc5487684d8ed7dbb1294acf6de6bf46dbf49bb05610a5",
+        "coverage": "truncated",
+        "discovery": {
+          "engine": "duckduckgo_direct",
+          "language": "en",
+          "query": "What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?",
+          "rank": 6
+        },
+        "failure": null,
+        "published_at": null,
+        "renderer": "native",
+        "requested_url": "https://pyobfuscate.dev/blog/python-free-threaded-no-gil-3-14",
+        "source_id": "S6",
+        "title": "Free-Threaded Python 3.14 (No-GIL) Explained + Tested",
+        "url": "https://pyobfuscate.dev/blog/python-free-threaded-no-gil-3-14",
+        "warc_sha256": "f4e760bd5906b2fe139d52ea80e43d251a14e902f924c0de09c9a649b4603fe0"
+      },
+      {
+        "captured_at": "2026-11-08T05:06:08.694Z",
+        "cleaned_utf8_sha256": "da2c3f44b82e69deb02121d7f08781dac9455c17f0ed53e558e0592e15e22aa7",
+        "coverage": "truncated",
+        "discovery": {
+          "engine": "duckduckgo_direct",
+          "language": "en",
+          "query": "What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?",
+          "rank": 7
+        },
+        "failure": null,
+        "published_at": null,
+        "renderer": "native",
+        "requested_url": "https://blog.imseankim.com/python-3-14-free-threading-jit-compiler-gil-removal-2026/",
+        "source_id": "S7",
+        "title": "Python 3.14 Free-Threading and Experimental JIT: How Python Finally Breaks the GIL Barrier in 2026 - Sean Kim — Arts and Tech",
+        "url": "https://blog.imseankim.com/python-3-14-free-threading-jit-compiler-gil-removal-2026/",
+        "warc_sha256": "88e946faacc4579080b9d5d401c45c57856571151c0db0ced11ac0e8eba0c2f0"
+      },
+      {
+        "captured_at": "2026-11-08T05:06:13.741Z",
+        "cleaned_utf8_sha256": null,
+        "coverage": "failed",
+        "discovery": {
+          "engine": "brave",
+          "language": "en",
+          "query": "What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?",
+          "rank": 8
+        },
+        "failure": "page_http_error",
+        "published_at": "2026-07-02T00:00:00",
+        "renderer": null,
+        "requested_url": "https://www.buildmvpfast.com/blog/free-threaded-python-3-14-should-you-switch-2026",
+        "source_id": "S8",
+        "title": "Free-Threaded Python 3.14: Should You Switch?",
+        "url": "https://www.buildmvpfast.com/blog/free-threaded-python-3-14-should-you-switch-2026",
+        "warc_sha256": null
+      }
+    ],
+    "status": "completed",
+    "stop_reason": "completed",
+    "storage": "local_sqlite",
+    "summary": "PEP 779 promoted Python 3.14’s free-threaded (no-GIL) build from experimental to officially supported—Phase II of the rollout. Yes, it remains optional: the standard build still uses the GIL. Making free-threading the default or sole build is a separate, undecided future step.",
+    "uncertainty": "The central answer is clear and supported by both PEP 779 and the Steering Council’s acceptance announcement. No important uncertainty remains about supported status versus optional status in Python 3.14.",
+    "unsupported": [],
+    "usage": {
+      "chars": 52224,
+      "elapsed_seconds": 32,
+      "model_calls": 1,
+      "pages": 8,
+      "searches": 1
+    }
+  }
+}
