@@ -15,3 +15,5 @@ deploy/app.token
 
 # The worked example ships its capture so the offline verify command works from a fresh clone
 !docs/examples/pep-779/warc/S1.warc.gz
+deploy/signing.pem
+*.pem

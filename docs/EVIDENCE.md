@@ -37,11 +37,24 @@ and then requested per report. Daily caps and polling limits apply.
 
 ## Signed packages
 
-`src/citations/package.mjs` builds a package from a report, its evidence and its WARC files: a SHA-256 manifest
-plus an Ed25519 signature. The offline verifier detects edited, missing and extra files, path escapes and wrong
-keys. (Exposing this as `research_export format=package` is the next step. It is waiting on key management for
-the deployment.)
+`research_export format=package` returns one `.tar` (base64 over the API; a download in the web app):
+
+| File | |
+|---|---|
+| `report.json`, `report.md` | the report (JSON carries `report_sha256`) |
+| `evidence/S<n>.json` | each source's evidence record: URLs, capture time, renderer, SHA-256 of the exact text read |
+| `warc/S<n>.warc.gz` | the WARC/1.1 capture of that text |
+| `signer.pub.pem`, `README.txt` | the signer's public key and verification instructions |
+| `MANIFEST.json`, `MANIFEST.sig` | SHA-256 and size of every file, signed with Ed25519 |
+
+The server needs `RESEARCH_SIGNING_KEY_FILE` (an Ed25519 PKCS#8 PEM; `openssl genpkey -algorithm ed25519`). Without
+it the export is refused with `signing_not_configured`; there are no unsigned packages.
 
 ```bash
-node gateway/bin/verify-package.mjs ./package ./signing-public.pem   # PACKAGE OK / PACKAGE FAILED
+node gateway/bin/verify-package.mjs report.tar publisher.pub.pem   # PACKAGE OK / PACKAGE FAILED
+tar -xf report.tar                                                 # it is a plain ustar archive
 ```
+
+The verifier checks the signature, every hash, missing and unlisted files, and every WARC's digests. Without a key
+argument it uses the package's own key, which proves integrity but not identity, so it prints the key fingerprint to
+compare with the publisher's.

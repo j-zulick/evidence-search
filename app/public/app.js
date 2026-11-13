@@ -109,7 +109,7 @@
     try { r = (await api('api/jobs/' + id + '/report')).report; } catch { return; }
     if (current !== id || !r) return;
     $('report').hidden = false;
-    for (const [a, f] of [['exp-md', 'markdown'], ['exp-json', 'json'], ['exp-docx', 'docx']]) $(a).href = `api/jobs/${id}/export?format=${f}`;
+    for (const [a, f] of [['exp-md', 'markdown'], ['exp-json', 'json'], ['exp-docx', 'docx'], ['exp-package', 'package']]) $(a).href = `api/jobs/${id}/export?format=${f}`;
     $('summary').textContent = r.summary || (r.status === 'cancelled' ? 'Cancelled: no report was published. Saved evidence is listed below.' : 'No summary was produced.');
     const src = Object.fromEntries((r.sources || []).map(s => [s.source_id, s]));
     const ol = $('findings'); ol.replaceChildren();

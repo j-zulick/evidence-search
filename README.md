@@ -17,10 +17,10 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v0.3:** benchmark Run 0, with every raw output and the losses published in [docs/EVALS.md](docs/EVALS.md).
+- **New in v0.4:** a report exports as one Ed25519-signed package that anyone can verify offline with a dependency-free script.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 323 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 326 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -38,6 +38,9 @@ someone else, and offline.
 - **Re-verifiable.** `verify_citation` re-reads the live page and reports what changed: `unchanged`,
   `changed_quote_present`, `quote_removed`, `page_gone`, `blocked_now`, and more. It also scores whether the passage
   really supports the claim, using an NLI model, with an optional local-LLM tie-break.
+- **Portable proof.** `research_export format=package` produces one `.tar`: the report, every evidence record and
+  WARC capture, and an Ed25519-signed SHA-256 manifest. Anyone can verify it offline with no dependencies:
+  `node gateway/bin/verify-package.mjs report.tar publisher.pub.pem`. One edited byte, missing file or extra file fails.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
 - **MCP-native.** Claude, ChatGPT, Cursor or any MCP client can call the same 18 tools. Plain HTTP works too, and a
@@ -64,6 +67,7 @@ flowchart LR
   J --> E[(Evidence store<br/>hashes + WARC)]
   E --> V[verify_citation<br/>drift + NLI support]
   E --> W[Wayback copy, opt-in]
+  E --> K[Signed package export<br/>verify offline]
 ```
 
 A research job plans 1–5 queries and searches several engines. It reads the best sources through the reading
@@ -133,7 +137,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 17 WARC / citation / signed-package cases) | 323 / 323 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 326 / 326 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 8 / 8 and 14 / 14 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -190,7 +194,7 @@ The one-page story (problem, decisions, what broke in production, results) is
 
 ## Status
 
-v0.3. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+v0.4. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
 behind a login. See [CHANGELOG.md](CHANGELOG.md).
 Roadmap: hosted multi-user mode (OAuth for MCP, per-user quotas), domain profiles (vehicle listings, company and role
 research), and the published benchmark.

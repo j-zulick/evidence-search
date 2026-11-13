@@ -13,6 +13,9 @@ import { verifyCitation } from '../citations/verify.mjs';
 import { createSupportScorer } from '../citations/nli-service.mjs';
 import { waybackPolicy, WaybackArchiver, safeToArchive } from '../citations/wayback.mjs';
 import { canonicalJSON, reportHash, verifyReport, safeExportName, toMarkdown, toJSON, toDocx } from './export.mjs';
+import { buildPackage } from '../citations/package.mjs';
+import { writeTar } from '../citations/tar.mjs';
+import { createPrivateKey, createPublicKey } from 'node:crypto';
 
 export const DEFAULT_BUDGETS = Object.freeze({ max_seconds: 300, max_searches: 30, max_pages: 20, max_chars_per_page: 8000 });
 export const AGENT_TOOLS = Object.freeze(['plan_research', 'research_search', 'read_page']);
@@ -39,7 +42,7 @@ export const jobSchemas = {
   research_progress: z.object({ job_id: jobId, after_seq: z.number().int().min(0).default(0) }).strict(),
   research_cancel: z.object({ job_id: jobId }).strict(),
   research_report: z.object({ job_id: jobId }).strict(),
-  research_export: z.object({ job_id: jobId, format: z.enum(['markdown', 'json', 'docx']) }).strict(),
+  research_export: z.object({ job_id: jobId, format: z.enum(['markdown', 'json', 'docx', 'package']) }).strict(),
   verify_citation: z.object({ job_id: jobId, source_id: z.string().regex(/^S\d{1,4}$/), quote: z.string().min(12).max(600),
     claim: z.string().max(1500).optional(), check_live: z.boolean().default(false) }).strict(),
   research_archive: z.object({ job_id: jobId, scope: z.enum(['cited', 'all']).default('cited') }).strict(),
@@ -51,7 +54,7 @@ export const jobDescriptions = {
   research_report: 'Return the finished report: findings with exact-quote citations (locators in UTF-16, codepoint, UTF-8 byte and paragraph units), contradictions, gaps, uncertainty, sources, failures and stop reason. Citation support is unreviewed.',
   verify_citation: 'Re-check one citation from a research job: snapshot integrity (hash + WARC digests), whether the exact quote is still at its saved position, and (check_live=true) whether the live page changed: unchanged, changed_quote_present, quote_removed, page_gone, blocked_now or unreachable_now. Works after the page changes or disappears because the passage was saved at read time. Semantic support stays unreviewed unless a support scorer is configured.',
   research_archive: 'Opt-in, per report: ask the Internet Archive (Wayback Machine) to keep public copies of this report\'s cited sources (or all sources). WARNING: Wayback copies are PUBLIC, so this reveals which pages were researched. Disabled unless the server enables it. Runs in the background; results appear in research_progress events and in verify_citation (evidence_available.wayback).',
-  research_export: 'Export a finished report as markdown, json (deterministic, with report hash) or docx (base64, editable Word). The stored report hash is verified first.',
+  research_export: 'Export a finished report as markdown, json (deterministic, with report hash), docx (base64, editable Word) or package (base64 .tar: report, evidence records and WARC captures with an Ed25519-signed SHA-256 manifest that anyone can verify offline; needs a server signing key). The stored report hash is verified first.',
 };
 
 const sha = s => createHash('sha256').update(s).digest('hex');
@@ -97,6 +100,35 @@ export class ToolGate {
   }
 }
 
+// Signed packages (v0.4): an Ed25519 private key in PKCS#8 PEM, read once at startup. Without it, format=package
+// is refused with signing_not_configured (never an unsigned "package").
+export function signingPolicy(env = {}) {
+  const f = env.RESEARCH_SIGNING_KEY_FILE;
+  if (!f) return null;
+  const pem = readFileSync(f, 'utf8');
+  const key = createPrivateKey(pem);
+  if (key.asymmetricKeyType !== 'ed25519') throw Error('signing_key_must_be_ed25519');
+  const pub = createPublicKey(key);
+  return { privateKeyPem: pem, publicKeyPem: pub.export({ type: 'spki', format: 'pem' }), fingerprint: sha(pub.export({ type: 'spki', format: 'der' })) };
+}
+const PACKAGE_README = fp => `Evidence Search research package
+
+Contents
+  report.json        deterministic report export (report_sha256 inside)
+  report.md          the same report, readable
+  evidence/S<n>.json the evidence record behind each source: URLs, capture time, renderer, SHA-256 of the exact text read
+  warc/S<n>.warc.gz  WARC/1.1 capture of that text (readable with any WARC tool)
+  signer.pub.pem     the public key that signed MANIFEST.json
+  MANIFEST.json      SHA-256 and size of every file above
+  MANIFEST.sig       Ed25519 signature over MANIFEST.json (base64)
+
+Verify (offline):
+  node gateway/bin/verify-package.mjs <this .tar or extracted dir> [publisher-public-key.pem]
+
+Signer key fingerprint (SHA-256 of the SPKI DER): ${fp}
+Compare it with the fingerprint the publisher announces; the key inside the package only proves integrity, not identity.
+`;
+
 export function createResearchJobs({ env = process.env, call, store, fetchImpl = fetch, now = Date.now, stateDir, modelSummary = null, waybackSleep } = {}) {
   const root = join(stateDir || env.RESEARCH_STATE_DIR || './state', 'research-jobs');
   // Lazy: the store (and startup recovery) is created on first use or by init(), never at import/construction.
@@ -111,6 +143,7 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
   const wayback = new WaybackArchiver({ policy: wbPolicy, fetchImpl, now, ...(waybackSleep ? { sleep: waybackSleep } : {}) });
   const archiving = new Set();
   const warcPath = (jobID, sourceID) => join(root, 'warc', jobID, sourceID + '.warc.gz');
+  let signing; try { signing = signingPolicy(env); } catch (e) { signing = { error: e.message }; }
   // Durable citations: save what was read as WARC (conversion = the exact text the agent saw). Never fails the job.
   function archiveEvidence(jobID, rec, warnings) {
     if (!warcOn || !rec.text) return;
@@ -335,6 +368,22 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
     if (!job.report) return { status: ['queued', 'running'].includes(job.status) ? 'not_ready' : 'no_report', error: true, state: job.status, stop_reason: job.stop_reason };
     verifyReport(job.report, job.report_sha256);
     if (name === 'research_report') return { status: 'ok', report_sha256: job.report_sha256, report: job.report };
+    if (args.format === 'package') {
+      if (!signing) return { status: 'signing_not_configured', error: true, hint: 'Set RESEARCH_SIGNING_KEY_FILE to an Ed25519 PKCS#8 PEM private key (e.g. openssl genpkey -algorithm ed25519).' };
+      if (signing.error) return { status: 'signing_key_invalid', error: true };
+      const files = { 'report.json': toJSON(job.report, job.report_sha256), 'report.md': toMarkdown(job.report), 'signer.pub.pem': signing.publicKeyPem, 'README.txt': PACKAGE_README(signing.fingerprint) };
+      for (const ev of S().evidence(job.id)) {
+        assertNoSecretFields(ev);
+        files[`evidence/${ev.source_id}.json`] = canonicalJSON(ev) + '\n';
+        const w = warcPath(job.id, ev.source_id); if (existsSync(w)) files[`warc/${ev.source_id}.warc.gz`] = readFileSync(w);
+      }
+      const createdAt = new Date(now()).toISOString();
+      const pkg = buildPackage(files, { privateKeyPem: signing.privateKeyPem, createdAt, meta: { job_id: job.id, report_sha256: job.report_sha256, objective: String(job.report.objective || '').slice(0, 500), signer_fingerprint: signing.fingerprint } });
+      const tar = writeTar(pkg, { mtime: Math.floor(now() / 1000) });
+      const file = safeExportName(job.id, 'tar'); writeExport(file, tar);
+      return { status: 'ok', job_id: job.id, format: 'package', filename: file, bytes: tar.length, sha256: sha(tar), report_sha256: job.report_sha256,
+        signer_fingerprint: signing.fingerprint, files: Object.keys(pkg).length, encoding: 'base64', content: tar.toString('base64') };
+    }
     const ext = { markdown: 'md', json: 'json', docx: 'docx' }[args.format], file = safeExportName(job.id, ext);
     const data = args.format === 'markdown' ? toMarkdown(job.report) : args.format === 'json' ? toJSON(job.report, job.report_sha256) : toDocx(job.report);
     writeExport(file, data);
