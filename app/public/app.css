@@ -83,3 +83,8 @@ button:disabled { opacity: .6; cursor: progress; }
 .ranks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .pager { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
 #research-this { margin-left: auto; }
+
+/* v1.2 one-box search */
+.more { margin-top: 8px; }
+.more > summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+.more input[type="text"] { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-width: 12rem; }

@@ -22,7 +22,7 @@
   <main>
     <section id="search-view" class="search" aria-labelledby="search-h">
       <h1 id="search-h">Search the web</h1>
-      <p class="small muted">Links only: no AI overview, no ads. Compare shows each result's Google rank next to its rank on the other engines.</p>
+      <p class="small muted">Google and the open web in one list. Each result shows where Google and the other engines rank it.</p>
       <form id="search-form" role="search" novalidate>
         <label for="q">Search</label>
         <div class="searchbar">
@@ -32,24 +32,41 @@
         <div class="row filters">
           <label for="mode">Sources</label>
           <select id="mode" name="mode">
-            <option value="compare" selected>Google + other engines (compare)</option>
+            <option value="compare" selected>Google + open web</option>
             <option value="google">Google only</option>
-            <option value="others">Other engines only</option>
+            <option value="others">Open web only</option>
           </select>
-          <label for="time">Time</label>
-          <select id="time" name="time">
-            <option value="">Any time</option><option value="day">Past day</option><option value="week">Past week</option>
-            <option value="month">Past month</option><option value="year">Past year</option>
-          </select>
-          <label for="lang">Language</label>
-          <select id="lang" name="lang">
-            <option value="en" selected>English</option><option value="de">Deutsch</option><option value="es">Español</option>
-            <option value="fr">Français</option><option value="it">Italiano</option><option value="nl">Nederlands</option>
-            <option value="pt">Português</option><option value="pl">Polski</option><option value="ja">日本語</option><option value="zh">中文</option>
-          </select>
-          <label for="safe">SafeSearch</label>
-          <select id="safe" name="safe"><option value="1" selected>Moderate</option><option value="2">Strict</option><option value="0">Off</option></select>
+          <span class="small muted">AI Overview and ads are always left out.</span>
         </div>
+        <details id="more-filters" class="more">
+          <summary>More filters</summary>
+          <div class="row filters">
+            <label for="time">Time</label>
+            <select id="time" name="time">
+              <option value="">Any time</option><option value="day">Past day</option><option value="week">Past week</option>
+              <option value="month">Past month</option><option value="year">Past year</option>
+            </select>
+            <label for="filetype">File type</label>
+            <select id="filetype" name="filetype">
+              <option value="">Any</option><option value="pdf">PDF</option><option value="docx">Word</option><option value="xlsx">Excel</option>
+              <option value="pptx">PowerPoint</option><option value="csv">CSV</option>
+            </select>
+            <label for="lang">Language</label>
+            <select id="lang" name="lang">
+              <option value="en" selected>English</option><option value="de">Deutsch</option><option value="es">Español</option>
+              <option value="fr">Français</option><option value="it">Italiano</option><option value="nl">Nederlands</option>
+              <option value="pt">Português</option><option value="pl">Polski</option><option value="ja">日本語</option><option value="zh">中文</option>
+            </select>
+            <label for="safe">SafeSearch</label>
+            <select id="safe" name="safe"><option value="1" selected>Moderate</option><option value="2">Strict</option><option value="0">Off</option></select>
+          </div>
+          <div class="row filters">
+            <label for="site">Only this site</label>
+            <input id="site" name="site" type="text" inputmode="url" maxlength="253" placeholder="python.org" autocomplete="off" spellcheck="false">
+            <label for="exclude">Leave out sites</label>
+            <input id="exclude" name="exclude" type="text" maxlength="600" placeholder="pinterest.com, quora.com" autocomplete="off" spellcheck="false">
+          </div>
+        </details>
         <p id="search-error" class="error" role="alert" hidden></p>
       </form>
       <div id="search-results" hidden>
@@ -59,7 +76,7 @@
           <button type="button" id="prev-btn" class="ghost">Previous</button>
           <span id="page-no" class="small muted"></span>
           <button type="button" id="next-btn" class="ghost">Next</button>
-          <button type="button" id="research-this" class="ghost">Research this question</button>
+          <button type="button" id="research-this" class="ghost">Get a cited answer</button>
         </nav>
       </div>
     </section>

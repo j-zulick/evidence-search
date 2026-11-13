@@ -1,7 +1,6 @@
 // Evidence Search web app: a thin, dependency-free server in front of the gateway.
 // The browser never sees the gateway token. All gateway calls go through /v1/call with a dedicated client id
-// whose grants are limited to the job tools below (v1.1 adds research_search, google_search and compare_search for the
-// search page). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
+// whose grants are limited to the job tools below (v1.2: plus the `search` tool for the search page). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -55,19 +54,21 @@ export class UserLimits {
   usage(req) { this.#roll(); const u = this.user(req); const c = this.used.get(u) || { search: 0, job: 0 }; return { user: u.startsWith('ip:') ? 'anonymous' : u.replace(/^u:/, ''), used: { ...c }, limits: { ...this.limits }, resets_at: this.resetsAt() }; }
 }
 
-const SEARCH_MODES = new Set(['compare', 'google', 'others']);
-// Validate /api/search query parameters into gateway arguments; null when invalid.
+const SEARCH_MODES = { compare: 'both', both: 'both', google: 'google', others: 'open', open: 'open' };
+const DOMAIN = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
+// Validate /api/search query parameters into arguments for the gateway's `search` tool (v1.2); null when invalid.
 export function searchArgs(params) {
   const q = String(params.get('q') || '').trim();
   if (q.length < 2 || q.length > 300) return null;
-  const mode = SEARCH_MODES.has(params.get('mode')) ? params.get('mode') : 'compare';
+  const sources = SEARCH_MODES[params.get('mode')] || 'both';
   const page = Math.min(10, Math.max(1, Number.parseInt(params.get('page') || '1', 10) || 1));
   const lang = /^[a-z]{2}$/.test(params.get('lang') || '') ? params.get('lang') : 'en';
   const time = ['day', 'week', 'month', 'year'].includes(params.get('time')) ? params.get('time') : null;
-  const safe = ['0', '1', '2'].includes(params.get('safe')) ? params.get('safe') : '1';
-  if (mode === 'compare') return { tool: 'compare_search', args: { query: q, page, language: lang, safesearch: safe, num: 10, ...(time ? { time_range: time } : {}) } };
-  if (mode === 'google') return { tool: 'google_search', args: { query: q, page, language: lang, num: 10, safe: safe === '0' ? 'off' : 'active', ...(time ? { time_range: time } : {}) } };
-  return { tool: 'research_search', args: { query: q, pageno: page, language: lang, safesearch: safe, num_results: 10, ...(time ? { time_range: time === 'week' ? 'month' : time } : {}) } };
+  const safe = { 0: 'off', 1: 'moderate', 2: 'strict' }[params.get('safe')] || 'moderate';
+  const site = String(params.get('site') || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  const exclude = String(params.get('exclude') || '').toLowerCase().split(/[\s,]+/).map(x => x.replace(/^https?:\/\//, '').replace(/\/.*$/, '')).filter(x => DOMAIN.test(x)).slice(0, 10);
+  const filetype = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt'].includes(params.get('filetype')) ? params.get('filetype') : null;
+  return { tool: 'search', args: { query: q, sources, page, language: lang, safe, num: 10, ...(time ? { time_range: time } : {}), ...(DOMAIN.test(site) ? { site } : {}), ...(exclude.length ? { exclude_sites: exclude } : {}), ...(filetype ? { filetype } : {}) } };
 }
 
 export class GatewayClient {

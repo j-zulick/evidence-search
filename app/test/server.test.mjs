@@ -138,14 +138,17 @@ async function serveWith(t, gw, limits) {
   return { base, get };
 }
 
-test('searchArgs: modes map to the right gateway tool; filters validated; week becomes month for SearXNG', () => {
+test('searchArgs: every mode goes to the gateway search tool; filters validated (site, exclude, file type)', () => {
   const p = q => searchArgs(new URLSearchParams(q));
-  assert.deepEqual(p('q=free threaded&mode=compare&page=2&lang=de&time=week&safe=0'), { tool: 'compare_search', args: { query: 'free threaded', page: 2, language: 'de', safesearch: '0', num: 10, time_range: 'week' } });
-  assert.deepEqual(p('q=xy&mode=google&safe=0'), { tool: 'google_search', args: { query: 'xy', page: 1, language: 'en', num: 10, safe: 'off' } });
-  assert.deepEqual(p('q=xy&mode=others&time=week'), { tool: 'research_search', args: { query: 'xy', pageno: 1, language: 'en', safesearch: '1', num_results: 10, time_range: 'month' } });
+  assert.deepEqual(p('q=free threaded&mode=compare&page=2&lang=de&time=week&safe=0'), { tool: 'search', args: { query: 'free threaded', sources: 'both', page: 2, language: 'de', safe: 'off', num: 10, time_range: 'week' } });
+  assert.equal(p('q=xy&mode=google').args.sources, 'google');
+  assert.equal(p('q=xy&mode=others').args.sources, 'open');
+  assert.equal(p('q=xy&safe=2').args.safe, 'strict');
+  assert.deepEqual(p('q=xy&site=https://Docs.Python.org/3/&exclude=pinterest.com, quora.com bad..x&filetype=pdf').args,
+    { query: 'xy', sources: 'both', page: 1, language: 'en', safe: 'moderate', num: 10, site: 'docs.python.org', exclude_sites: ['pinterest.com', 'quora.com'], filetype: 'pdf' });
   assert.equal(p('q=x'), null); assert.equal(p('q=' + 'a'.repeat(301)), null);
-  assert.equal(p('q=xy&mode=evil&page=99&lang=xx-YY&time=decade&safe=9').args.page, 10);
-  assert.equal(p('q=xy&mode=evil').tool, 'compare_search');
+  const junk = p('q=xy&mode=evil&page=99&lang=xx-YY&time=decade&safe=9&site=not a site&filetype=exe');
+  assert.deepEqual(junk.args, { query: 'xy', sources: 'both', page: 10, language: 'en', safe: 'moderate', num: 10 });
 });
 
 test('GET /api/search: needs the app header (CSRF), validates, forwards to the gateway', async t => {
@@ -153,7 +156,8 @@ test('GET /api/search: needs the app header (CSRF), validates, forwards to the g
   assert.equal((await fetch(base + '/api/search?q=hello')).status, 403);
   assert.equal((await get('/api/search?q=h')).status, 400);
   const r = await get('/api/search?q=hello%20world&mode=google');
-  assert.equal(r.status, 200); assert.equal((await r.json()).tool, 'google_search');
+  assert.equal(r.status, 200); assert.equal((await r.json()).tool, 'search');
+  assert.equal(gw.calls[0].args.sources, 'google');
   assert.equal(gw.calls[0].args.query, 'hello world');
   const evil = await get('/api/search?q=x', { origin: 'https://evil.example' });
   assert.equal(evil.status, 403);
