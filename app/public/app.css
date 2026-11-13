@@ -65,3 +65,21 @@ button:disabled { opacity: .6; cursor: progress; }
 .foot { text-align: center; padding: 0 16px 24px; }
 @media (max-width: 560px) { .log li { grid-template-columns: 1fr; } button.primary { margin-left: 0; width: 100%; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* v1.1 search page */
+.tabs { display: flex; gap: 6px; max-width: 880px; margin: 8px auto 0; padding: 0 16px; }
+.tab { padding: 6px 14px; border-radius: 999px; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--panel); }
+.tab[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .tab[aria-current="page"] { color: #0b1530; } }
+.searchbar { display: flex; gap: 8px; }
+.searchbar input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.searchbar button.primary { margin-left: 0; }
+.filters { gap: 8px 12px; }
+.results { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 18px; }
+.result h3 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; }
+.result .where { font-size: .85rem; color: var(--ok); overflow-wrap: anywhere; margin: 2px 0; }
+@media (prefers-color-scheme: dark) { .result .where { color: var(--ok); } }
+.result p { margin: 4px 0; overflow-wrap: anywhere; }
+.ranks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.pager { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+#research-this { margin-left: auto; }

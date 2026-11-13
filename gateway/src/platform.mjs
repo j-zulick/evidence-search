@@ -74,10 +74,11 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
   const jobs = env.RESEARCH_JOBS_ENABLED === 'false' ? null : createResearchJobs({ env, call: (c, n, a, s) => call(c, n, a, s), modelSummary });
   if (jobs && env.RESEARCH_STATE_DIR) { try { jobs.init(); } catch {} }   // run startup recovery when a state dir is configured
   const pages = new Map();
+  const maxActiveClients = Math.min(500, Math.max(1, Number(env.RESEARCH_MAX_ACTIVE_CLIENTS) || 64));   // v1.1: was a fixed 16
   function pageFor(clientID) {
     if (!/^[a-z0-9_-]{1,60}$/.test(clientID)) throw Error('invalid_client');
     if (!pages.has(clientID)) {
-      if (pages.size >= 16) throw Error('client_limit');
+      if (pages.size >= maxActiveClients) throw Error('client_limit');
       const config = loadConfig({ ...env, PAGE_ANALYSIS_NAMESPACE: clientID, PAGE_ANALYSIS_DATA_DIR: join(root, 'clients', clientID) });
       const store = new Store(config), baseReader = extraction ? new ExtendedReader(config,extraction) : new PublicReader(config), ladder = (firecrawl || camoufox) ? new FirecrawlFallbackReader(baseReader, firecrawl, { camoufox, urlCheck: isPublicURL }) : baseReader, reader = clearance ? new ClearanceReader(ladder, clearance, { urlCheck: isPublicURL }) : ladder;
       const service = pageFactory ? pageFactory(config, store, reader) : new AnalysisService({ config, store, reader, provider: new Provider(config) });

@@ -14,7 +14,57 @@
     <p class="tag">Search finds candidates; scraping produces evidence.</p>
   </header>
 
+  <nav class="tabs" aria-label="Mode">
+    <a id="tab-search" class="tab" href="#search" aria-current="page">Search</a>
+    <a id="tab-research" class="tab" href="#research">Research</a>
+  </nav>
+
   <main>
+    <section id="search-view" class="search" aria-labelledby="search-h">
+      <h1 id="search-h">Search the web</h1>
+      <p class="small muted">Links only: no AI overview, no ads. Compare shows each result's Google rank next to its rank on the other engines.</p>
+      <form id="search-form" role="search" novalidate>
+        <label for="q">Search</label>
+        <div class="searchbar">
+          <input id="q" name="q" type="search" minlength="2" maxlength="300" required autocomplete="off" spellcheck="false" placeholder="e.g. free-threaded python 3.14">
+          <button type="submit" id="search-btn" class="primary">Search</button>
+        </div>
+        <div class="row filters">
+          <label for="mode">Sources</label>
+          <select id="mode" name="mode">
+            <option value="compare" selected>Google + other engines (compare)</option>
+            <option value="google">Google only</option>
+            <option value="others">Other engines only</option>
+          </select>
+          <label for="time">Time</label>
+          <select id="time" name="time">
+            <option value="">Any time</option><option value="day">Past day</option><option value="week">Past week</option>
+            <option value="month">Past month</option><option value="year">Past year</option>
+          </select>
+          <label for="lang">Language</label>
+          <select id="lang" name="lang">
+            <option value="en" selected>English</option><option value="de">Deutsch</option><option value="es">Español</option>
+            <option value="fr">Français</option><option value="it">Italiano</option><option value="nl">Nederlands</option>
+            <option value="pt">Português</option><option value="pl">Polski</option><option value="ja">日本語</option><option value="zh">中文</option>
+          </select>
+          <label for="safe">SafeSearch</label>
+          <select id="safe" name="safe"><option value="1" selected>Moderate</option><option value="2">Strict</option><option value="0">Off</option></select>
+        </div>
+        <p id="search-error" class="error" role="alert" hidden></p>
+      </form>
+      <div id="search-results" hidden>
+        <p id="search-meta" class="small muted" aria-live="polite"></p>
+        <ol id="results" class="results"></ol>
+        <nav class="pager" aria-label="Result pages">
+          <button type="button" id="prev-btn" class="ghost">Previous</button>
+          <span id="page-no" class="small muted"></span>
+          <button type="button" id="next-btn" class="ghost">Next</button>
+          <button type="button" id="research-this" class="ghost">Research this question</button>
+        </nav>
+      </div>
+    </section>
+
+    <div id="research-view" hidden>
     <section class="ask" aria-labelledby="ask-h">
       <h1 id="ask-h">Ask a research question</h1>
       <form id="ask-form" novalidate>
@@ -81,6 +131,7 @@
       <ol id="sources" class="sources"></ol>
       <p id="limitations" class="muted small"></p>
     </section>
+    </div>
   </main>
 
   <footer class="foot small muted">Self-hosted · exact-quote citations · WARC evidence · <a href="https://github.com/j-zulick/evidence-search" rel="noopener noreferrer">source</a></footer>

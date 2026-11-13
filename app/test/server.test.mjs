@@ -123,3 +123,67 @@ test('GatewayClient sends the bearer token only to the gateway and maps 401 to g
   assert.deepEqual(seen, ['http://gw:8788/v1/call', 'Bearer ' + 't'.repeat(40)]);
   assert.equal(r.status, 'gateway_auth_failed'); assert.equal(r.http, 502);
 });
+
+// ---- v1.1 search page and per-user limits ----
+import { UserLimits, searchArgs } from '../server.mjs';
+function searchGateway() {
+  const calls = [];
+  return { calls, async call(tool, args) { calls.push({ tool, args }); return { status: 'ok', tool, results: [{ url: 'https://a.example/', title: 'A' }] }; } };
+}
+async function serveWith(t, gw, limits) {
+  const srv = createApp({ gateway: gw, pollMs: 5, pingMs: 1000, limits });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close());
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const get = (p, h = {}) => fetch(base + p, { headers: { 'x-requested-with': 'evidence-search', ...h } });
+  return { base, get };
+}
+
+test('searchArgs: modes map to the right gateway tool; filters validated; week becomes month for SearXNG', () => {
+  const p = q => searchArgs(new URLSearchParams(q));
+  assert.deepEqual(p('q=free threaded&mode=compare&page=2&lang=de&time=week&safe=0'), { tool: 'compare_search', args: { query: 'free threaded', page: 2, language: 'de', safesearch: '0', num: 10, time_range: 'week' } });
+  assert.deepEqual(p('q=xy&mode=google&safe=0'), { tool: 'google_search', args: { query: 'xy', page: 1, language: 'en', num: 10, safe: 'off' } });
+  assert.deepEqual(p('q=xy&mode=others&time=week'), { tool: 'research_search', args: { query: 'xy', pageno: 1, language: 'en', safesearch: '1', num_results: 10, time_range: 'month' } });
+  assert.equal(p('q=x'), null); assert.equal(p('q=' + 'a'.repeat(301)), null);
+  assert.equal(p('q=xy&mode=evil&page=99&lang=xx-YY&time=decade&safe=9').args.page, 10);
+  assert.equal(p('q=xy&mode=evil').tool, 'compare_search');
+});
+
+test('GET /api/search: needs the app header (CSRF), validates, forwards to the gateway', async t => {
+  const gw = searchGateway(); const { base, get } = await serveWith(t, gw);
+  assert.equal((await fetch(base + '/api/search?q=hello')).status, 403);
+  assert.equal((await get('/api/search?q=h')).status, 400);
+  const r = await get('/api/search?q=hello%20world&mode=google');
+  assert.equal(r.status, 200); assert.equal((await r.json()).tool, 'google_search');
+  assert.equal(gw.calls[0].args.query, 'hello world');
+  const evil = await get('/api/search?q=x', { origin: 'https://evil.example' });
+  assert.equal(evil.status, 403);
+});
+
+test('per-user limits: named users via header, separate counts, 429 with reset time; jobs counted separately; /api/usage', async t => {
+  const limits = new UserLimits({ header: 'X-Remote-User', searches: 2, jobs: 1 });
+  const gw = searchGateway(); const { base, get } = await serveWith(t, gw, limits);
+  const as = u => ({ 'x-remote-user': u });
+  assert.equal((await get('/api/search?q=hello', as('alice'))).status, 200);
+  assert.equal((await get('/api/search?q=hello', as('alice'))).status, 200);
+  const over = await get('/api/search?q=hello', as('alice'));
+  assert.equal(over.status, 429); const b = await over.json(); assert.equal(b.status, 'user_quota_exceeded'); assert.match(b.resets_at, /T00:00:00.000Z$/);
+  assert.equal((await get('/api/search?q=hello', as('bob'))).status, 200, 'bob has his own count');
+  const u = await (await get('/api/usage', as('alice'))).json();
+  assert.deepEqual([u.user, u.used.search, u.limits.search], ['alice', 2, 2]);
+  const post = body => fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'evidence-search', ...as('carol') }, body: JSON.stringify(body) });
+  assert.equal((await post({ objective: 'first question here' })).status, 200);
+  assert.equal((await post({ objective: 'second question here' })).status, 429);
+  assert.equal(gw.calls.filter(c => c.tool === 'research_start').length, 1);
+});
+
+test('per-user limits: public mode counts anonymous visitors per IP (X-Real-IP only when the proxy is trusted)', () => {
+  const req = (ip, real) => ({ headers: real ? { 'x-real-ip': real } : {}, socket: { remoteAddress: ip } });
+  const open = new UserLimits({ publicMode: true, trustProxy: true, searches: 1 });
+  assert.equal(open.take(req('127.0.0.1', '203.0.113.5'), 'search'), null);
+  assert.equal(open.take(req('127.0.0.1', '203.0.113.5'), 'search').status, 'user_quota_exceeded');
+  assert.equal(open.take(req('127.0.0.1', '203.0.113.6'), 'search'), null);
+  const untrusted = new UserLimits({ publicMode: true, trustProxy: false, searches: 1 });
+  assert.equal(untrusted.user(req('10.0.0.9', '203.0.113.5')), 'ip:10.0.0.9', 'X-Real-IP ignored unless trusted');
+  assert.equal(new UserLimits({ header: 'x-remote-user' }).user({ headers: { 'x-remote-user': 'bad name<script>' }, socket: {} }), 'default', 'odd user names are not trusted');
+  assert.throws(() => UserLimits.fromEnv({ APP_DAILY_SEARCHES: '-1' }), /invalid_app_limits/);
+});

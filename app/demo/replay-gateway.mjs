@@ -11,6 +11,21 @@ const report = JSON.parse(readFileSync(join(EX, 'report.json'), 'utf8')).report;
 const liveS1 = JSON.parse(readFileSync(join(EX, 'verify-S1-live.json'), 'utf8'));
 export const JOB_ID = report.job_id;
 
+function replaySearch(tool, args) {
+  const src = report.sources.filter(s => s.url).slice(0, 8);
+  const rows = src.map((s, i) => {
+    const g = i < 6 ? [1, 2, 4, 3, 6, 5][i] : null;
+    const ranks = i === 0 ? { bing: 1, brave: 2 } : i === 1 ? { brave: 1 } : i === 2 ? { bing: 3 } : i >= 5 ? { bing: i - 1 } : {};
+    return { url: s.url, title: s.title || s.url, snippet: (s.excerpt || s.snippet || '').slice(0, 200) || 'Saved source from the PEP 779 example.', google_rank: g, ranks,
+      best_other_rank: Object.values(ranks).length ? Math.min(...Object.values(ranks)) : null, agreement: g != null && Object.keys(ranks).length ? 'both' : g != null ? 'google_only' : 'others_only' };
+  });
+  if (tool === 'compare_search') return { status: 'ok', query: args.query, page: args.page || 1, google: { status: 'ok', provider: 'browser', cached: false, left_out: { ai_overview: 1, ad: 2 } },
+    others: { status: 'ok', engines: ['bing', 'brave'] }, summary: { both: rows.filter(r => r.agreement === 'both').length, google_only: rows.filter(r => r.agreement === 'google_only').length, others_only: rows.filter(r => r.agreement === 'others_only').length },
+    results: rows.map((r, i) => ({ ...r, rank: i + 1 })) };
+  if (tool === 'google_search') return { status: 'ok', engine: 'google', provider: 'browser', results: rows.filter(r => r.google_rank).sort((a, b) => a.google_rank - b.google_rank).map(r => ({ rank: r.google_rank, url: r.url, title: r.title, snippet: r.snippet })), left_out: { ai_overview: 1, ad: 2 } };
+  return { status: 'ok', attempts: [{ engine: 'bing', status: 'ok' }, { engine: 'brave', status: 'ok' }], results: rows.filter(r => Object.keys(r.ranks).length).map(r => ({ url: r.url, title: r.title, content: r.snippet, engines: Object.keys(r.ranks), ranking: { observations: Object.entries(r.ranks).map(([engine, rank]) => ({ engine, rank })) } })) };
+}
+
 export function replayGateway({ stepMs = 450 } = {}) {
   const started = new Map();
   const timeline = [
@@ -22,6 +37,8 @@ export function replayGateway({ stepMs = 450 } = {}) {
   return {
     async call(tool, args) {
       const t0 = started.get(JOB_ID);
+      // v1.1 search page: a fixed, offline comparison built from the example's own sources (no network).
+      if (tool === 'compare_search' || tool === 'google_search' || tool === 'research_search') return replaySearch(tool, args);
       if (tool === 'research_start') { started.set(JOB_ID, Date.now()); return { status: 'ok', job_id: JOB_ID, state: 'queued', created: true }; }
       if (args?.job_id && args.job_id !== JOB_ID) return { status: 'not_found', error: true };
       if (tool === 'research_progress') {

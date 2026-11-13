@@ -183,15 +183,118 @@
     return el('li', { class: 'cite' }, el('blockquote', { text: c.quote }), cite, el('div', { class: 'actions' }, badges, btn));
   }
 
-  // ---- routing
+  // ---- search page (v1.1): links first, no AI. Everything is rendered with textContent.
+  const ENGINE_NAMES = { google: 'Google', google_direct: 'Google', bing: 'Bing', brave: 'Brave', duckduckgo: 'DuckDuckGo', duckduckgo_direct: 'DuckDuckGo', yacy: 'YaCy', wikipedia: 'Wikipedia', 'google cse': 'Google CSE', qwant: 'Qwant', startpage: 'Startpage', arxiv: 'arXiv', 'semantic scholar': 'Semantic Scholar' };
+  const engineName = e => ENGINE_NAMES[e] || String(e).replace(/(^|[ _])\w/g, m => m.toUpperCase()).replace(/_/g, ' ');
+  let lastSearch = null;
+  const searchState = () => ({ q: $('q').value.trim(), mode: $('mode').value, time: $('time').value, lang: $('lang').value, safe: $('safe').value });
+  function setSearchForm(st) { if (st.q != null) $('q').value = st.q; for (const k of ['mode', 'time', 'lang', 'safe']) if (st[k] != null && [...$(k).options].some(o => o.value === st[k])) $(k).value = st[k]; }
+  function submitSearch(e, page = 1) {
+    e?.preventDefault?.();
+    const st = searchState(), err = $('search-error'); err.hidden = true;
+    if (st.q.length < 2) { err.textContent = 'Type at least 2 characters.'; err.hidden = false; $('q').focus(); return; }
+    const params = new URLSearchParams({ q: st.q, mode: st.mode, page: String(page), lang: st.lang, safe: st.safe, ...(st.time ? { time: st.time } : {}) });
+    const h = '#search?' + params;
+    if (location.hash !== h) location.hash = h; else runSearch(params);
+  }
+  async function runSearch(params) {
+    const box = $('search-results'), list = $('results'), meta = $('search-meta'), err = $('search-error');
+    err.hidden = true; $('search-btn').disabled = true; meta.textContent = 'Searching…'; box.hidden = false; list.replaceChildren();
+    const page = Number(params.get('page') || '1'), mode = params.get('mode') || 'compare';
+    try {
+      const r = await api('api/search?' + params);
+      lastSearch = { params, r };
+      renderResults(r, mode, page);
+    } catch (x) {
+      meta.textContent = '';
+      err.textContent = x.message === 'user_quota_exceeded' ? 'Daily search limit reached for your account. It resets at midnight UTC.'
+        : x.message === 'rate_limited' ? 'Too many searches right now. Wait a minute and try again.'
+        : x.body?.hint || ('Search failed (' + x.message + ').');
+      err.hidden = false;
+    } finally { $('search-btn').disabled = false; }
+  }
+  function rankBadges(r, mode) {
+    const wrap = el('div', { class: 'ranks' });
+    if (mode === 'compare') {
+      if (r.google_rank != null) wrap.append(badge('info', 'Google #' + r.google_rank, 'Position in Google\'s organic results'));
+      for (const [e, n] of Object.entries(r.ranks || {}).sort((a, b) => a[1] - b[1])) wrap.append(badge('muted', engineName(e) + ' #' + n, 'Position on ' + engineName(e)));
+      const label = { both: ['ok', 'Google and others agree'], google_only: ['warn', 'Only Google'], others_only: ['muted', 'Not in Google\'s results'] }[r.agreement];
+      if (label) wrap.append(badge(label[0], label[1]));
+    } else if (mode === 'google') {
+      wrap.append(badge('info', 'Google #' + r.rank));
+    } else {
+      const obs = r.ranking?.observations?.length ? r.ranking.observations : (r.engines || []).map(e => ({ engine: e, rank: r.source_rank || null }));
+      for (const o of obs) wrap.append(badge('muted', engineName(o.engine) + (o.rank ? ' #' + o.rank : '')));
+    }
+    return wrap;
+  }
+  const LEFT = { ai_overview: 'AI Overview', aiOverview: 'AI Overview', ad: 'ads', ads: 'ads', people_also_ask: 'People also ask', peopleAlsoAsk: 'People also ask', related_questions: 'People also ask',
+    answer_block: 'answer boxes', answerBox: 'answer box', answer_box: 'answer box', knowledgeGraph: 'knowledge panel', knowledge_graph: 'knowledge panel', topStories: 'top stories', top_stories: 'top stories', shopping_results: 'shopping ads' };
+  function leftOutText(lo) {
+    if (!lo) return '';
+    const merged = new Map();
+    for (const [k, v] of Object.entries(lo)) if (v && LEFT[k]) merged.set(LEFT[k], (merged.get(LEFT[k]) || 0) + v);
+    return [...merged].map(([label, n]) => label === 'AI Overview' ? label : n + ' ' + label).join(', ');
+  }
+  function renderResults(r, mode, page) {
+    const list = $('results'), meta = $('search-meta');
+    const items = Array.isArray(r.results) ? r.results : [];
+    list.replaceChildren();
+    for (const x of items) {
+      const href = safeHref(x.url); if (!href) continue;
+      const a = el('a', { href, rel: 'noopener noreferrer', text: x.title || host(href) });
+      list.append(el('li', { class: 'result' }, el('h3', {}, a), el('div', { class: 'where', text: host(href) + decodeURI(new URL(href).pathname).replace(/\/$/, '') }),
+        (x.snippet || x.content) ? el('p', { text: x.snippet || x.content }) : null, rankBadges(x, mode)));
+    }
+    if (!list.children.length) list.append(el('li', { class: 'muted', text: 'No results. Try other words, a wider time range, or another source.' }));
+    const bits = [];
+    if (mode === 'compare') {
+      const g = r.google || {};
+      bits.push(g.status === 'ok' ? 'Google via ' + (g.provider === 'browser' ? 'private browser' : g.provider) + (g.cached ? ' (cached)' : '') : 'Google unavailable (' + (g.status || 'unknown') + ')');
+      if (r.others?.engines?.length) bits.push('others: ' + r.others.engines.map(engineName).join(', '));
+      if (r.summary) bits.push(r.summary.both + ' in both · ' + r.summary.google_only + ' only Google · ' + r.summary.others_only + ' only others');
+      const lo = leftOutText(r.google?.left_out); if (lo) bits.push('left out: ' + lo);
+    } else if (mode === 'google') {
+      bits.push('Google via ' + (r.provider === 'browser' ? 'private browser' : r.provider) + (r.cached ? ' (cached)' : ''));
+      const lo = leftOutText(r.left_out); if (lo) bits.push('left out: ' + lo);
+    } else if (Array.isArray(r.attempts)) {
+      bits.push(r.attempts.filter(a => a.status === 'ok').length + ' of ' + r.attempts.length + ' engines answered');
+    }
+    meta.textContent = bits.join(' · ');
+    $('page-no').textContent = 'Page ' + page;
+    $('prev-btn').disabled = page <= 1;
+    $('next-btn').disabled = page >= 10 || !items.length;
+  }
+  function changePage(delta) { const p = Number(lastSearch?.params.get('page') || '1') + delta; if (p >= 1 && p <= 10) submitSearch(null, p); }
+  function researchThis() { $('objective').value = $('q').value.trim(); location.hash = 'research'; setTimeout(() => $('objective').focus(), 0); }
+
+  // ---- routing: #search[?q=…] (default) · #research · #job=<id>
+  function show(view) {
+    const s = view === 'search';
+    $('search-view').hidden = !s; $('research-view').hidden = s;
+    $('tab-search').toggleAttribute('aria-current', s); $('tab-research').toggleAttribute('aria-current', !s);
+    if (s) $('tab-search').setAttribute('aria-current', 'page'); else $('tab-research').setAttribute('aria-current', 'page');
+  }
   function route() {
-    const m = /^#job=(rj_[a-f0-9]{24})$/.exec(location.hash);
-    if (m) openJob(m[1]);
+    const h = location.hash;
+    const m = /^#job=(rj_[a-f0-9]{24})$/.exec(h);
+    if (m) { show('research'); openJob(m[1]); return; }
+    if (h === '#research') { show('research'); return; }
+    show('search');
+    if (h.startsWith('#search?')) {
+      const params = new URLSearchParams(h.slice(8));
+      setSearchForm({ q: params.get('q'), mode: params.get('mode'), time: params.get('time') || '', lang: params.get('lang'), safe: params.get('safe') });
+      if ((params.get('q') || '').trim().length >= 2) runSearch(params);
+    }
   }
   document.addEventListener('DOMContentLoaded', () => {
     $('ask-form').addEventListener('submit', start);
     $('cancel-btn').addEventListener('click', cancel);
     $('plan-btn').addEventListener('click', previewPlan);
+    $('search-form').addEventListener('submit', e => submitSearch(e, 1));
+    $('prev-btn').addEventListener('click', () => changePage(-1));
+    $('next-btn').addEventListener('click', () => changePage(1));
+    $('research-this').addEventListener('click', researchThis);
     window.addEventListener('hashchange', route);
     window.addEventListener('online', () => { if (current && !es) connect(lastSeq); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && current && !es && $('report').hidden) connect(lastSeq); });
