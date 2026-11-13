@@ -8,7 +8,7 @@
 //   node gateway/bin/clients.mjs list
 //   node gateway/bin/clients.mjs revoke alice
 //
-// File: --file <path> or RESEARCH_CLIENTS_FILE (default ./secrets/clients.json). Presets: search, research, all.
+// File: --file <path> or RESEARCH_CLIENTS_FILE (default ./secrets/clients.json). Presets: simple, search, research, all.
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { toolSchemas } from '../src/platform.mjs';
@@ -16,6 +16,7 @@ import { validateLimits } from '../src/quotas.mjs';
 
 const TOOLS = Object.keys(toolSchemas);
 export const PRESETS = {
+  simple: ['search', 'read', 'research', 'verify', 'status'],   // v1.2: the five-tool front door
   search: ['research_status', 'research_search', 'google_search', 'compare_search', 'duckduckgo_search', 'search_and_read', 'read_page', 'research_profile_search'],
   research: ['research_status', 'research_search', 'google_search', 'compare_search', 'search_and_read', 'read_page', 'plan_research', 'research_start', 'research_progress', 'research_cancel', 'research_report', 'research_export', 'verify_citation', 'research_archive', 'page_changes', 'read_evidence'],
   all: TOOLS,
@@ -52,7 +53,7 @@ export function apply(clients, o, { token = randomBytes(32).toString('base64url'
   if (!/^[a-z0-9_-]{1,60}$/.test(o.id || '')) throw Error('client id must be 1-60 of a-z 0-9 _ -');
   if (o.cmd === 'add') {
     if (find() >= 0) throw Error(`client ${o.id} exists (use limits, or revoke first)`);
-    const tools = o.tools || PRESETS[o.preset || 'search'];
+    const tools = o.tools || PRESETS[o.preset || 'simple'];
     if (!tools || tools.some(t => !TOOLS.includes(t))) throw Error('unknown preset or tool');
     const c = { id: o.id, token_sha256: createHash('sha256').update(token).digest('hex'), tools };
     const l = limitsFrom(); if (l) c.limits = l;
