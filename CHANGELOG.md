@@ -1,5 +1,37 @@
 # Changelog
 
+## v1.1.0 — Search engine
+
+### Added
+- **Search page in the web app.** `/app` opens on a Search tab with links first and no AI text. Each result shows its
+  Google rank beside its rank on the other engines ("Google #2 · Bing #1 · Brave #5 · Google and others agree"). It has
+  time, language and SafeSearch filters, paging, shareable `#search?q=` URLs and a "Research this question" hand-off.
+- **`compare_search`.** One query on Google and on the other engines, merged by page with `google_rank`, per-engine
+  `ranks`, `agreement` and `rank_gap`. Google-family engines never count as "other engines". No model.
+- **Google providers.** `google_search` tries the free browser route first, then optional Serper and SerpApi keys
+  within daily caps that survive restarts. It has a 6-hour query cache, `prefer: free | api`, `fresh`, paging,
+  `time_range`, `country` and `safe`. When every provider is out, the error says so and what to do.
+- **Per-client daily limits.** Limits in `clients.json` cover total calls, calls per tool, and a per-minute override.
+  Over the limit, the gateway answers 429 with `Retry-After`. Also new: `GET /v1/usage`, `RESEARCH_DEFAULT_DAILY_LIMIT`,
+  room for up to 500 clients, and `gateway/bin/clients.mjs` to add, limit, list and revoke clients.
+- **Per-user limits in the web app.** Users are named by a proxy header (`APP_USER_HEADER`), or counted per IP with
+  `APP_PUBLIC=true`. There are separate daily counts for searches and research jobs, and `GET /api/usage`.
+- `docs/SEARCH.md`.
+
+### Changed
+- **Google results are organic only.** A tested parser leaves out the AI Overview, ads, People also ask and other
+  answer boxes, and reports what it dropped in `left_out`. The browser's own extractor skips them too.
+- **Real destination URLs.** Google's `/url?q=` and `/imgres` links are decoded without a request, `/goto` tokens are
+  resolved once and remembered, and ad clicks are dropped. Tracking parameters and `#:~:text=` fragments are removed;
+  the original link is kept as `google_url`.
+- **The browser route waits for its pacing slot** (up to 25 s) instead of failing straight away, and passes paging and
+  filters to the browser service. The browser service returns the page HTML for the gateway's parser.
+- Results from different engines are matched by page (http/https, `www.`, trailing slash and tracking ignored).
+
+### Notes
+- Deploying needs the updated camoufox-reader image (for paging and filters; without it, page 2 and time filters fall
+  through to an API key) and three new grants for the web app's gateway client (`docs/SEARCH.md`).
+
 ## v1.0.0 — Ship it
 
 ### Added
