@@ -1,0 +1,601 @@
+{
+ "status": "ok",
+ "report_sha256": "f2dd3eb178405d2f51997a8714bdde51de9a2810ad4f51a1e8b2c07e5e8b5d5a",
+ "report": {
+  "job_id": "rj_dc7df248d03b558113256f9f",
+  "objective": "Which Python release made the free-threaded (no-GIL) build officially supported, which PEP set the criteria, and is it the default build?",
+  "scope": null,
+  "status": "completed",
+  "stop_reason": "page_budget",
+  "generated_at": "2026-11-08T05:52:38.915Z",
+  "storage": "local_sqlite",
+  "model": {
+   "mode": "unset",
+   "cost": "metered"
+  },
+  "budgets": {
+   "max_seconds": 300,
+   "max_searches": 10,
+   "max_pages": 10,
+   "max_chars_per_page": 8000
+  },
+  "usage": {
+   "searches": 3,
+   "pages": 10,
+   "chars": 47039,
+   "model_calls": 2,
+   "elapsed_seconds": 48
+  },
+  "summary": "Python 3.14 made the free-threaded (no-GIL) build officially supported, under PEP 779. It remains opt-in, not the default; the standard build still has the GIL enabled. Python 3.13 introduced the earlier experimental build.",
+  "findings": [
+   {
+    "claim": "Official support began with Python 3.14, following experimental availability in Python 3.13.",
+    "citations": [
+     {
+      "source_id": "S5",
+      "quote": "Building on the experimental work in version 3.13, Python 3.14 officially supports a \"free-threaded\" build, a version of the CPython interpreter compiled without the GIL.",
+      "locators": {
+       "utf16": [
+        1893,
+        2063
+       ],
+       "codepoint": [
+        1893,
+        2063
+       ],
+       "utf8_byte": [
+        1893,
+        2063
+       ],
+       "paragraph": [
+        7,
+        8
+       ]
+      },
+      "url": "https://dev.to/mechcloud_academy/unlocking-true-parallelism-a-developers-guide-to-free-threaded-python-314-175i",
+      "cleaned_utf8_sha256": "95567b9baa1e09cd603ba38dc9aa8a514968d4e51a84ce84df0a06d5b606ac05",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "PEP 779 governed the move to official support and set criteria including performance and memory overhead.",
+    "citations": [
+     {
+      "source_id": "S3",
+      "quote": "[PEP 779](https://peps.python.org/pep-0779/), accepted June 2025, moved the free-threaded build from experimental (introduced in Python 3.13) to officially supported starting in Python 3.14",
+      "locators": {
+       "utf16": [
+        1322,
+        1511
+       ],
+       "codepoint": [
+        1322,
+        1511
+       ],
+       "utf8_byte": [
+        1340,
+        1529
+       ],
+       "paragraph": [
+        8,
+        9
+       ]
+      },
+      "url": "https://pythonresources.com/guides/python-free-threading-explained/",
+      "cleaned_utf8_sha256": "070d9fb6e16dbf4b31943f1db6ce32eeefe9891ec9196b6139fc1e017bf8ba92",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S3",
+      "quote": "PEP 779 sets a ceiling on this cost (roughly a 5-10% single-threaded slowdown versus the standard build by Python 3.14, down from a larger gap in early experimental versions) and a memory-overhead limit, but it\u2019s still a cost.",
+      "locators": {
+       "utf16": [
+        2126,
+        2352
+       ],
+       "codepoint": [
+        2126,
+        2352
+       ],
+       "utf8_byte": [
+        2158,
+        2386
+       ],
+       "paragraph": [
+        10,
+        11
+       ]
+      },
+      "url": "https://pythonresources.com/guides/python-free-threading-explained/",
+      "cleaned_utf8_sha256": "070d9fb6e16dbf4b31943f1db6ce32eeefe9891ec9196b6139fc1e017bf8ba92",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "The free-threaded build is optional, not the default; the default build remains GIL-enabled.",
+    "citations": [
+     {
+      "source_id": "S5",
+      "quote": "While free-threaded Python is now officially supported, it is not yet the default build. You'll need to explicitly install or build it.",
+      "locators": {
+       "utf16": [
+        2503,
+        2638
+       ],
+       "codepoint": [
+        2503,
+        2638
+       ],
+       "utf8_byte": [
+        2503,
+        2638
+       ],
+       "paragraph": [
+        10,
+        11
+       ]
+      },
+      "url": "https://dev.to/mechcloud_academy/unlocking-true-parallelism-a-developers-guide-to-free-threaded-python-314-175i",
+      "cleaned_utf8_sha256": "95567b9baa1e09cd603ba38dc9aa8a514968d4e51a84ce84df0a06d5b606ac05",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S1",
+      "quote": "The free-threaded build has additional overhead when executing Python code compared to the default GIL-enabled build.",
+      "locators": {
+       "utf16": [
+        6201,
+        6318
+       ],
+       "codepoint": [
+        6201,
+        6318
+       ],
+       "utf8_byte": [
+        6222,
+        6339
+       ],
+       "paragraph": [
+        35,
+        36
+       ]
+      },
+      "url": "https://docs.python.org/3/howto/free-threading-python.html",
+      "cleaned_utf8_sha256": "267cae9d4a921b9568b13740bb6f66f193de7f609176b34cb254bec91796ef31",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   }
+  ],
+  "unsupported": [],
+  "rejected_citations": [],
+  "contradictions": [],
+  "gaps": [
+   "The supplied sources do not include the text of PEP 779 itself, so its precise support criteria cannot be verified directly."
+  ],
+  "uncertainty": "The release and default-build answers are consistent across the relevant sources. Identification of PEP 779 and its criteria relies on secondary reporting rather than the PEP text.",
+  "sources": [
+   {
+    "source_id": "S1",
+    "title": "Python support for free threading \u2014 Python 3.15.2 documentation",
+    "url": "https://docs.python.org/3/howto/free-threading-python.html",
+    "requested_url": "https://docs.python.org/3/howto/free-threading-python.html",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:52:21.503Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "brave",
+     "query": "Which Python release made the free-threaded (no-GIL) build officially supported?",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "267cae9d4a921b9568b13740bb6f66f193de7f609176b34cb254bec91796ef31",
+    "warc_sha256": "16b84f267a16ce71ebaf19e4f2dcccee86d79bc3e5a5aed429616384edd9b49c"
+   },
+   {
+    "source_id": "S2",
+    "title": "PEP.ph (Philippine Entertainment Portal): Showbiz and Beyond",
+    "url": "https://www.pep.ph/",
+    "requested_url": "https://www.pep.ph/",
+    "coverage": "failed",
+    "failure": "page_http_error",
+    "captured_at": "2026-11-08T05:52:26.556Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What PEP set the criteria for the free-threaded (no-GIL) build?",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": null,
+    "cleaned_utf8_sha256": null,
+    "warc_sha256": null
+   },
+   {
+    "source_id": "S3",
+    "title": "Python Free-Threaded Mode (No-GIL) Explained",
+    "url": "https://pythonresources.com/guides/python-free-threading-explained/",
+    "requested_url": "https://pythonresources.com/guides/python-free-threading-explained/",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:52:26.822Z",
+    "published_at": "2026-10-09T00:00:00",
+    "discovery": {
+     "engine": "brave",
+     "query": "Which Python release made the free-threaded (no-GIL) build officially supported?",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "070d9fb6e16dbf4b31943f1db6ce32eeefe9891ec9196b6139fc1e017bf8ba92",
+    "warc_sha256": "f69cd573e7ff5d17f186a154a6bb9544ad3cd8e870b2f6981c62ec10152200b7"
+   },
+   {
+    "source_id": "S4",
+    "title": "ChatGPT | OpenAI Developers",
+    "url": "https://developers.openai.com/chatgpt",
+    "requested_url": "https://developers.openai.com/chatgpt",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:52:27.240Z",
+    "published_at": "2026-11-06T08:52:28+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "What PEP set the criteria for the free-threaded (no-GIL) build?",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "392bedba43be3df81cdfa9bfb193eeb8db2525a0b61c9d1aafecb913a1489038",
+    "warc_sha256": "f89300104f7f0bd215af03fa4e061581a4344ec4c19998f14c72e37973dca397"
+   },
+   {
+    "source_id": "S5",
+    "title": "Unlocking True Parallelism: A Developer's Guide to Free-Threaded Python 3.14 - DEV Community",
+    "url": "https://dev.to/mechcloud_academy/unlocking-true-parallelism-a-developers-guide-to-free-threaded-python-314-175i",
+    "requested_url": "https://dev.to/mechcloud_academy/unlocking-true-parallelism-a-developers-guide-to-free-threaded-python-314-175i",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:52:27.356Z",
+    "published_at": "2025-10-12T13:31:38",
+    "discovery": {
+     "engine": "brave",
+     "query": "Which Python release made the free-threaded (no-GIL) build officially supported?",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "95567b9baa1e09cd603ba38dc9aa8a514968d4e51a84ce84df0a06d5b606ac05",
+    "warc_sha256": "524c05c48cbc9dfffcad621f4e06f86a68b0a945970d5b3cc33fa91c963b260e"
+   },
+   {
+    "source_id": "S6",
+    "title": "PepsiCo, Inc. (PEP) Stock Price, News, Quote & History - Yahoo Finance",
+    "url": "https://finance.yahoo.com/quote/PEP/",
+    "requested_url": "https://finance.yahoo.com/quote/PEP/",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:52:28.038Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What PEP set the criteria for the free-threaded (no-GIL) build?",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "be9e2c1860898f63aa18e59077e894a86867b5c57ee88c9b80cd4c8964b18441",
+    "warc_sha256": "d4676c61f405315e59ad07bfd95f1222ae47a1e8765744e5c30877cfe18422d5"
+   },
+   {
+    "source_id": "S7",
+    "title": "Will the free threading Python build become the default? - Python Help - Discussions on Python.org",
+    "url": "https://discuss.python.org/t/will-the-free-threading-python-build-become-the-default/60036",
+    "requested_url": "https://discuss.python.org/t/will-the-free-threading-python-build-become-the-default/60036",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:52:28.391Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "Is the free-threaded (no-GIL) build the default build in Python?",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "c78c437ea36d8c6d202cb673912275e6db636d96a90064898636337145807838",
+    "warc_sha256": "6e00f1abefb1e0a567a43b85cab621769c416835b502c50496c968957e95e48d"
+   },
+   {
+    "source_id": "S8",
+    "title": "Python 3.14 Is Here: Free Threading Removes the GIL \u2014 With Caveats | Stackademic",
+    "url": "https://stackademic.com/blog/python-3-14-is-here-free-threading-removes-the-gil-with-caveats-sep-18-2026",
+    "requested_url": "https://stackademic.com/blog/python-3-14-is-here-free-threading-removes-the-gil-with-caveats-sep-18-2026",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:52:28.851Z",
+    "published_at": "2026-09-18T07:21:31",
+    "discovery": {
+     "engine": "brave",
+     "query": "Which Python release made the free-threaded (no-GIL) build officially supported?",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "f76912227264f50b837c8625b3ed8d67ab0bce00be939e29a36e4d20ece3669d",
+    "warc_sha256": "5fa27cba50fd77ae3227eed2f74b880e1b64582ac96f6b6e9a399a6c92bc29b2"
+   },
+   {
+    "source_id": "S9",
+    "title": "PEP Mobile \u2013 Partners for Environmental Progress",
+    "url": "https://pepmobile.org/",
+    "requested_url": "https://pepmobile.org/",
+    "coverage": "failed",
+    "failure": "page_http_error",
+    "captured_at": "2026-11-08T05:52:33.448Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What PEP set the criteria for the free-threaded (no-GIL) build?",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": null,
+    "cleaned_utf8_sha256": null,
+    "warc_sha256": null
+   },
+   {
+    "source_id": "S10",
+    "title": "PEP 703 Free-Threaded Python: What It Means and When It Lands | CodeGym",
+    "url": "https://codegym.cc/groups/posts/python-pep-703-free-threaded-explained",
+    "requested_url": "https://codegym.cc/groups/posts/python-pep-703-free-threaded-explained",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:52:33.547Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "Which Python release made the free-threaded (no-GIL) build officially supported?",
+     "rank": 5,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "ec5be93eef28e3daa0e9625b195dabe782359fc645cba8c3fee10fbbf0aee69d",
+    "warc_sha256": "ab8a94c0869d4aae1591a8e5f03f26ce4a67fc8ad5eb3433eff04c25549df920"
+   }
+  ],
+  "failures": [
+   {
+    "stage": "read",
+    "target": "https://www.pep.ph/",
+    "status": "page_http_error"
+   },
+   {
+    "stage": "read",
+    "target": "https://pepmobile.org/",
+    "status": "page_http_error"
+   }
+  ],
+  "limitations": [
+   "Exact-quote membership is verified; whether a quote supports its claim is unreviewed.",
+   "Persistence: local SQLite on the gateway host (not hosted)."
+  ]
+ },
+ "_bench": {
+  "id": "A1",
+  "job_id": "rj_dc7df248d03b558113256f9f",
+  "wall_seconds": 50.2,
+  "progress": {
+   "status": "ok",
+   "job_id": "rj_dc7df248d03b558113256f9f",
+   "state": "completed",
+   "cancel_state": null,
+   "stop_reason": "page_budget",
+   "storage": "local_sqlite",
+   "objective": "Which Python release made the free-threaded (no-GIL) build officially supported, which PEP set the criteria, and is it the default build?",
+   "created_at": "2026-11-08T05:51:50.546Z",
+   "elapsed_seconds": 48,
+   "usage": {
+    "searches": 3,
+    "pages": 10,
+    "chars": 47039,
+    "model_calls": 2
+   },
+   "budgets": {
+    "max_seconds": 300,
+    "max_searches": 10,
+    "max_pages": 10,
+    "max_chars_per_page": 8000
+   },
+   "budget_left": {
+    "seconds": 252,
+    "searches": 7,
+    "pages": 0
+   },
+   "warnings": [],
+   "report_ready": true,
+   "events": [
+    {
+     "seq": 1,
+     "at": "2026-11-08T05:51:50.547Z",
+     "kind": "admitted",
+     "data": {}
+    },
+    {
+     "seq": 2,
+     "at": "2026-11-08T05:51:50.561Z",
+     "kind": "started",
+     "data": {}
+    },
+    {
+     "seq": 3,
+     "at": "2026-11-08T05:52:02.302Z",
+     "kind": "planned",
+     "data": {
+      "planner": "local",
+      "queries": [
+       "Which Python release made the free-threaded (no-GIL) build officially supported?",
+       "What PEP set the criteria for the free-threaded (no-GIL) build?",
+       "Is the free-threaded (no-GIL) build the default build in Python?"
+      ]
+     }
+    },
+    {
+     "seq": 4,
+     "at": "2026-11-08T05:52:07.246Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "Which Python release made the free-threaded (no-GIL) build officially supported?",
+      "status": "ok",
+      "results": 8
+     }
+    },
+    {
+     "seq": 5,
+     "at": "2026-11-08T05:52:14.867Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "What PEP set the criteria for the free-threaded (no-GIL) build?",
+      "status": "partial",
+      "results": 8
+     }
+    },
+    {
+     "seq": 6,
+     "at": "2026-11-08T05:52:21.387Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "Is the free-threaded (no-GIL) build the default build in Python?",
+      "status": "ok",
+      "results": 8
+     }
+    },
+    {
+     "seq": 7,
+     "at": "2026-11-08T05:52:21.514Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S1",
+      "url": "https://docs.python.org/3/howto/free-threading-python.html",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 8,
+     "at": "2026-11-08T05:52:26.568Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S2",
+      "url": "https://www.pep.ph/",
+      "coverage": "failed",
+      "chars": 0
+     }
+    },
+    {
+     "seq": 9,
+     "at": "2026-11-08T05:52:26.831Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S3",
+      "url": "https://pythonresources.com/guides/python-free-threading-explained/",
+      "coverage": "complete",
+      "chars": 7531
+     }
+    },
+    {
+     "seq": 10,
+     "at": "2026-11-08T05:52:27.249Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S4",
+      "url": "https://developers.openai.com/chatgpt",
+      "coverage": "complete",
+      "chars": 1234
+     }
+    },
+    {
+     "seq": 11,
+     "at": "2026-11-08T05:52:27.365Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S5",
+      "url": "https://dev.to/mechcloud_academy/unlocking-true-parallelism-a-developers-guide-to-free-threaded-python-314-175i",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 12,
+     "at": "2026-11-08T05:52:28.046Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S6",
+      "url": "https://finance.yahoo.com/quote/PEP/",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 13,
+     "at": "2026-11-08T05:52:28.400Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S7",
+      "url": "https://discuss.python.org/t/will-the-free-threading-python-build-become-the-default/60036",
+      "coverage": "complete",
+      "chars": 1581
+     }
+    },
+    {
+     "seq": 14,
+     "at": "2026-11-08T05:52:28.859Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S8",
+      "url": "https://stackademic.com/blog/python-3-14-is-here-free-threading-removes-the-gil-with-caveats-sep-18-2026",
+      "coverage": "complete",
+      "chars": 4693
+     }
+    },
+    {
+     "seq": 15,
+     "at": "2026-11-08T05:52:33.455Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S9",
+      "url": "https://pepmobile.org/",
+      "coverage": "failed",
+      "chars": 0
+     }
+    },
+    {
+     "seq": 16,
+     "at": "2026-11-08T05:52:33.553Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S10",
+      "url": "https://codegym.cc/groups/posts/python-pep-703-free-threaded-explained",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 17,
+     "at": "2026-11-08T05:52:38.920Z",
+     "kind": "completed",
+     "data": {
+      "stop_reason": "page_budget"
+     }
+    }
+   ]
+  }
+ }
+}

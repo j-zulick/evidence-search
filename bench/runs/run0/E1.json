@@ -1,0 +1,611 @@
+{
+ "status": "ok",
+ "report_sha256": "324079ef8ab64e5ae85f960d8a580178927c22d4454efeb960e5e2535c8423f4",
+ "report": {
+  "job_id": "rj_5b37082329bc04110dfcd305",
+  "objective": "According to NIST SP 800-63B-4, what are the rules for password length, composition rules and periodic password changes?",
+  "scope": null,
+  "status": "completed",
+  "stop_reason": "page_budget",
+  "generated_at": "2026-11-08T05:59:13.443Z",
+  "storage": "local_sqlite",
+  "model": {
+   "mode": "unset",
+   "cost": "metered"
+  },
+  "budgets": {
+   "max_seconds": 300,
+   "max_searches": 10,
+   "max_pages": 10,
+   "max_chars_per_page": 8000
+  },
+  "usage": {
+   "searches": 3,
+   "pages": 10,
+   "chars": 41494,
+   "model_calls": 2,
+   "elapsed_seconds": 90
+  },
+  "summary": "The supplied secondary source reports that NIST SP 800-63B-4 requires at least 15 characters for single-factor passwords and at least 8 when used only with MFA; systems should permit at least 64 characters. Composition requirements and scheduled password changes are prohibited, but changes must be required when there is evidence of compromise. The supplied NIST PDF extract contains no substantive guidance, so these rules could not be verified directly against the standard.",
+  "findings": [
+   {
+    "claim": "According to S3's account of the standard, single-factor passwords must contain at least 15 characters.",
+    "citations": [
+     {
+      "source_id": "S3",
+      "quote": "**Shall require at least 15 characters** when the password is the only authentication factor.",
+      "locators": {
+       "utf16": [
+        618,
+        711
+       ],
+       "codepoint": [
+        618,
+        711
+       ],
+       "utf8_byte": [
+        618,
+        711
+       ],
+       "paragraph": [
+        4,
+        5
+       ]
+      },
+      "url": "https://password.so/guides/nist-password-guidelines",
+      "cleaned_utf8_sha256": "d1bb406ddfdd793deb3c043d90c2a7ddfaeddd44b13656bfbda4828381c13fc1",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "According to S3, passwords used only as part of multi-factor authentication must contain at least 8 characters.",
+    "citations": [
+     {
+      "source_id": "S3",
+      "quote": "**Shall require at least 8 characters** when the password is used only as part of multi-factor authentication.",
+      "locators": {
+       "utf16": [
+        714,
+        824
+       ],
+       "codepoint": [
+        714,
+        824
+       ],
+       "utf8_byte": [
+        714,
+        824
+       ],
+       "paragraph": [
+        4,
+        5
+       ]
+      },
+      "url": "https://password.so/guides/nist-password-guidelines",
+      "cleaned_utf8_sha256": "d1bb406ddfdd793deb3c043d90c2a7ddfaeddd44b13656bfbda4828381c13fc1",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Systems should allow passwords of at least 64 characters; this is a recommended supported length, not a minimum password length.",
+    "citations": [
+     {
+      "source_id": "S3",
+      "quote": "**Should allow at least 64 characters**, so long passphrases fit.",
+      "locators": {
+       "utf16": [
+        827,
+        892
+       ],
+       "codepoint": [
+        827,
+        892
+       ],
+       "utf8_byte": [
+        827,
+        892
+       ],
+       "paragraph": [
+        4,
+        5
+       ]
+      },
+      "url": "https://password.so/guides/nist-password-guidelines",
+      "cleaned_utf8_sha256": "d1bb406ddfdd793deb3c043d90c2a7ddfaeddd44b13656bfbda4828381c13fc1",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Verifiers must not impose composition rules, such as mandatory mixtures of uppercase letters, lowercase letters, digits, and symbols.",
+    "citations": [
+     {
+      "source_id": "S3",
+      "quote": "**Shall not impose composition rules** such as requiring a mix of uppercase, lowercase, digits and symbols.",
+      "locators": {
+       "utf16": [
+        986,
+        1093
+       ],
+       "codepoint": [
+        986,
+        1093
+       ],
+       "utf8_byte": [
+        986,
+        1093
+       ],
+       "paragraph": [
+        4,
+        5
+       ]
+      },
+      "url": "https://password.so/guides/nist-password-guidelines",
+      "cleaned_utf8_sha256": "d1bb406ddfdd793deb3c043d90c2a7ddfaeddd44b13656bfbda4828381c13fc1",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Verifiers must not require periodic password changes, but must require a change when there is evidence of compromise.",
+    "citations": [
+     {
+      "source_id": "S3",
+      "quote": "**Shall not require periodic changes**, but shall force a change when there is evidence of compromise.",
+      "locators": {
+       "utf16": [
+        1096,
+        1198
+       ],
+       "codepoint": [
+        1096,
+        1198
+       ],
+       "utf8_byte": [
+        1096,
+        1198
+       ],
+       "paragraph": [
+        4,
+        5
+       ]
+      },
+      "url": "https://password.so/guides/nist-password-guidelines",
+      "cleaned_utf8_sha256": "d1bb406ddfdd793deb3c043d90c2a7ddfaeddd44b13656bfbda4828381c13fc1",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   }
+  ],
+  "unsupported": [],
+  "rejected_citations": [],
+  "contradictions": [],
+  "gaps": [
+   "S8 contains only PDF viewer interface text, not the standard's password provisions. Direct confirmation of the exact normative wording, particularly the MFA length provision, remains unavailable."
+  ],
+  "uncertainty": "All substantive findings rely on S3, a secondary summary. Its use of 'shall' for the MFA length provision has not been independently verified against NIST's text.",
+  "sources": [
+   {
+    "source_id": "S1",
+    "title": "Our Menus | Rules Restaurant",
+    "url": "https://rules.co.uk/our-menus/",
+    "requested_url": "https://rules.co.uk/our-menus/",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:58:13.747Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What are the rules for password length according to NIST SP 800-63B-4?",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "db5f3b8941fcab29f9a757c98ec055406738b03fe573f504e5aaa1cff7605195",
+    "warc_sha256": "d64c3f40bc82d4c271a39d2e86c2026d881be3fbcef02e933b9b13c917c3f900"
+   },
+   {
+    "source_id": "S2",
+    "title": "COMPOSITION Definition & Meaning - Merriam-Webster",
+    "url": "https://www.merriam-webster.com/dictionary/composition",
+    "requested_url": "https://www.merriam-webster.com/dictionary/composition",
+    "coverage": "blocked",
+    "failure": "blocked_url",
+    "captured_at": "2026-11-08T05:58:20.342Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What are the composition rules for passwords according to NIST SP 800-63B-4?",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": null,
+    "cleaned_utf8_sha256": null,
+    "warc_sha256": null
+   },
+   {
+    "source_id": "S3",
+    "title": "NIST Password Guidelines 2025: SP 800-63B-4 | password.so",
+    "url": "https://password.so/guides/nist-password-guidelines",
+    "requested_url": "https://password.so/guides/nist-password-guidelines",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:58:20.611Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "duckduckgo_direct",
+     "query": "What are the rules for password length according to NIST SP 800-63B-4?",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "d1bb406ddfdd793deb3c043d90c2a7ddfaeddd44b13656bfbda4828381c13fc1",
+    "warc_sha256": "36e95f169944faa160556bf6b24878cdb50a7d65fcb34e67d58d1086d74e3175"
+   },
+   {
+    "source_id": "S4",
+    "title": "How to Change the Control Panel Theme | DigitalOcean Documentation",
+    "url": "https://docs.digitalocean.com/platform/accounts/theme/",
+    "requested_url": "https://docs.digitalocean.com/platform/accounts/theme/",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:58:20.716Z",
+    "published_at": "2026-11-06T08:44:03+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "What are the periodic password change requirements according to NIST SP 800-63B-4?",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "f6e9163e6558178ea4f386f6a4247506678975446650548a50dde0137e44e2b4",
+    "warc_sha256": "e25c7af9e1b3cb03d19658c80c6841ce766a07238959fe777899698d79c55b41"
+   },
+   {
+    "source_id": "S5",
+    "title": "Oldest restaurant in London. It serves traditional British food",
+    "url": "https://rules.co.uk/",
+    "requested_url": "https://rules.co.uk/",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:58:20.745Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What are the rules for password length according to NIST SP 800-63B-4?",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "701170cc18229bfd5fc3c3f5b7ac3411295d9cde3275f18524484f9a08fa05c0",
+    "warc_sha256": "f57bfbe86e82a12dea77b564faddf1f76ba2196d2588d70471c712aa87147b3e"
+   },
+   {
+    "source_id": "S6",
+    "title": "COMPOSITION | English meaning - Cambridge Dictionary",
+    "url": "https://dictionary.cambridge.org/dictionary/english/composition",
+    "requested_url": "https://dictionary.cambridge.org/dictionary/english/composition",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:58:21.068Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What are the composition rules for passwords according to NIST SP 800-63B-4?",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "9722451ecf59462f486aed9d58de7af5310052576eb5539d214f007d931f3689",
+    "warc_sha256": "2d5d6e3df33494d82d21530827c740d1a6401b0df111fa765d91374a21854645"
+   },
+   {
+    "source_id": "S7",
+    "title": "Periodic Table - Ptable",
+    "url": "https://ptable.com/?lang=en",
+    "requested_url": "https://ptable.com/?lang=en",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:58:21.258Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What are the periodic password change requirements according to NIST SP 800-63B-4?",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "05253b29064250cfc878609803cc0dc0090921f9a2f624fa085490b5f7ad06d8",
+    "warc_sha256": "7dc2588f02a834b94628e330a4eea33ea21a1e913a0b104ab43bd17f9afc5b4b"
+   },
+   {
+    "source_id": "S8",
+    "title": "NIST.SP.800-63b-4.pdf",
+    "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63b-4.pdf",
+    "requested_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63b-4.pdf",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:59:06.709Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "duckduckgo_direct",
+     "query": "What are the rules for password length according to NIST SP 800-63B-4?",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": "camoufox-0.4.11+ssrf-20261108+goto-ddg-20261109",
+    "cleaned_utf8_sha256": "7641fbec0c2cdf70bec8286a88d201f7e007295f453f7e0d7e19d1dfb940b6d4",
+    "warc_sha256": "15b534c419d4cbc83fb0e20025114a7bac812f559bdb6ae36e0adfdd1b2eac28"
+   },
+   {
+    "source_id": "S9",
+    "title": "Composition - Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Composition",
+    "requested_url": "https://en.wikipedia.org/wiki/Composition",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:59:07.039Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What are the composition rules for passwords according to NIST SP 800-63B-4?",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "4fddfb2b759e1d0472954b36ec25680a67a259e9f46f1ebcdd1ea8e7fc99f85d",
+    "warc_sha256": "7216ebd8c043c348fd0cb797228c266f6e7c7a5542a88a9c298dca5759438f1f"
+   },
+   {
+    "source_id": "S10",
+    "title": "Periodic table - Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Periodic_table",
+    "requested_url": "https://en.wikipedia.org/wiki/Periodic_table",
+    "coverage": "failed",
+    "failure": "page_too_large",
+    "captured_at": "2026-11-08T05:59:07.166Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "What are the periodic password change requirements according to NIST SP 800-63B-4?",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": null,
+    "cleaned_utf8_sha256": null,
+    "warc_sha256": null
+   }
+  ],
+  "failures": [
+   {
+    "stage": "read",
+    "target": "https://www.merriam-webster.com/dictionary/composition",
+    "status": "blocked_url"
+   },
+   {
+    "stage": "read",
+    "target": "https://en.wikipedia.org/wiki/Periodic_table",
+    "status": "page_too_large"
+   }
+  ],
+  "limitations": [
+   "Exact-quote membership is verified; whether a quote supports its claim is unreviewed.",
+   "Persistence: local SQLite on the gateway host (not hosted)."
+  ]
+ },
+ "_bench": {
+  "id": "E1",
+  "job_id": "rj_5b37082329bc04110dfcd305",
+  "wall_seconds": 90.3,
+  "progress": {
+   "status": "ok",
+   "job_id": "rj_5b37082329bc04110dfcd305",
+   "state": "completed",
+   "cancel_state": null,
+   "stop_reason": "page_budget",
+   "storage": "local_sqlite",
+   "objective": "According to NIST SP 800-63B-4, what are the rules for password length, composition rules and periodic password changes?",
+   "created_at": "2026-11-08T05:57:43.920Z",
+   "elapsed_seconds": 90,
+   "usage": {
+    "searches": 3,
+    "pages": 10,
+    "chars": 41494,
+    "model_calls": 2
+   },
+   "budgets": {
+    "max_seconds": 300,
+    "max_searches": 10,
+    "max_pages": 10,
+    "max_chars_per_page": 8000
+   },
+   "budget_left": {
+    "seconds": 210,
+    "searches": 7,
+    "pages": 0
+   },
+   "warnings": [],
+   "report_ready": true,
+   "events": [
+    {
+     "seq": 1,
+     "at": "2026-11-08T05:57:43.920Z",
+     "kind": "admitted",
+     "data": {}
+    },
+    {
+     "seq": 2,
+     "at": "2026-11-08T05:57:43.928Z",
+     "kind": "started",
+     "data": {}
+    },
+    {
+     "seq": 3,
+     "at": "2026-11-08T05:57:57.806Z",
+     "kind": "planned",
+     "data": {
+      "planner": "local",
+      "queries": [
+       "What are the rules for password length according to NIST SP 800-63B-4?",
+       "What are the composition rules for passwords according to NIST SP 800-63B-4?",
+       "What are the periodic password change requirements according to NIST SP 800-63B-4?"
+      ]
+     }
+    },
+    {
+     "seq": 4,
+     "at": "2026-11-08T05:58:02.757Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "What are the rules for password length according to NIST SP 800-63B-4?",
+      "status": "ok",
+      "results": 8
+     }
+    },
+    {
+     "seq": 5,
+     "at": "2026-11-08T05:58:07.355Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "What are the composition rules for passwords according to NIST SP 800-63B-4?",
+      "status": "partial",
+      "results": 8
+     }
+    },
+    {
+     "seq": 6,
+     "at": "2026-11-08T05:58:13.328Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "What are the periodic password change requirements according to NIST SP 800-63B-4?",
+      "status": "partial",
+      "results": 8
+     }
+    },
+    {
+     "seq": 7,
+     "at": "2026-11-08T05:58:13.755Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S1",
+      "url": "https://rules.co.uk/our-menus/",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 8,
+     "at": "2026-11-08T05:58:20.347Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S2",
+      "url": "https://www.merriam-webster.com/dictionary/composition",
+      "coverage": "blocked",
+      "chars": 0
+     }
+    },
+    {
+     "seq": 9,
+     "at": "2026-11-08T05:58:20.619Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S3",
+      "url": "https://password.so/guides/nist-password-guidelines",
+      "coverage": "complete",
+      "chars": 4696
+     }
+    },
+    {
+     "seq": 10,
+     "at": "2026-11-08T05:58:20.721Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S4",
+      "url": "https://docs.digitalocean.com/platform/accounts/theme/",
+      "coverage": "complete",
+      "chars": 1817
+     }
+    },
+    {
+     "seq": 11,
+     "at": "2026-11-08T05:58:20.750Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S5",
+      "url": "https://rules.co.uk/",
+      "coverage": "complete",
+      "chars": 3942
+     }
+    },
+    {
+     "seq": 12,
+     "at": "2026-11-08T05:58:21.145Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S6",
+      "url": "https://dictionary.cambridge.org/dictionary/english/composition",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 13,
+     "at": "2026-11-08T05:58:21.266Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S7",
+      "url": "https://ptable.com/?lang=en",
+      "coverage": "complete",
+      "chars": 6913
+     }
+    },
+    {
+     "seq": 14,
+     "at": "2026-11-08T05:59:06.717Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S8",
+      "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63b-4.pdf",
+      "coverage": "complete",
+      "chars": 126
+     }
+    },
+    {
+     "seq": 15,
+     "at": "2026-11-08T05:59:07.047Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S9",
+      "url": "https://en.wikipedia.org/wiki/Composition",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 16,
+     "at": "2026-11-08T05:59:07.172Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S10",
+      "url": "https://en.wikipedia.org/wiki/Periodic_table",
+      "coverage": "failed",
+      "chars": 0
+     }
+    },
+    {
+     "seq": 17,
+     "at": "2026-11-08T05:59:13.449Z",
+     "kind": "completed",
+     "data": {
+      "stop_reason": "page_budget"
+     }
+    }
+   ]
+  }
+ }
+}

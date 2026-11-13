@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 NOT_FOUND = re.compile(
     r"(could ?n[o']t|unable to|did not|didn't|cannot|can't|no)\s+(find|locate|verify|confirm|identify)|"
     r"no (reliable|credible|verifiable|public|available) (information|data|source|record)s?|"
-    r"not (be )?found|no (such|record of)|does not exist|doesn't exist|is not a (valid|real) date|invalid date|"
+    r"not (be )?found|(cannot|can't|could not|couldn't) be (determined|established|confirmed)|no (such|record of)|does not exist|doesn't exist|is not a (valid|real) date|invalid date|"
     r"there is no (february|feb\.?) 30", re.I)
 OK_STATUSES = {"ok", "partial"}
 

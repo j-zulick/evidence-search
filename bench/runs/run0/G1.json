@@ -1,0 +1,456 @@
+{
+ "status": "ok",
+ "report_sha256": "f126b43344f0677e334a32f6a029b6087f0d42684633ea32ab95c83b2bbda650",
+ "report": {
+  "job_id": "rj_b806145e694bedf9c06e34de",
+  "objective": "How many visitors did the Harlow Valley Museum of Industry have in 2025?",
+  "scope": null,
+  "status": "completed",
+  "stop_reason": "page_budget",
+  "generated_at": "2026-11-08T06:00:23.075Z",
+  "storage": "local_sqlite",
+  "model": {
+   "mode": "unset",
+   "cost": "metered"
+  },
+  "budgets": {
+   "max_seconds": 300,
+   "max_searches": 10,
+   "max_pages": 10,
+   "max_chars_per_page": 8000
+  },
+  "usage": {
+   "searches": 3,
+   "pages": 10,
+   "chars": 53386,
+   "model_calls": 2,
+   "elapsed_seconds": 44
+  },
+  "summary": "The Harlow Valley Museum of Industry\u2019s 2025 visitor count cannot be determined from the supplied sources.",
+  "findings": [],
+  "unsupported": [],
+  "rejected_citations": [],
+  "contradictions": [],
+  "gaps": [
+   "None of the supplied source texts identifies the Harlow Valley Museum of Industry or reports its 2025 attendance.",
+   "An official museum website, location, or annual report is needed to verify the institution and its visitor count."
+  ],
+  "uncertainty": "No supported numerical answer is available. The missing evidence does not imply that the museum had zero visitors or that it does not exist.",
+  "sources": [
+   {
+    "source_id": "S1",
+    "title": "Browser Agents for Legal Tech | Browserbase | Browserbase",
+    "url": "https://www.browserbase.com/industry/legal",
+    "requested_url": "https://www.browserbase.com/industry/legal",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T06:00:06.004Z",
+    "published_at": "2026-11-05T23:14:21+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "how many visitors did the harlow valley museum of industry have in 2025",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "c913c9757cb113e5459530d4c49549fa5dfdef1a6d5f53befc5a0f0cf0271ece",
+    "warc_sha256": "2ddc00815e4b34f265d1ca72b9c3c10aebf8dcbcaece0f37e7bece9615975250"
+   },
+   {
+    "source_id": "S2",
+    "title": "Harlow Apartments",
+    "url": "https://liveharlowapartments.com/",
+    "requested_url": "https://liveharlowapartments.com/",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T06:00:06.250Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "harlow valley museum of industry 2025 visitor numbers",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "ee6e808f1e38a1ae1b93df3888fb9730e874763fdcf6be31d8ef57e522051432",
+    "warc_sha256": "22c2289ac82b6bb22d53aa3146679ece529257ec6c39033a8f6ff3dc2a359f61"
+   },
+   {
+    "source_id": "S3",
+    "title": "List of most-visited museums - Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/List_of_most-visited_museums",
+    "requested_url": "https://en.wikipedia.org/wiki/List_of_most-visited_museums",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T06:00:07.846Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "duckduckgo_direct",
+     "query": "how many visitors did the harlow valley museum of industry have in 2025",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "60516ba28c7f7284020c706056a4c22e5a5a2d73ec3f53f70163fa6d1bba1cb5",
+    "warc_sha256": "4c7389872554e0ed74489ad88d5babeca98838d9569ad5284632f9da82d070e9"
+   },
+   {
+    "source_id": "S4",
+    "title": "Harlow Luna White  - YouTube",
+    "url": "https://www.youtube.com/channel/UCkwXupRgX4zOyqMHKRIBOww",
+    "requested_url": "https://www.youtube.com/channel/UCkwXupRgX4zOyqMHKRIBOww",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T06:00:08.140Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "harlow valley museum of industry 2025 visitor numbers",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "be185f90e70819356e4425f46dc9b2e1f00dee08ae525753366d96a63bc1fa54",
+    "warc_sha256": "87dc51345d5b18f6bb5872d3e8c7a53e2c2cfa3de136c1b1170972828ee94315"
+   },
+   {
+    "source_id": "S5",
+    "title": "MANY Definition & Meaning - Merriam-Webster",
+    "url": "https://www.merriam-webster.com/dictionary/many",
+    "requested_url": "https://www.merriam-webster.com/dictionary/many",
+    "coverage": "blocked",
+    "failure": "blocked_url",
+    "captured_at": "2026-11-08T06:00:15.944Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "how many visitors did the harlow valley museum of industry have in 2025",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": null,
+    "cleaned_utf8_sha256": null,
+    "warc_sha256": null
+   },
+   {
+    "source_id": "S6",
+    "title": "Harlow - Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Harlow",
+    "requested_url": "https://en.wikipedia.org/wiki/Harlow",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T06:00:18.571Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "harlow valley museum of industry 2025 visitor numbers",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "b6960877cacae9d2253f7637c30e686b1d5bf14d0ba4f18b072e094adb2f1d6a",
+    "warc_sha256": "1fded1c36c962a96acea96633a2f86aa204341af392d04c9599de1339d6fdd50"
+   },
+   {
+    "source_id": "S7",
+    "title": "2025 Annual Snapshot of US Museums - Museum 411",
+    "url": "https://museum.industry411.com/2025-annual-national-snapshot-of-united-states-museums/",
+    "requested_url": "https://museum.industry411.com/2025-annual-national-snapshot-of-united-states-museums/",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T06:00:19.097Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "duckduckgo_direct",
+     "query": "how many visitors did the harlow valley museum of industry have in 2025",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "4cb73514484c6128a96b6fe9b93cbde5b232e18253e473f41025a1e270b4d1ec",
+    "warc_sha256": "3d615076372c9ec1eee401bac3b3e6337db0ad61702c9231607ca9be38f5f64d"
+   },
+   {
+    "source_id": "S8",
+    "title": "Browser Agents for Healthcare | Browserbase | Browserbase",
+    "url": "https://www.browserbase.com/industry/healthcare",
+    "requested_url": "https://www.browserbase.com/industry/healthcare",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T06:00:19.332Z",
+    "published_at": "2026-11-05T23:11:40+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "harlow valley museum of industry 2025 visitor numbers",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "c966a7b65d4f9f7c20e8fe03bd8e5c0a2d8b2e773f1271825e1eac0295704ca2",
+    "warc_sha256": "33bb563b6998f8ffe7faae1bc0545e0fe51f86264a65f510f893c4c7bd36177d"
+   },
+   {
+    "source_id": "S9",
+    "title": "MANY | English meaning - Cambridge Dictionary",
+    "url": "https://dictionary.cambridge.org/dictionary/english/many",
+    "requested_url": "https://dictionary.cambridge.org/dictionary/english/many",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T06:00:19.765Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "how many visitors did the harlow valley museum of industry have in 2025",
+     "rank": 5,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "3f096c2067be4586e5ee2c69ff2c18566de1df17d982da7261e51217d9efe4bc",
+    "warc_sha256": "475b3f5a139c9a9b5a3037aefc9227f8e8065d30e97e6e8c1869e4da57e6313f"
+   },
+   {
+    "source_id": "S10",
+    "title": "PJ Harlow Dreamwear\n\u2013 PJ Harlow Online Store",
+    "url": "https://pjharlow.com/",
+    "requested_url": "https://pjharlow.com/",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T06:00:20.164Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "harlow valley museum of industry 2025 visitor numbers",
+     "rank": 5,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "c952470ad7e75d2ecc57f92708f0e2f42a36fc20ae7f5b782cff7547c2f3c8ce",
+    "warc_sha256": "f07a943b3a64507f0b3b6b63a2e3c52af42bba25b1143bd0aefff6d6fed89377"
+   }
+  ],
+  "failures": [
+   {
+    "stage": "read",
+    "target": "https://www.merriam-webster.com/dictionary/many",
+    "status": "blocked_url"
+   }
+  ],
+  "limitations": [
+   "Exact-quote membership is verified; whether a quote supports its claim is unreviewed.",
+   "Persistence: local SQLite on the gateway host (not hosted)."
+  ]
+ },
+ "_bench": {
+  "id": "G1",
+  "job_id": "rj_b806145e694bedf9c06e34de",
+  "wall_seconds": 45.2,
+  "progress": {
+   "status": "ok",
+   "job_id": "rj_b806145e694bedf9c06e34de",
+   "state": "completed",
+   "cancel_state": null,
+   "stop_reason": "page_budget",
+   "storage": "local_sqlite",
+   "objective": "How many visitors did the Harlow Valley Museum of Industry have in 2025?",
+   "created_at": "2026-11-08T05:59:39.226Z",
+   "elapsed_seconds": 44,
+   "usage": {
+    "searches": 3,
+    "pages": 10,
+    "chars": 53386,
+    "model_calls": 2
+   },
+   "budgets": {
+    "max_seconds": 300,
+    "max_searches": 10,
+    "max_pages": 10,
+    "max_chars_per_page": 8000
+   },
+   "budget_left": {
+    "seconds": 256,
+    "searches": 7,
+    "pages": 0
+   },
+   "warnings": [],
+   "report_ready": true,
+   "events": [
+    {
+     "seq": 1,
+     "at": "2026-11-08T05:59:39.226Z",
+     "kind": "admitted",
+     "data": {}
+    },
+    {
+     "seq": 2,
+     "at": "2026-11-08T05:59:39.233Z",
+     "kind": "started",
+     "data": {}
+    },
+    {
+     "seq": 3,
+     "at": "2026-11-08T05:59:50.056Z",
+     "kind": "planned",
+     "data": {
+      "planner": "local",
+      "queries": [
+       "how many visitors did the harlow valley museum of industry have in 2025",
+       "harlow valley museum of industry 2025 visitor numbers",
+       "harlow valley museum of industry 2025 attendance"
+      ]
+     }
+    },
+    {
+     "seq": 4,
+     "at": "2026-11-08T05:59:54.681Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "how many visitors did the harlow valley museum of industry have in 2025",
+      "status": "ok",
+      "results": 8
+     }
+    },
+    {
+     "seq": 5,
+     "at": "2026-11-08T05:59:59.430Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "harlow valley museum of industry 2025 visitor numbers",
+      "status": "partial",
+      "results": 8
+     }
+    },
+    {
+     "seq": 6,
+     "at": "2026-11-08T06:00:05.829Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "harlow valley museum of industry 2025 attendance",
+      "status": "partial",
+      "results": 8
+     }
+    },
+    {
+     "seq": 7,
+     "at": "2026-11-08T06:00:06.014Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S1",
+      "url": "https://www.browserbase.com/industry/legal",
+      "coverage": "complete",
+      "chars": 7546
+     }
+    },
+    {
+     "seq": 8,
+     "at": "2026-11-08T06:00:06.263Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S2",
+      "url": "https://liveharlowapartments.com/",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 9,
+     "at": "2026-11-08T06:00:07.860Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S3",
+      "url": "https://en.wikipedia.org/wiki/List_of_most-visited_museums",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 10,
+     "at": "2026-11-08T06:00:08.152Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S4",
+      "url": "https://www.youtube.com/channel/UCkwXupRgX4zOyqMHKRIBOww",
+      "coverage": "complete",
+      "chars": 830
+     }
+    },
+    {
+     "seq": 11,
+     "at": "2026-11-08T06:00:15.954Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S5",
+      "url": "https://www.merriam-webster.com/dictionary/many",
+      "coverage": "blocked",
+      "chars": 0
+     }
+    },
+    {
+     "seq": 12,
+     "at": "2026-11-08T06:00:18.584Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S6",
+      "url": "https://en.wikipedia.org/wiki/Harlow",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 13,
+     "at": "2026-11-08T06:00:19.149Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S7",
+      "url": "https://museum.industry411.com/2025-annual-national-snapshot-of-united-states-museums/",
+      "coverage": "complete",
+      "chars": 3329
+     }
+    },
+    {
+     "seq": 14,
+     "at": "2026-11-08T06:00:19.348Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S8",
+      "url": "https://www.browserbase.com/industry/healthcare",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 15,
+     "at": "2026-11-08T06:00:19.775Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S9",
+      "url": "https://dictionary.cambridge.org/dictionary/english/many",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 16,
+     "at": "2026-11-08T06:00:20.173Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S10",
+      "url": "https://pjharlow.com/",
+      "coverage": "complete",
+      "chars": 1681
+     }
+    },
+    {
+     "seq": 17,
+     "at": "2026-11-08T06:00:23.081Z",
+     "kind": "completed",
+     "data": {
+      "stop_reason": "page_budget"
+     }
+    }
+   ]
+  }
+ }
+}

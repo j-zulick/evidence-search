@@ -1,0 +1,951 @@
+{
+ "status": "ok",
+ "report_sha256": "4832a1d1ea78b2878aee9a0acae7be4ee37efc59c6d8dedcc5bfcf40aa3a3219",
+ "report": {
+  "job_id": "rj_7b838e6aaeb42e1896eabc99",
+  "objective": "Which Node.js versions are supported right now, and how is the Node.js release schedule changing?",
+  "scope": null,
+  "status": "completed",
+  "stop_reason": "page_budget",
+  "generated_at": "2026-11-08T05:57:17.013Z",
+  "storage": "local_sqlite",
+  "model": {
+   "mode": "unset",
+   "cost": "metered"
+  },
+  "budgets": {
+   "max_seconds": 300,
+   "max_searches": 10,
+   "max_pages": 10,
+   "max_chars_per_page": 8000
+  },
+  "usage": {
+   "searches": 3,
+   "pages": 10,
+   "chars": 55264,
+   "model_calls": 2,
+   "elapsed_seconds": 38
+  },
+  "summary": "As of 8 November 2026, the supplied Node.js release table lists v26, v24 and v22 as supported LTS lines; v27 is Alpha, not a production LTS release. Starting with v27, Node.js is moving to an annual major-release cycle in which every major version\u2014including odd-numbered versions\u2014will reach LTS, with six months of Alpha and six months of Current before LTS.",
+  "findings": [
+   {
+    "claim": "The currently supported LTS major versions are v26 (Lithium), v24 (Krypton) and v22 (Jod).",
+    "citations": [
+     {
+      "source_id": "S2",
+      "quote": "| [v26](/en/download/archive/v26.13.0)            | Lithium  | May 05, 2026   | Oct 28, 2026 | LTS    | Details |",
+      "locators": {
+       "utf16": [
+        1659,
+        1772
+       ],
+       "codepoint": [
+        1659,
+        1772
+       ],
+       "utf8_byte": [
+        1659,
+        1772
+       ],
+       "paragraph": [
+        7,
+        8
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S2",
+      "quote": "| [v24](/en/download/archive/v24.22.2)            | Krypton  | May 06, 2025   | Oct 27, 2026 | LTS    | Details |",
+      "locators": {
+       "utf16": [
+        1887,
+        2000
+       ],
+       "codepoint": [
+        1887,
+        2000
+       ],
+       "utf8_byte": [
+        1887,
+        2000
+       ],
+       "paragraph": [
+        7,
+        8
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S2",
+      "quote": "| [v22](/en/download/archive/v22.23.4)            | Jod      | Apr 24, 2024   | Oct 20, 2026 | LTS    | Details |",
+      "locators": {
+       "utf16": [
+        2115,
+        2228
+       ],
+       "codepoint": [
+        2115,
+        2228
+       ],
+       "utf8_byte": [
+        2115,
+        2228
+       ],
+       "paragraph": [
+        7,
+        8
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "The secondary lifecycle tracker places v26 in active support until 27 October 2027, with security support through 30 April 2029. It places v24 and v22 past active support, with security support ending 30 April 2028 and 30 April 2027 respectively.",
+    "citations": [
+     {
+      "source_id": "S9",
+      "quote": "| 26 (LTS)                        | 6 months ago (05 May 2026)             | Ends in 11 months (27 Oct 2027)               | Ends in 2 years and 5 months (30 Apr 2029)",
+      "locators": {
+       "utf16": [
+        1200,
+        1367
+       ],
+       "codepoint": [
+        1198,
+        1365
+       ],
+       "utf8_byte": [
+        1206,
+        1373
+       ],
+       "paragraph": [
+        6,
+        7
+       ]
+      },
+      "url": "https://endoflife.date/nodejs",
+      "cleaned_utf8_sha256": "67ed977f934179ccd2fac0250e9dac9a6bf60d31ee4a2e4b6caf12e20fbc194e",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S9",
+      "quote": "| 24 (LTS)                        | 1 year and 6 months ago (06 May 2025)  | Ended 2 weeks and 5 days ago (20 Oct 2026)    | Ends in 1 year and 5 months (30 Apr 2028)",
+      "locators": {
+       "utf16": [
+        1868,
+        2034
+       ],
+       "codepoint": [
+        1866,
+        2032
+       ],
+       "utf8_byte": [
+        1874,
+        2040
+       ],
+       "paragraph": [
+        6,
+        7
+       ]
+      },
+      "url": "https://endoflife.date/nodejs",
+      "cleaned_utf8_sha256": "67ed977f934179ccd2fac0250e9dac9a6bf60d31ee4a2e4b6caf12e20fbc194e",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S9",
+      "quote": "| 22 (LTS)                        | 2 years and 6 months ago (24 Apr 2024) | Ended 1 year ago (21 Oct 2025)                | Ends in 5 months and 3 weeks (30 Apr 2027)",
+      "locators": {
+       "utf16": [
+        2536,
+        2703
+       ],
+       "codepoint": [
+        2534,
+        2701
+       ],
+       "utf8_byte": [
+        2542,
+        2709
+       ],
+       "paragraph": [
+        6,
+        7
+       ]
+      },
+      "url": "https://endoflife.date/nodejs",
+      "cleaned_utf8_sha256": "67ed977f934179ccd2fac0250e9dac9a6bf60d31ee4a2e4b6caf12e20fbc194e",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "The official download page offers v26.13.0 LTS. v27 is Alpha; production applications should use Active LTS or Maintenance LTS releases instead.",
+    "citations": [
+     {
+      "source_id": "S7",
+      "quote": "Get Node.js\u00ae v26.13.0LTS for Unknown using  with npm",
+      "locators": {
+       "utf16": [
+        21,
+        73
+       ],
+       "codepoint": [
+        21,
+        73
+       ],
+       "utf8_byte": [
+        22,
+        75
+       ],
+       "paragraph": [
+        1,
+        2
+       ]
+      },
+      "url": "https://nodejs.org/en/download",
+      "cleaned_utf8_sha256": "7872e5b446b4d43ce5707322502ece6441cb27c96969f95c0d06e00cc7a23156",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S2",
+      "quote": "| [v27](/en/download/archive/v27.0.0-alpha.0.0.0) | \\-       | Oct 29, 2026   | Oct 29, 2026 | Alpha  | Details |",
+      "locators": {
+       "utf16": [
+        1545,
+        1658
+       ],
+       "codepoint": [
+        1545,
+        1658
+       ],
+       "utf8_byte": [
+        1545,
+        1658
+       ],
+       "paragraph": [
+        7,
+        8
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S2",
+      "quote": "Production applications should only use _Active LTS_ or _Maintenance LTS_ releases.",
+      "locators": {
+       "utf16": [
+        852,
+        935
+       ],
+       "codepoint": [
+        852,
+        935
+       ],
+       "utf8_byte": [
+        852,
+        935
+       ],
+       "paragraph": [
+        2,
+        3
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Through v26, odd-numbered releases became unsupported after six months, while even-numbered releases moved to Active LTS. Starting with v27, releases become annual and every major version reaches LTS after six months of Current plus six additional months of Alpha.",
+    "citations": [
+     {
+      "source_id": "S2",
+      "quote": "Historically (up to Node.js 26), odd-numbered releases (9, 11, etc.) become unsupported after six months, and even-numbered releases (10, 12, etc.) move to _Active LTS_ status and are ready for general use.",
+      "locators": {
+       "utf16": [
+        323,
+        529
+       ],
+       "codepoint": [
+        323,
+        529
+       ],
+       "utf8_byte": [
+        323,
+        529
+       ],
+       "paragraph": [
+        2,
+        3
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S2",
+      "quote": "Starting with Node.js 27, the release cycle will be annual and every major version will move to _LTS_ status after its six-month _Current_ phase (and six additional months of _Alpha_ phase).",
+      "locators": {
+       "utf16": [
+        530,
+        720
+       ],
+       "codepoint": [
+        530,
+        720
+       ],
+       "utf8_byte": [
+        530,
+        720
+       ],
+       "paragraph": [
+        2,
+        3
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Node.js describes LTS as typically guaranteeing critical-bug fixes for a total of 30 months.",
+    "citations": [
+     {
+      "source_id": "S2",
+      "quote": "_LTS_ release status is \"long-term support\", which typically guarantees that critical bugs will be fixed for a total of 30 months.",
+      "locators": {
+       "utf16": [
+        721,
+        851
+       ],
+       "codepoint": [
+        721,
+        851
+       ],
+       "utf8_byte": [
+        721,
+        851
+       ],
+       "paragraph": [
+        2,
+        3
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "v20 and v25 are EOL, meaning upstream updates\u2014including security patches\u2014have stopped. Commercial support beyond upstream maintenance is a separate option.",
+    "citations": [
+     {
+      "source_id": "S2",
+      "quote": "| [v20](/en/download/archive/v20.20.2)            | Iron     | Apr 17, 2023   | Mar 24, 2026 | EOL    | Details |",
+      "locators": {
+       "utf16": [
+        2343,
+        2456
+       ],
+       "codepoint": [
+        2343,
+        2456
+       ],
+       "utf8_byte": [
+        2343,
+        2456
+       ],
+       "paragraph": [
+        7,
+        8
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S2",
+      "quote": "| [v25](/en/download/archive/v25.9.0)             | \\-       | Oct 15, 2025   | Mar 31, 2026 | EOL    | Details |",
+      "locators": {
+       "utf16": [
+        1773,
+        1886
+       ],
+       "codepoint": [
+        1773,
+        1886
+       ],
+       "utf8_byte": [
+        1773,
+        1886
+       ],
+       "paragraph": [
+        7,
+        8
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S5",
+      "quote": "When a version reaches End-Of-Life, it means that it will no longer receive updates, including security patches.",
+      "locators": {
+       "utf16": [
+        700,
+        812
+       ],
+       "codepoint": [
+        700,
+        812
+       ],
+       "utf8_byte": [
+        701,
+        813
+       ],
+       "paragraph": [
+        6,
+        7
+       ]
+      },
+      "url": "https://nodejs.org/en/about/eol",
+      "cleaned_utf8_sha256": "c6687a6804b687d61ab21f6e58fe4f014238b069a2469dac76303ff91f29af68",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S2",
+      "quote": "Commercial support for versions past the Maintenance LTS phase is available through our [OpenJS Ecosystem Sustainability Program partners](/en/about/eol)",
+      "locators": {
+       "utf16": [
+        40,
+        193
+       ],
+       "codepoint": [
+        40,
+        193
+       ],
+       "utf8_byte": [
+        40,
+        193
+       ],
+       "paragraph": [
+        1,
+        2
+       ]
+      },
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   },
+   {
+    "claim": "Hosting-platform runtime availability is distinct from upstream maintenance: DigitalOcean App Platform defaults to Node.js 22.x and lists older runtimes as runnable.",
+    "citations": [
+     {
+      "source_id": "S6",
+      "quote": "App Platform uses `Node.js 22.x` by default if you do not specify a Node.js version in the engines section.",
+      "locators": {
+       "utf16": [
+        2702,
+        2809
+       ],
+       "codepoint": [
+        2702,
+        2809
+       ],
+       "utf8_byte": [
+        2702,
+        2809
+       ],
+       "paragraph": [
+        17,
+        18
+       ]
+      },
+      "url": "https://docs.digitalocean.com/products/app-platform/reference/buildpacks/nodejs/",
+      "cleaned_utf8_sha256": "fff75a9d48589a64c40f0fcdd7c05ead22cf4350056ea388954cb9e43a52e672",
+      "semantic_support": "unreviewed"
+     },
+     {
+      "source_id": "S6",
+      "quote": "The buildpack supports running most Node.js runtime versions (`>= 0.10.0`) on the platform, but we recommend using the active LTS and Stable versions because these have higher test coverage.",
+      "locators": {
+       "utf16": [
+        2268,
+        2458
+       ],
+       "codepoint": [
+        2268,
+        2458
+       ],
+       "utf8_byte": [
+        2268,
+        2458
+       ],
+       "paragraph": [
+        14,
+        15
+       ]
+      },
+      "url": "https://docs.digitalocean.com/products/app-platform/reference/buildpacks/nodejs/",
+      "cleaned_utf8_sha256": "fff75a9d48589a64c40f0fcdd7c05ead22cf4350056ea388954cb9e43a52e672",
+      "semantic_support": "unreviewed"
+     }
+    ]
+   }
+  ],
+  "unsupported": [],
+  "rejected_citations": [],
+  "contradictions": [
+   {
+    "description": "DigitalOcean's explanation says v20 is in maintenance, whereas the official Node.js release table and EOL page classify v20 as EOL. Use the upstream classification when assessing upstream security support.",
+    "source_ids": [
+     "S6",
+     "S2",
+     "S5"
+    ]
+   },
+   {
+    "description": "S2 and S9 disagree on some last-update dates: v24 is dated 27 versus 28 October 2026, and v22 is dated 20 versus 21 October 2026. They agree on the latest version numbers and supported LTS lines.",
+    "source_ids": [
+     "S2",
+     "S9"
+    ]
+   }
+  ],
+  "gaps": [
+   "The supplied official release text does not include exact future transition dates for v27 or per-version support-end dates; the support-end dates above come from the secondary lifecycle tracker."
+  ],
+  "uncertainty": "The current-status assessment relies on the supplied late-October 2026 snapshots, not a live check on 8 November 2026. Major-version support status is consistently documented by the official sources; precise future dates should be checked against the official release schedule.",
+  "sources": [
+   {
+    "source_id": "S1",
+    "title": "DigitalOcean Docs | DigitalOcean Documentation",
+    "url": "https://docs.digitalocean.com/",
+    "requested_url": "https://docs.digitalocean.com/",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:00.651Z",
+    "published_at": "2026-11-06T08:44:02+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "node.js supported versions",
+     "rank": 1,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "6ac541b7486a9682aaccdf8421fca027c05ffcf75639207a5ab0ed8ea0f959a1",
+    "warc_sha256": "aa8adfb5a002cffd66c44a8a36af64d62556c4aaa618a837054a3deffb3dabf7"
+   },
+   {
+    "source_id": "S2",
+    "title": "Node.js \u2014 Node.js Releases",
+    "url": "https://nodejs.org/en/about/previous-releases",
+    "requested_url": "https://nodejs.org/en/about/previous-releases",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:00.756Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "duckduckgo_direct",
+     "query": "node.js supported versions",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "9a0a42ed528b1fcd105ea3b3c6f39757ef5822e89bfe72c447faf51eb93f1f10",
+    "warc_sha256": "024d3a8f38a214eb3a2d0cdacbed91899d0e9f7c73a9208be08c873d94cc2f14"
+   },
+   {
+    "source_id": "S3",
+    "title": "Node.js \u2014 Node.js 24.21.0 (LTS)",
+    "url": "https://nodejs.org/en/blog/release/v24.21.0",
+    "requested_url": "https://nodejs.org/en/blog/release/v24.21.0",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:01.073Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "node.js release schedule changes",
+     "rank": 2,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "1ac25b276fc467634b7b5154cf54643bdd640325709c40288e8ee03b94528892",
+    "warc_sha256": "617ebf10bf1a45bd9242b6a84887ecf1110f651454213af3ca048f58b8874ace"
+   },
+   {
+    "source_id": "S4",
+    "title": "Node.js \u2014 Run JavaScript Everywhere",
+    "url": "https://nodejs.org/en",
+    "requested_url": "https://nodejs.org/",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:01.355Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "node.js supported versions",
+     "rank": 3,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "bd924b6925b63d1ff1de9dcdbce71b53165bc182a28be85dea8ab398615adc2a",
+    "warc_sha256": "fff5ca6ae3dc9430ca6eed7093704954fc92cc75a428b82f00a348ac8aee90e5"
+   },
+   {
+    "source_id": "S5",
+    "title": "Node.js \u2014 End-Of-Life",
+    "url": "https://nodejs.org/en/about/eol",
+    "requested_url": "https://nodejs.org/en/about/eol",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:01.527Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "duckduckgo_direct",
+     "query": "node.js supported versions",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "c6687a6804b687d61ab21f6e58fe4f014238b069a2469dac76303ff91f29af68",
+    "warc_sha256": "4dada4d4b0897c83a67d628f802a438f977daa8d0df06fc9a2fdc7d8fe568971"
+   },
+   {
+    "source_id": "S6",
+    "title": "Node.js Buildpack on App Platform | DigitalOcean Documentation",
+    "url": "https://docs.digitalocean.com/products/app-platform/reference/buildpacks/nodejs/",
+    "requested_url": "https://docs.digitalocean.com/products/app-platform/reference/buildpacks/nodejs/",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:01.669Z",
+    "published_at": "2026-11-06T08:43:59+00:00",
+    "discovery": {
+     "engine": "yacy",
+     "query": "node.js version compatibility",
+     "rank": 4,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "fff75a9d48589a64c40f0fcdd7c05ead22cf4350056ea388954cb9e43a52e672",
+    "warc_sha256": "6994372edd8dd837718f97715e05d6eb7202ac78b18c43308fbaa8245085d89e"
+   },
+   {
+    "source_id": "S7",
+    "title": "Node.js \u2014 Download Node.js\u00ae",
+    "url": "https://nodejs.org/en/download",
+    "requested_url": "https://nodejs.org/en/download",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:01.778Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "node.js supported versions",
+     "rank": 5,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "7872e5b446b4d43ce5707322502ece6441cb27c96969f95c0d06e00cc7a23156",
+    "warc_sha256": "437268b7c2bcb9c28a41ddb447a8b786991d0a0e1d88d7a4d244de8c31d73b5c"
+   },
+   {
+    "source_id": "S8",
+    "title": "Node.js \u2014 About Node.js\u00ae",
+    "url": "https://nodejs.org/en/about",
+    "requested_url": "https://nodejs.org/en/about",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:01.975Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "node.js release schedule changes",
+     "rank": 5,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "f711d894ef478d385282c53b37656ffc25482e2e58e917d5ee71914cdaf04229",
+    "warc_sha256": "7141952311311e3f4aa4cffd1ed813f6be1f8a9bccb14c7054b73005c0c8b792"
+   },
+   {
+    "source_id": "S9",
+    "title": "Node.js | endoflife.date",
+    "url": "https://endoflife.date/nodejs",
+    "requested_url": "https://endoflife.date/nodejs",
+    "coverage": "truncated",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:02.154Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "duckduckgo_direct",
+     "query": "node.js supported versions",
+     "rank": 6,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "67ed977f934179ccd2fac0250e9dac9a6bf60d31ee4a2e4b6caf12e20fbc194e",
+    "warc_sha256": "0ba1a4024b2cd0d15160ac0ac7ffb75dc494d92114516c0d474801f5d2e1c473"
+   },
+   {
+    "source_id": "S10",
+    "title": "Learn Node.js | Node.js Learn",
+    "url": "https://nodejs.org/learn",
+    "requested_url": "https://nodejs.org/learn",
+    "coverage": "complete",
+    "failure": null,
+    "captured_at": "2026-11-08T05:57:02.242Z",
+    "published_at": null,
+    "discovery": {
+     "engine": "bing",
+     "query": "node.js release schedule changes",
+     "rank": 6,
+     "language": "en"
+    },
+    "renderer": "native",
+    "cleaned_utf8_sha256": "2b908aee155b9f6633329de28117137bfb7000839fda147184ec1221bfbf6d81",
+    "warc_sha256": "af3a60faef55651a86b83a007d9338c1400b3bb963d1344135f494bd12f656d8"
+   }
+  ],
+  "failures": [],
+  "limitations": [
+   "Exact-quote membership is verified; whether a quote supports its claim is unreviewed.",
+   "Persistence: local SQLite on the gateway host (not hosted)."
+  ]
+ },
+ "_bench": {
+  "id": "C1",
+  "job_id": "rj_7b838e6aaeb42e1896eabc99",
+  "wall_seconds": 40.1,
+  "progress": {
+   "status": "ok",
+   "job_id": "rj_7b838e6aaeb42e1896eabc99",
+   "state": "completed",
+   "cancel_state": null,
+   "stop_reason": "page_budget",
+   "storage": "local_sqlite",
+   "objective": "Which Node.js versions are supported right now, and how is the Node.js release schedule changing?",
+   "created_at": "2026-11-08T05:56:38.761Z",
+   "elapsed_seconds": 38,
+   "usage": {
+    "searches": 3,
+    "pages": 10,
+    "chars": 55264,
+    "model_calls": 2
+   },
+   "budgets": {
+    "max_seconds": 300,
+    "max_searches": 10,
+    "max_pages": 10,
+    "max_chars_per_page": 8000
+   },
+   "budget_left": {
+    "seconds": 262,
+    "searches": 7,
+    "pages": 0
+   },
+   "warnings": [],
+   "report_ready": true,
+   "events": [
+    {
+     "seq": 1,
+     "at": "2026-11-08T05:56:38.762Z",
+     "kind": "admitted",
+     "data": {}
+    },
+    {
+     "seq": 2,
+     "at": "2026-11-08T05:56:38.771Z",
+     "kind": "started",
+     "data": {}
+    },
+    {
+     "seq": 3,
+     "at": "2026-11-08T05:56:44.274Z",
+     "kind": "planned",
+     "data": {
+      "planner": "local",
+      "queries": [
+       "node.js supported versions",
+       "node.js release schedule changes",
+       "node.js version compatibility"
+      ]
+     }
+    },
+    {
+     "seq": 4,
+     "at": "2026-11-08T05:56:48.942Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "node.js supported versions",
+      "status": "ok",
+      "results": 8
+     }
+    },
+    {
+     "seq": 5,
+     "at": "2026-11-08T05:56:53.773Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "node.js release schedule changes",
+      "status": "partial",
+      "results": 8
+     }
+    },
+    {
+     "seq": 6,
+     "at": "2026-11-08T05:56:59.843Z",
+     "kind": "search",
+     "data": {
+      "round": 1,
+      "query": "node.js version compatibility",
+      "status": "partial",
+      "results": 8
+     }
+    },
+    {
+     "seq": 7,
+     "at": "2026-11-08T05:57:00.659Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S1",
+      "url": "https://docs.digitalocean.com/",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 8,
+     "at": "2026-11-08T05:57:00.763Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S2",
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "coverage": "complete",
+      "chars": 6440
+     }
+    },
+    {
+     "seq": 9,
+     "at": "2026-11-08T05:57:01.081Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S3",
+      "url": "https://nodejs.org/en/blog/release/v24.21.0",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 10,
+     "at": "2026-11-08T05:57:01.440Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S4",
+      "url": "https://nodejs.org/",
+      "coverage": "complete",
+      "chars": 3129
+     }
+    },
+    {
+     "seq": 11,
+     "at": "2026-11-08T05:57:01.534Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S5",
+      "url": "https://nodejs.org/en/about/eol",
+      "coverage": "complete",
+      "chars": 5269
+     }
+    },
+    {
+     "seq": 12,
+     "at": "2026-11-08T05:57:01.677Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S6",
+      "url": "https://docs.digitalocean.com/products/app-platform/reference/buildpacks/nodejs/",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 13,
+     "at": "2026-11-08T05:57:01.787Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S7",
+      "url": "https://nodejs.org/en/download",
+      "coverage": "complete",
+      "chars": 1720
+     }
+    },
+    {
+     "seq": 14,
+     "at": "2026-11-08T05:57:01.988Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S8",
+      "url": "https://nodejs.org/en/about",
+      "coverage": "complete",
+      "chars": 5306
+     }
+    },
+    {
+     "seq": 15,
+     "at": "2026-11-08T05:57:02.163Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S9",
+      "url": "https://endoflife.date/nodejs",
+      "coverage": "truncated",
+      "chars": 8000
+     }
+    },
+    {
+     "seq": 16,
+     "at": "2026-11-08T05:57:02.251Z",
+     "kind": "read",
+     "data": {
+      "source_id": "S10",
+      "url": "https://nodejs.org/learn",
+      "coverage": "complete",
+      "chars": 1400
+     }
+    },
+    {
+     "seq": 17,
+     "at": "2026-11-08T05:57:17.018Z",
+     "kind": "completed",
+     "data": {
+      "stop_reason": "page_budget"
+     }
+    }
+   ]
+  }
+ }
+}

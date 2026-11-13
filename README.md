@@ -17,8 +17,7 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v0.2:** a web app to watch research happen live and re-check any citation in one click, plus a Tavily-compatible
-  API tested with the official `tavily-python` and `langchain-tavily` clients.
+- **New in v0.3:** benchmark Run 0, with every raw output and the losses published in [docs/EVALS.md](docs/EVALS.md).
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
 - **Proof:** 323 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
@@ -147,7 +146,9 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 A benchmark kit against GPT Researcher, Open Deep Research, dzhng/deep-research and STORM is in [`bench/`](bench/).
 It has 15 questions with checked answer keys, adversarial pages (prompt injection, SEO spam, a fake PEP), a
-deterministic scorer, and a fault-injection proxy.
+deterministic scorer, and a fault-injection proxy. [docs/EVALS.md](docs/EVALS.md) has Run 0, a 5-question smoke
+run of this system alone: 5/5 completed, 0 uncited claims, an honest "not found" on the unanswerable question, and
+the losses. It cites secondary sources when primary ones exist, and search returns noise.
 
 ## Repository layout
 
@@ -184,12 +185,12 @@ The one-page story (problem, decisions, what broke in production, results) is
 - **The Tavily API covers search, not answers.** `include_answer` and `include_images` are reported as unsupported
   instead of being faked.
 - **Single operator.** Clients are static tokens with per-tool grants; there is no multi-user sign-in in this release.
-- **No head-to-head benchmark yet.** The benchmark kit is included, but no comparison against other agents has been
-  run for this version.
+- **Measured alone so far.** Run 0 covers this system only, on 5 questions. Head-to-head runs against other research
+  agents are not part of this release.
 
 ## Status
 
-v0.2. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+v0.3. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
 behind a login. See [CHANGELOG.md](CHANGELOG.md).
 Roadmap: hosted multi-user mode (OAuth for MCP, per-user quotas), domain profiles (vehicle listings, company and role
 research), and the published benchmark.
