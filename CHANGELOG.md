@@ -154,6 +154,11 @@ the NIST document had been read. See `docs/EVALS.md`.
   `gitleaks-action` v3. Dependencies: `@modelcontextprotocol/node` 2.1.2, `node-html-parser` 9.0.7, `playwright-core`
   1.65.1 (browser checks run on the matching Chromium). No behavior change; the full suite and browser checks pass.
 
+### Fixed
+- **Flaky spacing test.** The shared request-spacing test now checks the start times the service records itself,
+  so CI scheduler jitter no longer fails it. The check is stricter than before (35 ms interval, at most 1 ms early)
+  and still fails if spacing is removed.
+
 ## v0.4.0 — Portable proof
 
 ### Added

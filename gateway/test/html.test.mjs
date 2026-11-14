@@ -106,13 +106,16 @@ test('HTML status exposes persistent cooldowns and skipped attempts', async t =>
 test('concurrent clients share primary/HTML spacing and queue budget', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'html-load-'));
   const starts = []; let active = 0, peak = 0;
+  // Read the start time the service itself recorded for this request (its shared 'last_search' stamp), not the wall
+  // clock when this fake network call happens to run: that lags by scheduler jitter on busy CI runners.
+  const stamp = () => service.db.prepare("SELECT value FROM metadata WHERE k='last_search'").get()?.value;
   const fetcher = async value => {
     if (new URL(value).pathname === '/config') return Response.json({ version: 'fixture', engines: [{ name: 'brave', enabled: true, categories: ['general'] }] });
-    starts.push(performance.now()); return Response.json({ results: [] });
+    starts.push(stamp()); return Response.json({ results: [] });
   };
   const service = new SearchService({ url: 'https://fixture.example.org', engines: ['brave'], stateDir: dir, intervalMs: 35, fetcher,
     htmlPolicy: { instances: ['https://one.example.org/'], defaultLanguage: 'en' },
-    htmlTransport: async () => { starts.push(performance.now()); active++; peak = Math.max(peak, active); await new Promise(r => setTimeout(r, 5)); active--; return new Response(html, { headers: { 'content-type': 'text/html' } }); } });
+    htmlTransport: async () => { starts.push(stamp()); active++; peak = Math.max(peak, active); await new Promise(r => setTimeout(r, 5)); active--; return new Response(html, { headers: { 'content-type': 'text/html' } }); } });
   t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
   const jobs = Array.from({ length: 8 }, (_, i) => service.search({ query: 'load ' + i, allow_html_fallback: true }, 'client' + i));
   const busy = await service.search({ query: 'overflow', allow_html_fallback: true }, 'overflow');
@@ -120,10 +123,10 @@ test('concurrent clients share primary/HTML spacing and queue budget', async t =
   const output = await Promise.all(jobs);
   assert.ok(output.every(row => row.results.length === 1)); assert.equal(peak, 1);
   assert.equal(starts.length, 16);
-  // intervalMs is 35; allow 10 ms for timer and scheduler jitter on busy CI runners, which made a 30 ms floor flaky.
+  // intervalMs is 35. Stamps are whole milliseconds and a timer may fire up to 1 ms early on that clock.
   for (let i = 1; i < starts.length; i++) {
     const gap = starts[i] - starts[i - 1];
-    assert.ok(gap >= 25, `shared request spacing: request ${i} started ${gap.toFixed(1)} ms after the previous one`);
+    assert.ok(gap >= 34, `shared request spacing: request ${i} started ${gap} ms after the previous one`);
   }
   assert.equal(service.status().html_fallback.counters.network_requests, 8);
 });
