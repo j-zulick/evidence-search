@@ -1,3 +1,4 @@
+import { oauthPolicy, OAuthVerifier, resourceMetadata, wwwAuthenticate, metadataPath, looksLikeJwt } from './oauth.mjs';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -18,7 +19,8 @@ export function loadClients(path) {
   }
   return clients;
 }
-export function createHttpService({ clients, platform, allowedHosts = ['localhost','127.0.0.1'], maxPerMinute = 30 }) {
+export function createHttpService({ clients, platform, allowedHosts = ['localhost','127.0.0.1'], maxPerMinute = 30, oauth = null }) {
+  const mdPath = oauth ? metadataPath(oauth.policy.audience) : null;
   const validateHost = hostHeaderValidation(allowedHosts), validateOrigin = originValidation(allowedHosts);
   const windows = new Map(), envelopes=new Map(), controls=new Map(); let active = 0;
   const admit=(map,id,limit)=>{const now=Date.now();let w=map.get(id);if(!w||w.until<now){w={until:now+60000,count:0};map.set(id,w);}return ++w.count<=limit;};
@@ -27,10 +29,20 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
     try {
       if (!validateHost(req,res) || !validateOrigin(req,res)) return;
       if (req.url === '/healthz' && req.method === 'GET') return send(res,200,{ status:'alive', version:VERSION, upstream_health:'not_checked' });
+      // v0.9: RFC 9728 Protected Resource Metadata (public, no token), served at both the path-specific and root URL.
+      if (oauth && req.method === 'GET' && (req.url === mdPath || req.url === '/.well-known/oauth-protected-resource')) return send(res,200,resourceMetadata(oauth.policy));
       const match = /^Bearer ([A-Za-z0-9_-]{32,200})$/.exec(req.headers.authorization || '');
       const tokenHash = hash(match?.[1] || '');
-      const client = match && clients.find(c => timingSafeEqual(tokenHash,Buffer.from(c.token_sha256,'hex')));
-      if (!client) { res.setHeader('WWW-Authenticate','Bearer realm="research-platform"'); return send(res,401,{error:'unauthorized'}); }
+      let client = match && clients.find(c => timingSafeEqual(tokenHash,Buffer.from(c.token_sha256,'hex')));
+      if (!client && oauth) {
+        const jwt = /^Bearer (\S{1,16384})$/.exec(req.headers.authorization || '')?.[1];
+        if (jwt && looksLikeJwt(jwt)) {
+          try { const v = await oauth.verify(jwt); client = { id: v.id, tools: v.tools, oauth: true }; }
+          catch (e) { res.setHeader('WWW-Authenticate', wwwAuthenticate(oauth.policy, { error: e.code === 'jwks_unavailable' ? 'temporarily_unavailable' : 'invalid_token', description: e.description })); return send(res, e.code === 'jwks_unavailable' ? 503 : 401, { error: e.code === 'jwks_unavailable' ? 'auth_unavailable' : 'invalid_token' }); }
+          if (!client.tools.length) { res.setHeader('WWW-Authenticate', wwwAuthenticate(oauth.policy, { error: 'insufficient_scope', scope: Object.keys(oauth.policy.scopeTools).join(' ') })); return send(res,403,{error:'insufficient_scope'}); }
+        }
+      }
+      if (!client) { res.setHeader('WWW-Authenticate', oauth ? wwwAuthenticate(oauth.policy) : 'Bearer realm="research-platform"'); return send(res,401,{error:'unauthorized'}); }
       if (!admit(envelopes,client.id,180) || active>=4) { res.setHeader('Retry-After','30'); return send(res,429,{error:'busy'}); }
       if (req.url !== '/mcp' && req.url !== '/v1/call' && req.url !== '/search') return send(res,404,{error:'not_found'});
       if (req.method !== 'POST') return send(res,405,{error:'method_not_allowed'});
@@ -50,11 +62,11 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
           return send(res, r.code, r.payload);
         }
         if (req.url==='/v1/call') {
-          if (!body || typeof body.tool!=='string' || !client.tools.includes(body.tool)) return send(res,403,{error:'tool_not_allowed'});
+          if (!body || typeof body.tool!=='string' || !client.tools.includes(body.tool)) { if (client.oauth) res.setHeader('WWW-Authenticate', wwwAuthenticate(oauth.policy, { error: 'insufficient_scope' })); return send(res,403,{error:'tool_not_allowed'}); }
           return send(res,200,await platform.call(client.id,body.tool,body.arguments || {}));
         }
         if (Array.isArray(body)) return send(res,400,{error:'batch_not_supported'});
-        if (body?.method==='tools/call' && !client.tools.includes(body.params?.name)) return send(res,403,{error:'tool_not_allowed'});
+        if (body?.method==='tools/call' && !client.tools.includes(body.params?.name)) { if (client.oauth) res.setHeader('WWW-Authenticate', wwwAuthenticate(oauth.policy, { error: 'insufficient_scope' })); return send(res,403,{error:'tool_not_allowed'}); }
         const server=platform.mcp(client.id,client.tools);
         const transport=new NodeStreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
         await server.connect(transport);
@@ -68,7 +80,8 @@ export function start(env=process.env) {
   const clients=loadClients(env.RESEARCH_CLIENTS_FILE || './secrets/clients.json');
   const platform=createPlatform(env);
   const allowedHosts=(env.RESEARCH_ALLOWED_HOSTS || 'localhost,127.0.0.1').split(',').map(x=>x.trim());
-  const server=createHttpService({clients,platform,allowedHosts});
+  const oauthP=oauthPolicy(env, Object.keys(toolSchemas));
+  const server=createHttpService({clients,platform,allowedHosts,oauth:oauthP?new OAuthVerifier({policy:oauthP}):null});
   server.requestTimeout=200000;server.headersTimeout=10000;
   server.listen(Number(env.PORT || 8788),env.RESEARCH_BIND || '127.0.0.1',()=>process.stderr.write('Research service listening; credentials are not logged.\n'));
   const shutdown=()=>server.close(()=>{platform.close();process.exit(0);});

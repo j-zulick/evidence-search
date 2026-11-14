@@ -17,11 +17,11 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v0.8:** the exact HTTP response is kept as a raw-bytes WARC, and `page_changes` shows paragraph by paragraph what changed
-  on a cited page since it was saved.
+- **New in v0.9:** remote MCP clients sign in with OAuth 2.1 against your own identity provider, with scopes mapped to tool grants,
+  plus metadata-only OpenTelemetry traces.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 355 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 361 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -44,11 +44,14 @@ someone else, and offline.
   `node gateway/bin/verify-package.mjs report.tar publisher.pub.pem`. One edited byte, missing file or extra file fails.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
-- **MCP-native.** Claude, ChatGPT, Cursor or any MCP client can call the same 22 tools. Plain HTTP works too, and a
-  Tavily-compatible `POST /search` lets existing agent frameworks use it as a search backend. CI checks it with the
-  official `tavily-python` and `langchain-tavily` clients.
-- **Built to be exposed safely.** Per-client tokens and tool grants. SSRF protection on every hop, including browser
-  redirects and sub-resources. Read-only, capability-dropped containers. Logs and traces are metadata-only.
+- **MCP-native, remote-ready.** Claude, ChatGPT, Cursor or any MCP client can call the same 22 tools. Remote clients can
+  sign in with **OAuth 2.1**: the gateway is a resource server with RFC 9728 metadata, verifies JWT access tokens
+  against your identity provider, and maps scopes to tool grants ([docs/REMOTE-MCP.md](docs/REMOTE-MCP.md)).
+  Plain HTTP works too, and a Tavily-compatible `POST /search` lets existing agent frameworks use it as a
+  search backend. CI checks it with the official `tavily-python` and `langchain-tavily` clients.
+- **Built to be exposed safely.** Per-client tokens or OAuth scopes, and per-tool grants. SSRF protection on every
+  hop, including browser redirects and sub-resources. Read-only, capability-dropped containers. Logs and
+  OpenTelemetry traces are metadata-only (compose profile `observability` adds Jaeger).
 
 ## How it works
 
@@ -141,7 +144,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 355 / 355 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 361 / 361 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -194,16 +197,17 @@ The one-page story (problem, decisions, what broke in production, results) is
   9,200 characters. A larger local model or `MODEL_MODE=paid` gives fuller reports.
 - **The Tavily API covers search, not answers.** `include_answer` and `include_images` are reported as unsupported
   instead of being faked.
-- **Single operator.** Clients are static tokens with per-tool grants; there is no multi-user sign-in in this release.
+- **Single operator.** Remote MCP clients can use OAuth 2.1 against your own identity provider, but there are no per-user
+  quotas or hosted multi-user mode.
 - **Measured alone so far.** Run 0 covers this system only, on 5 questions. Head-to-head runs against other research
   agents are not part of this release.
 
 ## Status
 
-v0.8. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+v0.9. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
 behind a login. See [CHANGELOG.md](CHANGELOG.md).
-Roadmap: hosted multi-user mode (OAuth for MCP, per-user quotas), domain profiles (vehicle listings, company and role
-research), and the published benchmark.
+Roadmap: hosted multi-user mode with per-user quotas, domain profiles (vehicle listings, company and role research),
+and head-to-head benchmark runs.
 
 ## My role and AI assistance
 

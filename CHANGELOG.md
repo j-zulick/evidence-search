@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.9.0 — Remote-ready
+
+### Added
+- **OAuth 2.1 for remote MCP.** The gateway can act as an OAuth resource server, following the MCP authorization
+  spec, beside the existing static tokens:
+  - RFC 9728 Protected Resource Metadata at `/.well-known/oauth-protected-resource/mcp`;
+  - RFC 6750 `WWW-Authenticate` challenges with `resource_metadata`, `invalid_token` and `insufficient_scope`;
+  - JWT access tokens (RFC 9068) verified with `node:crypto` against the issuer's JWKS (RS256, PS256, ES256, EdDSA;
+    `none` and HMAC refused), with key discovery and rotation;
+  - audience binding (RFC 8707) and `iss`, `exp`, `nbf`, `iat` and `sub` checks;
+  - scopes mapped to tool grants, and a stable opaque client id per subject so jobs stay isolated.
+  - Off unless `RESEARCH_OAUTH_ISSUER` is set. No new dependencies. Guide: `docs/REMOTE-MCP.md`.
+- **Tracing profile.** `docker compose --profile observability` adds Jaeger v2, which receives the gateway's
+  metadata-only OTLP spans. The UI is on 127.0.0.1:16686.
+
 ## v0.8.0 — Watch and archive
 
 ### Added
