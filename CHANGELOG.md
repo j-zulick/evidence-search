@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.8.0 — Watch and archive
+
+### Added
+- **Raw-bytes WARC.** Research jobs now save the exact HTTP response, as a WARC `response` record with status and
+  allow-listed headers, next to the cleaned text the agent read. The SHA-256 of the raw bytes is stored in the
+  evidence record, and `verify_citation` checks it (`raw_ok`). Cookies and other headers outside the allow-list
+  are never stored. Plain HTTP reads only; browser-rendered pages keep the text-only capture.
+- **`page_changes`** (change tracking). It re-reads one source of a research job and compares it with the saved
+  snapshot paragraph by paragraph. It returns `unchanged`, `changed` (with similarity, added and removed paragraphs),
+  `page_gone`, `blocked_now` or `unreachable_now`. Reflowed whitespace is not counted as a change. A truncated
+  snapshot is compared only with the same leading window. Deterministic, no model.
+- **`map_site`.** Lists a site's pages through the self-hosted Firecrawl `/v1/map`, optionally ranked by a search
+  phrase. Results are limited to the same hostname, de-duplicated, and stripped of fragments and credentials. It has
+  the same quota, cooldown and concurrency limits as Firecrawl reads, and private targets are refused.
+- `read_page` accepts `include_raw` (base64, ≤ 2 MB). This is what the WARC capture uses.
+
 ## v0.7.0 — Primary sources first
 
 ### Added

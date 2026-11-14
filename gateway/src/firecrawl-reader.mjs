@@ -81,6 +81,48 @@ export class FirecrawlReader {
       return fail(error?.name === 'TimeoutError' ? 'timeout' : 'transport_error');
     } finally { this.active--; }
   }
+  // v0.8: list a site's URLs with Firecrawl /v1/map (sitemap + crawl discovery). Same quota, cooldown and
+  // concurrency limits as read(); only http(s) links on the start URL's hostname are returned.
+  async map(url, { signal, limit = 100, search = null } = {}) {
+    this.counters.calls++;
+    const fail = (outcome, extra = {}) => ({ status: 'failed', tool: 'firecrawl_map', url, outcome, ...extra });
+    if (this.cooldownUntil > this.now()) { this.counters.cooldown_skips++; return fail('cooldown', { retry_at: new Date(this.cooldownUntil).toISOString() }); }
+    if (!this.#quota()) { this.counters.quota++; return fail('daily_limit'); }
+    if (this.active >= this.policy.maxConcurrency) { this.counters.busy++; return fail('busy'); }
+    this.active++;
+    try { await this.urlGuard(url); } catch (error) { this.active--; throw error; }
+    this.used++;
+    const timeout = AbortSignal.timeout(this.policy.timeoutMs);
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    try {
+      const res = await this.fetch(this.policy.endpoint + '/v1/map', {
+        method: 'POST', signal: combined,
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.policy.apiKey },
+        body: JSON.stringify({ url, limit, includeSubdomains: false, ...(search ? { search } : {}) }),
+      });
+      if (res.status === 401 || res.status === 403) { this.#failure(); return fail('unauthorized'); }
+      if (res.status === 429) { this.#failure(); return fail('rate_limited'); }
+      if (!res.ok) { this.#failure(); return fail('http_' + res.status); }
+      const body = await res.json();
+      if (!body?.success || !Array.isArray(body.links)) { this.#failure(); return fail('empty'); }
+      const host = new URL(url).hostname.toLowerCase();
+      const seen = new Set(); const links = []; let dropped = 0;
+      for (const l of body.links) {
+        const raw = typeof l === 'string' ? l : l?.url;
+        let u; try { u = new URL(raw); } catch { dropped++; continue; }
+        if (!['http:', 'https:'].includes(u.protocol) || u.hostname.toLowerCase() !== host || u.username || u.password) { dropped++; continue; }
+        u.hash = ''; if (seen.has(u.href)) continue; seen.add(u.href);
+        links.push({ url: u.href, ...(typeof l === 'object' && l?.title ? { title: String(l.title).slice(0, 300) } : {}), ...(typeof l === 'object' && l?.description ? { description: String(l.description).slice(0, 500) } : {}) });
+        if (links.length >= limit) break;
+      }
+      this.failures = 0; this.counters.ok++;
+      return { status: 'ok', tool: 'firecrawl_map', url, links, dropped_off_site: dropped, retrieved_at: new Date(this.now()).toISOString() };
+    } catch (error) {
+      if (signal?.aborted) return fail('cancelled');
+      this.#failure();
+      return fail(error?.name === 'TimeoutError' ? 'timeout' : 'transport_error');
+    } finally { this.active--; }
+  }
   #failure() {
     this.counters.failed++;
     this.failures = Math.min(10, this.failures + 1);

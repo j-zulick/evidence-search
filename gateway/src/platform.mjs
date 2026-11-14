@@ -38,6 +38,7 @@ export const descriptions = {
   google_search: 'Search Google directly through a private stealth browser (separate from google_cse via SearXNG). Strictly rate limited (one query per ~20 s, daily cap, long cooldown on CAPTCHA). Results are labelled engine=google_direct, provenance=camoufox_browser. Prefer research_search; use this when Google-specific ranking matters.',
   ...jobDescriptions,
   ...crawlToolDescriptions,
+  map_site: 'List the pages of one public site (sitemap and link discovery via the self-hosted Firecrawl) without reading them: URLs with titles where known, same hostname only. Optional search ranks URLs by relevance to a phrase. Use it to find the right page before read_page, or to scope crawl_site. Needs Firecrawl.',
   read_page: 'Read bounded public HTML/text, PDF or PNG/JPEG OCR without a model. PDF/OCR extraction is automatic when available. Use render=true explicitly for JavaScript pages; renderer permits same-origin public GET resources only. Inspect coverage/truncation and OCR limitations. Private addresses, credentials and nonstandard ports are blocked.',
 };
 export const toolSchemas = {
@@ -51,7 +52,8 @@ export const toolSchemas = {
   google_search: z.object({ query: z.string().min(1).max(300), num: z.number().int().min(1).max(10).default(10), language: z.string().regex(/^[a-z]{2}$/).default('en') }).strict(),
   ...jobSchemas,
   ...Object.fromEntries(Object.entries(crawlToolSchemas(z)).map(([k, shape]) => [k, z.object(shape).strict()])),
-  read_page: z.object({ url: z.string().min(1).max(4096), start_char: z.number().int().min(0).max(2097152).default(0), max_chars: z.number().int().min(100).max(12000).default(6000), render:z.boolean().default(false) }).strict(),
+  map_site: z.object({ url: z.string().url().max(2048), search: z.string().min(2).max(200).optional(), limit: z.number().int().min(1).max(500).default(100) }).strict(),
+  read_page: z.object({ url: z.string().min(1).max(4096), start_char: z.number().int().min(0).max(2097152).default(0), max_chars: z.number().int().min(100).max(12000).default(6000), render:z.boolean().default(false), include_raw: z.boolean().default(false).describe('Also return the exact response bytes (base64, ≤ 2 MB; plain HTTP reads only). Used for WARC capture.') }).strict(),
 };
 export function createPlatform(env = process.env, { searchService, pageFactory } = {}) {
   // MODEL_MODE applies only when set, so an unset deployment behaves exactly as before (provider.env as configured).
@@ -90,6 +92,12 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
       if(extractionReady)await extractionReady;
       if(args.render && !extraction)return {status:'rendering_unavailable',error:true};
       if (Object.hasOwn(jobSchemas, name)) return jobs ? await jobs.handle(clientID, name, args) : { status: 'jobs_disabled', error: true };
+      if (name === 'map_site') {
+        if (!firecrawl) return { status: 'firecrawl_disabled', error: true };
+        if (!(await isPublicURL(args.url))) return { status: 'blocked_url', error: true };
+        const r = await firecrawl.map(args.url, { signal, limit: args.limit, search: args.search || null });
+        return r.status === 'ok' ? r : { status: 'map_failed', error: true, reason: r.outcome, ...(r.retry_at ? { retry_at: r.retry_at } : {}) };
+      }
       if (name === 'crawl_site' || name === 'crawl_inventory') {
         if (!crawler) return { status: 'crawler_disabled', error: true };
         const r = await crawler.crawl(name === 'crawl_inventory' ? { ...args, profile: 'vehicle' } : args, signal);
@@ -116,8 +124,9 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
         return { status: !sources.length ? (found.status || 'no_results') : ok === sources.length ? 'ok' : ok ? 'partial' : 'failed', search_status: found.status, fetched_at: new Date().toISOString(), sources };
       }
       if (name === 'read_page') {
-        const result = await page.reader.read(args.url, signal, { allowLargeText: true,render:args.render });
-        return { status: 'ok', source_url: result.source_url, final_url: result.final_url, title: result.title, coverage:result.coverage, content_hash: result.content_hash, fetched_at: new Date().toISOString(), text: result.text.slice(args.start_char, args.start_char + args.max_chars), start_char: args.start_char, next_char: args.start_char + args.max_chars < result.text.length ? args.start_char + args.max_chars : null, limitations: result.limitations };
+        const result = await page.reader.read(args.url, signal, { allowLargeText: true,render:args.render, includeRaw: args.include_raw });
+        const raw = args.include_raw && result.raw && Buffer.isBuffer(result.raw.body) && result.raw.body.length <= 2 * 1024 * 1024 ? { http_status: result.raw.http_status, headers: result.raw.headers, body_base64: result.raw.body.toString('base64') } : undefined;
+        return { status: 'ok', ...(raw ? { raw } : {}), source_url: result.source_url, final_url: result.final_url, title: result.title, coverage:result.coverage, content_hash: result.content_hash, fetched_at: new Date().toISOString(), text: result.text.slice(args.start_char, args.start_char + args.max_chars), start_char: args.start_char, next_char: args.start_char + args.max_chars < result.text.length ? args.start_char + args.max_chars : null, limitations: result.limitations };
       }
       return await page.service.call(name, args, signal);
     } catch (e) {
@@ -130,6 +139,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
     for (const [name, inputSchema] of Object.entries(toolSchemas)) {
       if (!allowedTools.includes(name)) continue;
       if (!crawler && (name === 'crawl_site' || name === 'crawl_inventory')) continue;
+      if (!firecrawl && name === 'map_site') continue;
       server.registerTool(name, { inputSchema, description: descriptions[name], annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export'].includes(name) } }, async (args, ctx) => {
         const result = await call(clientID, name, args, ctx?.mcpReq?.signal);
         return { isError: Boolean(result.error), content: [{ type: 'text', text: JSON.stringify(result) }] };

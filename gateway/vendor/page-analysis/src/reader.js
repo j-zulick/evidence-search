@@ -63,7 +63,9 @@ export function pinnedRequest(url, address, signal, {maxBytes=MAX_BYTES}={}) {
     request.on('error', reject); request.end();
   });
 }
-export function extractPage(response, finalURL, { allowLargeText = false } = {}) {
+const RAW_HEADERS = ['content-type', 'content-length', 'content-language', 'last-modified', 'etag', 'date', 'cache-control', 'expires', 'server'];
+function rawHeaders(h = {}) { const o = {}; for (const k of RAW_HEADERS) if (h[k] != null) o[k] = String(h[k]).slice(0, 500); return o; }
+export function extractPage(response, finalURL, { allowLargeText = false, includeRaw = false } = {}) {
   if (response.status < 200 || response.status >= 300) fail('page_http_error', `Page request returned HTTP ${response.status}.`);
   const type = String(response.headers['content-type'] || '').toLowerCase();
   if (!/^(text\/html|application\/xhtml\+xml|text\/plain|text\/markdown)(;|$)/.test(type)) fail('unsupported_content', 'MVP supports HTML, Markdown and plain text only; PDF/OCR and other formats are not supported.');
@@ -87,9 +89,12 @@ export function extractPage(response, finalURL, { allowLargeText = false } = {})
   if (!text) fail('empty_page', 'No readable text was extracted.');
   if (text.length > MAX_CHARS && !allowLargeText) fail('page_too_large', 'Extracted text exceeds 200,000 characters. Narrow the source.');
   const paragraphs = text.split(/\n\s*\n/).filter(p => p.trim()).map((text, i) => ({ id: `p${i + 1}`, text }));
-  return { final_url: finalURL, title, text, paragraphs, content_hash: hash(text), reader_version: READER_VERSION,
+  const out = { final_url: finalURL, title, text, paragraphs, content_hash: hash(text), reader_version: READER_VERSION,
     coverage: { mode: 'full_extracted_snapshot', truncated: false },
     limitations: ['HTML/text extraction only; scripts, navigation and forms are omitted. Hidden or dynamically rendered content may be absent.'], publication_date: null };
+  // v0.8: the exact bytes received, for the WARC `response` record (only when asked; never serialised by default).
+  if (includeRaw) out.raw = { http_status: response.status, headers: rawHeaders(response.headers), body: response.body };
+  return out;
 }
 export class PublicReader {
   constructor(config, { resolver = dns.lookup, transport = pinnedRequest } = {}) { this.config = config; this.resolver = resolver; this.transport = transport; }

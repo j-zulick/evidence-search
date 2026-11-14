@@ -3,7 +3,7 @@
 [![ci](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![node](https://img.shields.io/badge/node-24-green)
-![MCP](https://img.shields.io/badge/MCP-20%20tools-purple)
+![MCP](https://img.shields.io/badge/MCP-22%20tools-purple)
 
 **A self-hosted research engine whose citations can be re-checked later.**
 Search finds candidates; scraping produces evidence.
@@ -17,11 +17,11 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v0.7:** every source is typed (primary, reference, secondary, low-value); primary sources are read and cited first, and
-  each report states its source quality.
+- **New in v0.8:** the exact HTTP response is kept as a raw-bytes WARC, and `page_changes` shows paragraph by paragraph what changed
+  on a cited page since it was saved.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 342 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 355 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -44,7 +44,7 @@ someone else, and offline.
   `node gateway/bin/verify-package.mjs report.tar publisher.pub.pem`. One edited byte, missing file or extra file fails.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
-- **MCP-native.** Claude, ChatGPT, Cursor or any MCP client can call the same 20 tools. Plain HTTP works too, and a
+- **MCP-native.** Claude, ChatGPT, Cursor or any MCP client can call the same 22 tools. Plain HTTP works too, and a
   Tavily-compatible `POST /search` lets existing agent frameworks use it as a search backend. CI checks it with the
   official `tavily-python` and `langchain-tavily` clients.
 - **Built to be exposed safely.** Per-client tokens and tool grants. SSRF protection on every hop, including browser
@@ -131,17 +131,17 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 | Group | Tools |
 |---|---|
 | Search | `research_search` (routed + fused), `google_search`, `duckduckgo_search`, `research_profile_search` (papers / github), `plan_research` |
-| Read | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence` |
+| Read | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence`, `map_site` (list a site's pages via Firecrawl) |
 | Crawl (optional, profile `crawl`) | `crawl_site` (catalogues, docs sections, listing sets), `crawl_inventory` (normalised vehicle listings with per-field provenance and VIN check digits) |
 | Research jobs | `research_start`, `research_progress`, `research_cancel`, `research_report`, `research_export` |
-| Evidence | `verify_citation`, `research_archive` (Wayback, opt-in) |
+| Evidence | `verify_citation`, `page_changes` (paragraph diff of a saved source against the live page), `research_archive` (Wayback, opt-in) |
 | Ops | `research_status` (engine health, cooldowns, model mode, capabilities) |
 
 ## What's measured
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 342 / 342 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 355 / 355 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -200,7 +200,7 @@ The one-page story (problem, decisions, what broke in production, results) is
 
 ## Status
 
-v0.7. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+v0.8. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
 behind a login. See [CHANGELOG.md](CHANGELOG.md).
 Roadmap: hosted multi-user mode (OAuth for MCP, per-user quotas), domain profiles (vehicle listings, company and role
 research), and the published benchmark.

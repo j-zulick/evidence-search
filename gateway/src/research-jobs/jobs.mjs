@@ -2,6 +2,7 @@
 // durable progress, cancel (requested -> acknowledged -> settled), cited report and exports.
 // The agent can ONLY call plan_research, research_search and read_page through the gateway's own call()
 // (same SSRF/size/client checks). Model output never becomes a URL fetch: pages come only from search results.
+import { diffText } from './diff.mjs';
 import { classifySource, orderCandidates, citationQuality } from './source-type.mjs';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
@@ -48,8 +49,10 @@ export const jobSchemas = {
   verify_citation: z.object({ job_id: jobId, source_id: z.string().regex(/^S\d{1,4}$/), quote: z.string().min(12).max(600),
     claim: z.string().max(1500).optional(), check_live: z.boolean().default(false) }).strict(),
   research_archive: z.object({ job_id: jobId, scope: z.enum(['cited', 'all']).default('cited') }).strict(),
+  page_changes: z.object({ job_id: jobId, source_id: z.string().regex(/^S\d{1,4}$/) }).strict(),
 };
 export const jobDescriptions = {
+  page_changes: 'Change tracking: re-read one source of a research job live and compare it with the snapshot saved at read time. Returns unchanged / changed (with similarity, added and removed paragraphs), page_gone, blocked_now or unreachable_now, plus the live content hash. Deterministic, no model.',
   research_start: 'Start a bounded background research job (default and maximum: 5 min, 30 searches, 20 pages, 8,000 chars per page; you may only lower them). A restricted agent plans queries, searches and reads public pages, then writes a report whose findings must quote saved pages exactly. Returns job_id immediately; use research_progress. Optional idempotency_key returns the same job on retry.',
   research_progress: 'Read a research job\'s state, usage, remaining budget, warnings, cancel state and new events (pass after_seq to page). Safe to poll and survives reconnects.',
   research_cancel: 'Request cancellation of a research job. States: requested -> acknowledged (runner stopped) -> settled (terminal). No report is published after cancel is requested; saved evidence stays visible.',
@@ -148,13 +151,16 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
   const warcPath = (jobID, sourceID) => join(root, 'warc', jobID, sourceID + '.warc.gz');
   let signing; try { signing = signingPolicy(env); } catch (e) { signing = { error: e.message }; }
   // Durable citations: save what was read as WARC (conversion = the exact text the agent saw). Never fails the job.
-  function archiveEvidence(jobID, rec, warnings) {
+  function archiveEvidence(jobID, rec, warnings, raw = null) {
     if (!warcOn || !rec.text) return;
     try {
       const dir = join(root, 'warc', jobID); mkdirSync(dir, { recursive: true, mode: 0o700 });
       const fs = statfsSync(dir); if (fs.bavail / fs.blocks < warcMinFree) { if (!warnings.includes('warc_skipped:low_disk')) warnings.push('warc_skipped:low_disk'); return; }
-      const cap = captureToWarc({ requestedUrl: rec.urls.requested, finalUrl: rec.urls.final, capturedAt: rec.times.captured_at, httpStatus: null, cleanedText: rec.text, renderer: rec.backend.renderer || 'unknown' });
+      // v0.8: when the reader returned the exact response bytes, store them as the WARC `response` record too.
+      const rawBody = raw && typeof raw.body_base64 === 'string' && rec.hashes.raw_file_sha256 ? Buffer.from(raw.body_base64, 'base64') : null;
+      const cap = captureToWarc({ requestedUrl: rec.urls.requested, finalUrl: rec.urls.final, capturedAt: rec.times.captured_at, httpStatus: rawBody ? raw.http_status : null, httpHeaders: rawBody ? raw.headers || {} : {}, rawBody, rawIsHttp: true, cleanedText: rec.text, renderer: rec.backend.renderer || 'unknown' });
       if (cap.cleaned_sha256 !== rec.hashes.cleaned_utf8_sha256) throw Error('warc_hash_mismatch');
+      if (rawBody && cap.raw_sha256 !== rec.hashes.raw_file_sha256) throw Error('warc_raw_hash_mismatch');
       const p = warcPath(jobID, rec.source_id), tmp = p + '.tmp'; writeFileSync(tmp, cap.warc, { mode: 0o600 }); renameSync(tmp, p);
       rec.archive = { format: 'warc/1.1', warc_sha256: cap.warc_sha256 };
     } catch { if (!warnings.includes('warc_failed')) warnings.push('warc_failed'); }
@@ -239,11 +245,11 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
       else candidates.sort((a, b2) => a.discovery.rank - b2.discovery.rank);
       for (const c of candidates) {
         let page;
-        try { page = await gate.use('read_page', { url: c.url, max_chars: b.max_chars_per_page }); }
+        try { page = await gate.use('read_page', { url: c.url, max_chars: b.max_chars_per_page, ...(warcOn ? { include_raw: true } : {}) }); }
         catch (e) { if (stop(e) || controller.signal.aborted) return; failures.push({ stage: 'read', target: c.url, status: e.code || 'read_failed' }); continue; }
         if (page?.status === 'cancelled' || controller.signal.aborted) return;
         const rec = buildEvidence({ sourceId: 'S' + (++sid), requestedUrl: c.url, page, discovery: c.discovery, capturedAt: new Date(now()).toISOString(), maxChars: b.max_chars_per_page });
-        usage.chars += rec.text.length; archiveEvidence(job.id, rec, warnings); evidence.push(rec); S().putEvidence(job.id, rec); save();
+        usage.chars += rec.text.length; archiveEvidence(job.id, rec, warnings, page?.raw); evidence.push(rec); S().putEvidence(job.id, rec); save();
         if (rec.failure) failures.push({ stage: 'read', target: c.url, status: rec.failure });
         S().event(job.id, 'read', { source_id: rec.source_id, url: c.url, coverage: rec.coverage, chars: rec.text.length });
       }
@@ -375,6 +381,24 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
       };
       const result = await verifyCitation({ claim: args.claim || '', citation, evidence: ev, warc, fetchLive, scoreSupport: support && String(args.claim || '').trim() ? support.scorer : null, now: () => new Date(now()).toISOString() });
       return { status: 'ok', job_id: job.id, archived: Boolean(warc), ...result };
+    }
+    if (name === 'page_changes') {
+      const ev = S().evidence(job.id).find(e => e.source_id === args.source_id);
+      if (!ev || !ev.text) return { status: 'source_not_found', error: true };
+      const url = ev.urls.final || ev.urls.requested;
+      const r = await call(clientID, 'read_page', { url, max_chars: 12000 }, AbortSignal.timeout(60000));
+      const base = { status: 'ok', job_id: job.id, source_id: ev.source_id, url, captured_at: ev.times.captured_at, checked_at: new Date(now()).toISOString(), saved_sha256: ev.hashes.cleaned_utf8_sha256 };
+      if (r?.status !== 'ok') {
+        const http = r?.coverage?.http_status ?? r?.http_status ?? null;
+        return { ...base, change: http === 404 || http === 410 || r?.status === 'page_http_error' ? 'page_gone' : /block/.test(String(r?.status)) ? 'blocked_now' : 'unreachable_now', live_status: r?.status || 'error' };
+      }
+      // Compare like with like. A complete snapshot is compared with the whole live text; a truncated one only with
+      // the same leading window, dropping the last (possibly cut) paragraph on both sides.
+      const cut = ev.coverage === 'truncated' || ev.coverage === 'partial';
+      const dropLast = t => { const i = t.search(/\n\s*\n(?:(?!\n\s*\n)[^])*$/); return i > 0 ? t.slice(0, i) : t; };
+      const live = cut ? dropLast(String(r.text || '').slice(0, ev.text.length)) : String(r.text || '');
+      const d = diffText(cut ? dropLast(ev.text) : ev.text, live);
+      return { ...base, change: d.status, similarity: d.similarity, counts: d.counts, added: d.added, removed: d.removed, truncated: d.truncated, live_sha256: sha(live) };
     }
     if (name === 'research_cancel') {
       const j = S().requestCancel(job.id); active.get(job.id)?.abort(Object.assign(Error('cancelled'), { code: 'cancelled' }));
