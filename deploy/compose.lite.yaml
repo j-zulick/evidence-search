@@ -1,0 +1,67 @@
+# Lite stack (v1.2): search, read, research and verify on a small server (~1 GB RAM): gateway + SearXNG + web app.
+# No browser container, so the free Google route is off; Google results come from a SERP API key if you add one
+# (RESEARCH_GOOGLE_SERPER_KEY_FILE, docs/SEARCH.md), otherwise searches use the open engines only.
+# Usage:  bash scripts/setup.sh me --lite      (creates deploy/.env from .env.lite.example, a five-tool client and the app token)
+#         docker compose -f deploy/compose.lite.yaml up -d            (EVIDENCE_VERSION=1.2.0 to use the released images)
+name: evidence-search-lite
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  networks: [research]
+
+services:
+  gateway:
+    <<: *hardened
+    image: ${EVIDENCE_REGISTRY:-ghcr.io/j-zulick}/evidence-search-gateway:${EVIDENCE_VERSION:-local}
+    build: ../gateway
+    env_file: .env
+    environment:
+      RESEARCH_CLIENTS_FILE: /run/secrets/clients.json
+      SEARXNG_URL: http://searxng:8080
+      RESEARCH_CAMOUFOX_ENABLED: "false"
+      RESEARCH_GOOGLE_DIRECT_ENABLED: "false"
+      RESEARCH_DDG_DIRECT_ENABLED: "false"
+      RESEARCH_BROWSER_ROUTING: "off"
+      RESEARCH_ALLOWED_HOSTS: localhost,127.0.0.1,gateway
+    volumes:
+      - ./clients.json:/run/secrets/clients.json:ro
+      - gateway-state:/state
+      - ./secrets:/run/secrets/keys:ro
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:8788:8788"]
+    mem_limit: 512m
+    depends_on: [searxng]
+
+  searxng:
+    <<: *hardened
+    image: searxng/searxng:latest
+    read_only: false
+    cap_add: [CHOWN, SETGID, SETUID]
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in deploy/.env (scripts/setup.sh does this)}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    mem_limit: 384m
+
+  app:
+    <<: *hardened
+    image: ${EVIDENCE_REGISTRY:-ghcr.io/j-zulick}/evidence-search-app:${EVIDENCE_VERSION:-local}
+    build: ../app
+    environment:
+      GATEWAY_URL: http://gateway:8788
+      GATEWAY_TOKEN_FILE: /run/secrets/app.token
+      BIND: 0.0.0.0
+    volumes:
+      - ./app.token:/run/secrets/app.token:ro
+    ports: ["127.0.0.1:8792:8792"]
+    mem_limit: 128m
+    depends_on: [gateway]
+
+volumes:
+  gateway-state:
+
+networks:
+  research:

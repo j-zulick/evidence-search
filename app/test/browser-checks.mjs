@@ -39,10 +39,16 @@ for (const scheme of ['light', 'dark']) {
   check('search URL is shareable ' + scheme, /^#search\?q=PEP\+779/.test(await page.evaluate(() => location.hash)));
   await axeRun(page, scheme + ' (search results)');
   if (scheme === 'light') await page.screenshot({ path: `${OUT}/search-${scheme}.png`, fullPage: true });
+  // More filters: only one site
+  await page.click('#more-filters summary'); await page.fill('#site', 'python.org'); await page.click('#search-btn');
+  await page.waitForFunction(() => document.querySelectorAll('#results .result').length && [...document.querySelectorAll('#results .result .where')].every(e => /python\.org/.test(e.textContent)), null, { timeout: 5000 });
+  check('site filter keeps only that site ' + scheme, (await page.locator('#results .result').count()) === 2);
+  check('filters are in the shareable URL ' + scheme, (await page.evaluate(() => location.hash)).includes('site=python.org'));
+  await page.fill('#site', ''); await page.click('#search-btn'); await page.waitForTimeout(300);
   await page.click('#next-btn'); await page.waitForTimeout(300);
   check('next page updates the page number ' + scheme, (await page.locator('#page-no').textContent()) === 'Page 2');
   await page.click('#research-this');
-  check('research this carries the query over ' + scheme, (await page.inputValue('#objective')) === 'PEP 779 free-threaded Python');
+  check('cited-answer button carries the query over ' + scheme, (await page.inputValue('#objective')) === 'PEP 779 free-threaded Python');
   await page.goto(base + '#research');
   await axeRun(page, scheme + ' (research, empty)');
   let f = 0; const frame = async () => { if (scheme === 'light') await page.screenshot({ path: `${OUT}/frames/f${String(f++).padStart(3, '0')}.png` }); };
@@ -92,7 +98,7 @@ await mp.evaluate(() => { try { localStorage.setItem('es-history', JSON.stringif
 await mp.goto(base + '#search?q=PEP+779&mode=compare&page=1&lang=en&safe=1');
 await mp.locator('#results .result').first().waitFor({ timeout: 5000 });
 check('search: no horizontal overflow at 390px', !(await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
-await mp.goto(base + '#research'); await mp.click('summary');
+await mp.goto(base + '#research'); await mp.click('.history-wrap summary');
 const injected = await mp.evaluate(() => document.querySelectorAll('#history img').length);
 check('history renders hostile text as text (no element injection)', injected === 0);
 await m.close();

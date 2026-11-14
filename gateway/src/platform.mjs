@@ -17,6 +17,7 @@ import { createClearance, ClearanceReader } from './byparr-clearance.mjs';
 import { createGoogleDirect } from './google-direct.mjs';
 import { createGoogleSearch } from './google-search.mjs';
 import { compareSchema, compareSearch } from './compare-search.mjs';
+import { simpleSchemas, simpleDescriptions, createSimpleTools } from './simple-tools.mjs';
 import { createDdgDirect } from './ddg-direct.mjs';
 import { createEngineRouter } from './engine-router.mjs';
 import { Tracer, telemetryPolicy, resultMeta } from './trace.mjs';
@@ -28,6 +29,7 @@ import { VERSION } from './version.mjs';
 import { crawlToolSchemas, crawlToolDescriptions, CrawlClient, crawlPolicyFromEnv } from './crawl-tools.mjs';
 
 export const descriptions = {
+  ...simpleDescriptions,
   research_search: 'Search public web sources through the existing SearXNG service, with caching, engine cooldowns and site-domain checks. When routing is enabled, automatically choose up to three compatible engines by query intent and health, then fuse ranks before limiting results. Explicit engines override automatic routing. When browser routing is enabled, the engine names google and duckduckgo use the private-browser tools (labelled google_direct / duckduckgo_direct, rate limited) and automatic searches may add duckduckgo_direct; see attempts. Optional allow_html_fallback requires operator enablement and applies only to general first-page searches without explicit engines when primary returns no useful results. HTML results have unknown engines. Independent external fallback requires allow_independent_fallback=true and safesearch=0; only general first-page English requests without explicit engines/time filters are eligible. Queries are shared with the external operator only on this opt-in. Inspect status, attempts and source relevance.',
   research_status: 'Read gateway engine cooldowns and deployment capabilities. This does not execute health checks or change the existing monitor.',
   analyze_page: 'Ask a focused question about public HTML/text, PDF or image text. Use render=true explicitly for JavaScript pages. Returns a saved snapshot and original evidence references. No Chrome session is used.',
@@ -54,6 +56,7 @@ export const toolSchemas = {
   research_profile_search: z.object({ query: z.string().trim().min(2).max(300), profile: z.enum(['papers', 'github']), num_results: z.number().int().min(1).max(20).default(8) }).strict(),
   google_search: z.object({ query: z.string().min(1).max(300), num: z.number().int().min(1).max(10).default(10), language: z.string().regex(/^[a-z]{2}$/).default('en'), page: z.number().int().min(1).max(10).default(1), time_range: z.enum(['day', 'week', 'month', 'year']).optional(), country: z.string().regex(/^[a-z]{2}$/).optional(), safe: z.enum(['active', 'off']).default('active'), prefer: z.enum(['auto', 'free', 'api']).default('auto'), fresh: z.boolean().default(false) }).strict(),
   compare_search: compareSchema(z),
+  ...simpleSchemas(z),
   ...jobSchemas,
   ...Object.fromEntries(Object.entries(crawlToolSchemas(z)).map(([k, shape]) => [k, z.object(shape).strict()])),
   map_site: z.object({ url: z.string().url().max(2048), search: z.string().min(2).max(200).optional(), limit: z.number().int().min(1).max(500).default(100) }).strict(),
@@ -87,6 +90,8 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
     return pages.get(clientID);
   }
   // telemetry-20261110: one metadata-only span per tool call (incl. research-job agent calls); no-op unless RESEARCH_OTLP_ENDPOINT is set.
+  const simpleTools = simpleSchemas(z);
+  const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s) });
   async function call(clientID, name, input, signal) {
     return tracer.span('tool.' + String(name).slice(0, 40), { tool: String(name).slice(0, 40), client: tracer.hashClient(clientID) }, () => callInner(clientID, name, input, signal), r => resultMeta(String(name), input, r));
   }
@@ -96,6 +101,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
       const args = toolSchemas[name].parse(input);
       if(extractionReady)await extractionReady;
       if(args.render && !extraction)return {status:'rendering_unavailable',error:true};
+      if (Object.hasOwn(simpleTools, name)) return await simple.handle(clientID, name, args, signal);
       if (Object.hasOwn(jobSchemas, name)) return jobs ? await jobs.handle(clientID, name, args) : { status: 'jobs_disabled', error: true };
       if (name === 'map_site') {
         if (!firecrawl) return { status: 'firecrawl_disabled', error: true };
@@ -146,7 +152,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
       if (!allowedTools.includes(name)) continue;
       if (!crawler && (name === 'crawl_site' || name === 'crawl_inventory')) continue;
       if (!firecrawl && name === 'map_site') continue;
-      server.registerTool(name, { inputSchema, description: descriptions[name], annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export'].includes(name) } }, async (args, ctx) => {
+      server.registerTool(name, { inputSchema, description: descriptions[name], annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export','status','verify'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export','status'].includes(name) } }, async (args, ctx) => {
         const result = await call(clientID, name, args, ctx?.mcpReq?.signal);
         return { isError: Boolean(result.error), content: [{ type: 'text', text: JSON.stringify(result) }] };
       });

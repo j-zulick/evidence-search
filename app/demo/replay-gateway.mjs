@@ -26,6 +26,20 @@ function replaySearch(tool, args) {
   return { status: 'ok', attempts: [{ engine: 'bing', status: 'ok' }, { engine: 'brave', status: 'ok' }], results: rows.filter(r => Object.keys(r.ranks).length).map(r => ({ url: r.url, title: r.title, content: r.snippet, engines: Object.keys(r.ranks), ranking: { observations: Object.entries(r.ranks).map(([engine, rank]) => ({ engine, rank })) } })) };
 }
 
+function replaySimple(args) {
+  const c = replaySearch('compare_search', args);
+  let rows = c.results.map(r => ({ rank: r.rank, title: r.title, url: r.url, snippet: r.snippet, google_rank: r.google_rank, other_ranks: r.ranks, agreement: r.agreement }));
+  if (args.sources === 'google') rows = rows.filter(r => r.google_rank != null).map(r => ({ ...r, other_ranks: {}, agreement: undefined }));
+  if (args.sources === 'open') rows = rows.filter(r => Object.keys(r.other_ranks).length).map(r => ({ ...r, google_rank: null, agreement: undefined }));
+  const h = u => new URL(u).hostname.replace(/^www\./, '');
+  if (args.site) rows = rows.filter(r => h(r.url) === args.site || h(r.url).endsWith('.' + args.site));
+  if (args.exclude_sites) rows = rows.filter(r => !args.exclude_sites.some(s => h(r.url) === s || h(r.url).endsWith('.' + s)));
+  rows = rows.map((r, i) => ({ ...r, rank: i + 1 }));
+  return { status: rows.length ? 'ok' : 'no_results', query: args.query, sources: args.sources || 'both', page: args.page || 1,
+    ...(args.sources !== 'open' ? { google: c.google } : {}), engines: args.sources === 'google' ? [] : c.others.engines, ...(args.sources === 'both' || !args.sources ? { summary: c.summary } : {}),
+    left_out: args.sources === 'open' ? {} : c.google.left_out, results: rows };
+}
+
 export function replayGateway({ stepMs = 450 } = {}) {
   const started = new Map();
   const timeline = [
@@ -38,6 +52,7 @@ export function replayGateway({ stepMs = 450 } = {}) {
     async call(tool, args) {
       const t0 = started.get(JOB_ID);
       // v1.1 search page: a fixed, offline comparison built from the example's own sources (no network).
+      if (tool === 'search') return replaySimple(args);
       if (tool === 'compare_search' || tool === 'google_search' || tool === 'research_search') return replaySearch(tool, args);
       if (tool === 'research_start') { started.set(JOB_ID, Date.now()); return { status: 'ok', job_id: JOB_ID, state: 'queued', created: true }; }
       if (args?.job_id && args.job_id !== JOB_ID) return { status: 'not_found', error: true };
