@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.5.0 — Deeper research
+
+### Added
+- **Research depth** (`research_start depth: 1–3`, default 2). Each follow-up round searches the gaps the draft names
+  (new queries only), reads within the remaining budget and re-synthesizes. It stops early when nothing new turns up.
+- **Plan preview in the web app.** See the queries the planner will run before starting, and pick the depth.
+
+### Changed
+- **Toolchain brought current.** CI actions: `setup-node` v7, `upload-artifact` v7, `setup-buildx-action` v4,
+  `gitleaks-action` v3. Dependencies: `@modelcontextprotocol/node` 2.1.2, `node-html-parser` 9.0.7, `playwright-core`
+  1.65.1 (browser checks run on the matching Chromium). No behavior change; the full suite and browser checks pass.
+
+### Fixed
+- **Flaky spacing test.** The shared request-spacing test now checks the start times the service records itself,
+  so CI scheduler jitter no longer fails it. The check is stricter than before (35 ms interval, at most 1 ms early)
+  and still fails if spacing is removed.
+
 ## v0.4.0 — Portable proof
 
 ### Added

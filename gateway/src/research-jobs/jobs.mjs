@@ -38,6 +38,7 @@ export const jobSchemas = {
       max_chars_per_page: z.number().int().min(500).max(DEFAULT_BUDGETS.max_chars_per_page).optional(),
     }).strict().default({}),
     idempotency_key: z.string().regex(/^[A-Za-z0-9_-]{8,100}$/).optional(),
+    depth: z.number().int().min(1).max(3).default(2),   // research rounds: 1 = plan only, 2 = + one follow-up round (default), 3 = + two
   }).strict(),
   research_progress: z.object({ job_id: jobId, after_seq: z.number().int().min(0).default(0) }).strict(),
   research_cancel: z.object({ job_id: jobId }).strict(),
@@ -257,11 +258,19 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
         const poll = setInterval(() => { if (cancelled()) onCancel(); }, 1000);
         try {
           let r = await synthesize(job.input.objective, evidence, synthSignal.signal, usage); note = r.note;
-          const follow = Array.isArray(r.draft?.follow_up_queries) ? r.draft.follow_up_queries.filter(q => typeof q === 'string' && q.trim()).slice(0, 3).map(q => q.slice(0, 200)) : [];
-          if (r.draft && follow.length && stopReason === 'completed' && !controller.signal.aborted && usage.pages < b.max_pages && now() < gate.deadline - 30000) {
-            S().event(job.id, 'follow_up', { queries: follow });
-            const before = evidence.length; await researchRound(follow, 2);
-            if (evidence.length > before) { r = await synthesize(job.input.objective, evidence, synthSignal.signal, usage); note = r.note; }
+          // Follow-up rounds: the draft names gaps as follow_up_queries; each round searches those (new ones only),
+          // reads within the remaining budget and re-synthesizes. Stops early when nothing new is found.
+          const asked = new Set(queries.map(q => q.toLowerCase()));
+          const depth = job.input.depth ?? 2;
+          for (let round = 2; round <= depth; round++) {
+            const follow = (Array.isArray(r.draft?.follow_up_queries) ? r.draft.follow_up_queries : [])
+              .filter(q => typeof q === 'string' && q.trim() && !asked.has(q.trim().toLowerCase())).slice(0, 3).map(q => q.trim().slice(0, 200));
+            if (!(r.draft && follow.length && stopReason === 'completed' && !controller.signal.aborted && usage.pages < b.max_pages && now() < gate.deadline - 30000)) break;
+            follow.forEach(q => asked.add(q.toLowerCase()));
+            S().event(job.id, 'follow_up', { round, queries: follow });
+            const before = evidence.length; await researchRound(follow, round);
+            if (evidence.length === before) break;
+            r = await synthesize(job.input.objective, evidence, synthSignal.signal, usage); note = r.note;
           }
           if (r.draft) validated = validateCitations(r.draft, evidence);
         } finally { clearInterval(poll); }

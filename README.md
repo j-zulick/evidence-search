@@ -17,10 +17,11 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v0.4:** a report exports as one Ed25519-signed package that anyone can verify offline with a dependency-free script.
+- **New in v0.5:** jobs can run up to three follow-up rounds on the gaps they find, and the plan can be previewed before a job
+  starts.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 326 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 329 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -70,7 +71,8 @@ flowchart LR
   E --> K[Signed package export<br/>verify offline]
 ```
 
-A research job plans 1–5 queries and searches several engines. It reads the best sources through the reading
+A research job plans 1–5 queries (previewable in the web app) and searches several engines. With `depth` 2–3 it runs
+follow-up rounds on the gaps its draft identifies. It reads the best sources through the reading
 ladder and saves each read as evidence. Then the model drafts findings that cite exact quotes. Every quote is located
 character-for-character in the stored text: quotes that aren't found are rejected, and a finding left without a valid
 citation is reported as `unsupported`, never as a finding.
@@ -137,8 +139,8 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 326 / 326 |
-| Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 8 / 8 and 14 / 14 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 329 / 329 |
+| Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
 | Encrypted backup, then restore into isolated network-less containers (jobs DB, evidence, WARC, search index) | restore drill passes; a restored gateway serves a saved passage |
@@ -194,7 +196,7 @@ The one-page story (problem, decisions, what broke in production, results) is
 
 ## Status
 
-v0.4. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+v0.5. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
 behind a login. See [CHANGELOG.md](CHANGELOG.md).
 Roadmap: hosted multi-user mode (OAuth for MCP, per-user quotas), domain profiles (vehicle listings, company and role
 research), and the published benchmark.

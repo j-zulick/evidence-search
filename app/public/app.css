@@ -33,6 +33,8 @@ button:disabled { opacity: .6; cursor: progress; }
 .ghost:hover, .btn:hover { border-color: var(--accent); }
 .small { font-size: .85rem; } .muted { color: var(--muted); }
 .error { color: var(--bad); margin: 10px 0 0; }
+.plan { margin-top: 12px; padding: 10px 14px; background: var(--quote); border-radius: 8px; }
+.plan ol { margin: 6px 0 0; }
 .history-wrap { margin-top: 14px; } .history { margin: 8px 0 0; padding-left: 18px; }
 .job-head, .report-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .report-head .exports { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }

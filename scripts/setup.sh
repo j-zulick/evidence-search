@@ -18,7 +18,7 @@ TOOLS='"research_search","research_status","analyze_page","ask_saved_page","read
 # A second client for the web app, limited to the job tools; its token goes to deploy/app.token for the app container.
 APP_TOKEN=$(openssl rand -hex 32)
 APP_HASH=$(printf %s "$APP_TOKEN" | (sha256sum 2>/dev/null || shasum -a 256) | cut -d' ' -f1)
-APP_TOOLS='"research_start","research_progress","research_cancel","research_report","research_export","verify_citation"'
+APP_TOOLS='"plan_research","research_start","research_progress","research_cancel","research_report","research_export","verify_citation"'
 printf '[{"id":"%s","token_sha256":"%s","tools":[%s]},{"id":"web-app","token_sha256":"%s","tools":[%s]}]\n' "$CLIENT" "$HASH" "$TOOLS" "$APP_HASH" "$APP_TOOLS" > clients.json
 (umask 077; printf %s "$APP_TOKEN" > app.token)
 chmod 600 clients.json

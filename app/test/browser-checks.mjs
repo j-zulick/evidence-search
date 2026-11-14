@@ -32,6 +32,10 @@ for (const scheme of ['light', 'dark']) {
   await frame();
   await page.fill('#objective', 'What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?');
   await frame();
+  await page.click('#plan-btn');
+  await page.locator('#plan-list li').first().waitFor({ timeout: 5000 });
+  check('plan preview lists queries ' + scheme, (await page.locator('#plan-list li').count()) === 3);
+  await frame();
   await page.click('#start-btn');
   for (let i = 0; i < 14; i++) { await page.waitForTimeout(400); await frame(); }
   await page.waitForSelector('#report:not([hidden]) .finding', { timeout: 20000 });
