@@ -3,7 +3,7 @@
 [![ci](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![node](https://img.shields.io/badge/node-24-green)
-![MCP](https://img.shields.io/badge/MCP-22%20tools-purple)
+![MCP](https://img.shields.io/badge/MCP-23%20tools-purple)
 
 **A self-hosted research engine whose citations can be re-checked later.**
 Search finds candidates; scraping produces evidence.
@@ -17,11 +17,11 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v1.0:** every release publishes multi-arch images with an SBOM and provenance, so deploying or rolling back is a
-  `docker compose pull`.
+- **New in v1.1:** a plain search page with Google ranks next to the other engines, organic-only Google results with real
+  destination URLs, optional SERP API keys for volume, and per-user daily limits for sharing.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 361 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 391 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -32,7 +32,13 @@ Evidence Search runs its own search and reading stack, and every claim in a repo
 capture of the exact text that supports it. Those captures can be verified again weeks later, by the author or by
 someone else, and offline.
 
-- **Free by default.** No paid search API. SearXNG, browser-based Google and DuckDuckGo routes, and a local LLM.
+- **A search engine for people and AI tools.** The web app opens on a plain results page: links first, no AI overview,
+  no ads. `compare_search` puts each result's Google rank next to its rank on Bing, Brave and the other engines.
+- **Google, done carefully.** Organic results only (the AI Overview, ads and answer boxes are left out by a tested
+  parser), Google's redirect links turned into the real destination with tracking removed, and the original Google
+  link kept for provenance. A free private-browser route comes first; optional Serper or SerpApi keys add volume
+  within daily caps you set ([docs/SEARCH.md](docs/SEARCH.md)).
+- **Free by default.** No paid search API needed. SearXNG, browser-based Google and DuckDuckGo routes, and a local LLM.
   A paid model is one setting away (`MODEL_MODE=paid`).
 - **Exact-quote citations.** Every claim cites a passage that is matched character-for-character in the stored text.
   The text is SHA-256 hashed and saved as a standard WARC/1.1 record.
@@ -44,7 +50,7 @@ someone else, and offline.
   `node gateway/bin/verify-package.mjs report.tar publisher.pub.pem`. One edited byte, missing file or extra file fails.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
-- **MCP-native, remote-ready.** Claude, ChatGPT, Cursor or any MCP client can call the same 22 tools. Remote clients can
+- **MCP-native, remote-ready.** Claude, ChatGPT, Cursor or any MCP client can call the same 23 tools. Remote clients can
   sign in with **OAuth 2.1**: the gateway is a resource server with RFC 9728 metadata, verifies JWT access tokens
   against your identity provider, and maps scopes to tool grants ([docs/REMOTE-MCP.md](docs/REMOTE-MCP.md)).
   Plain HTTP works too, and a Tavily-compatible `POST /search` lets existing agent frameworks use it as a
@@ -52,6 +58,8 @@ someone else, and offline.
 - **Built to be exposed safely.** Per-client tokens or OAuth scopes, and per-tool grants. SSRF protection on every
   hop, including browser redirects and sub-resources. Read-only, capability-dropped containers. Logs and
   OpenTelemetry traces are metadata-only (compose profile `observability` adds Jaeger).
+
+<img src="docs/media/search-light.png" width="720" alt="The search page: links first, each result with its Google rank beside its Bing and Brave ranks and whether they agree">
 
 ## How it works
 
@@ -133,18 +141,21 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Group | Tools |
 |---|---|
-| Search | `research_search` (routed + fused), `google_search`, `duckduckgo_search`, `research_profile_search` (papers / github), `plan_research` |
+| Search | `research_search` (routed + fused), `google_search` (organic only; browser → SERP API chain), `compare_search` (Google rank beside every other engine), `duckduckgo_search`, `research_profile_search` (papers / github), `plan_research` |
 | Read | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence`, `map_site` (list a site's pages via Firecrawl) |
 | Crawl (optional, profile `crawl`) | `crawl_site` (catalogues, docs sections, listing sets), `crawl_inventory` (normalised vehicle listings with per-field provenance and VIN check digits) |
 | Research jobs | `research_start`, `research_progress`, `research_cancel`, `research_report`, `research_export` |
 | Evidence | `verify_citation`, `page_changes` (paragraph diff of a saved source against the live page), `research_archive` (Wayback, opt-in) |
-| Ops | `research_status` (engine health, cooldowns, model mode, capabilities) |
+| Ops | `research_status` (engine health, cooldowns, Google providers and budgets, model mode, capabilities) |
+
+Every client has its own token, tool list and optional daily limits (`gateway/bin/clients.mjs`); `GET /v1/usage` shows a
+client its usage.
 
 ## What's measured
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 361 / 361 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 391 / 391 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -155,6 +166,8 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 | Tavily-compatible API with the official clients (`tavily-python` 0.8.5, `langchain-tavily` 0.2.18) | search, domain filters and raw content round-trip unchanged |
 | Crawlee crawler on a fixture dealer site (JSON-LD, microdata and plain-HTML listings; sold, call-for-price, missing VIN, duplicate, robots-disallowed and off-site links) | 108 / 108 fields correct, 12 / 12 tests |
 | Live Google route (resolves Google's opaque `/goto` links inside the browser) | real destination URLs, about 20 s per query by design |
+| Google results page parser on a fixture with an AI Overview, top/bottom/in-results ads, People also ask and sitelinks | organic results only, in order; each left-out block counted |
+| Web app search page (axe WCAG 2.1 AA in light and dark, keyboard, 390 px, rank badges, paging) | all browser checks pass |
 
 A benchmark kit against GPT Researcher, Open Deep Research, dzhng/deep-research and STORM is in [`bench/`](bench/).
 It has 15 questions with checked answer keys, adversarial pages (prompt injection, SEO spam, a fake PEP), a
@@ -189,27 +202,32 @@ The one-page story (problem, decisions, what broke in production, results) is
 
 ## Limitations
 
-- **Browser routes are slow on purpose.** Google and DuckDuckGo go through a real browser, rate-limited to about one
-  query every 20 s, and can still be challenged with a CAPTCHA. The router falls back to the other engines and says so.
+- **Free Google is slow on purpose.** The browser route allows about one query every 20 s (100 a day by default) and can
+  still be challenged with a CAPTCHA; it waits for its slot, repeats are cached, and with a SERP API key the overflow
+  goes to the API instead. Without a key, high-volume Google search is not possible.
+- **Google's markup changes.** The parser leaves out the AI Overview, ads and answer boxes by their containers and labels;
+  a Google redesign can need a parser update (the fixture tests and the live check in docs/SEARCH.md catch it).
+- **Google's Custom Search JSON API ends on 1 January 2027.** It is not used here; if your SearXNG enables its
+  `google cse` engine, that engine stops working then.
 - **Support scores are a signal, not a verdict.** The NLI scorer is 97.9 % accurate on the hand-labeled set but 67 % on
   the harder VitaminC pairs, so a low score asks for a human look rather than rejecting a claim.
 - **Small local models write short reports.** With a ~2B model and a 4k context, synthesis input is capped at about
   9,200 characters. A larger local model or `MODEL_MODE=paid` gives fuller reports.
 - **The Tavily API covers search, not answers.** `include_answer` and `include_images` are reported as unsupported
   instead of being faked.
-- **Single operator.** Remote MCP clients can use OAuth 2.1 against your own identity provider, but there are no per-user
-  quotas or hosted multi-user mode.
+- **Shared, not hosted.** Per-client and per-user daily limits make it safe to share with a team or a small public demo,
+  but there is no sign-up, billing or admin web UI; clients are managed with a script.
 - **Measured alone so far.** Run 0 covers this system only, on 5 questions. Head-to-head runs against other research
   agents are not part of this release.
 
 ## Status
 
-v1.0. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+v1.1. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
 behind a login. Each release publishes ready-built, multi-arch images with SBOM and provenance, and deploying is a
 `docker compose pull` ([docs/DEPLOY.md](docs/DEPLOY.md)). See [CHANGELOG.md](CHANGELOG.md).
 
-Roadmap: head-to-head benchmark runs against other research agents on the same model, per-user quotas for hosted
-OAuth deployments, and more domain profiles (company and role research).
+Roadmap: head-to-head benchmark runs against other research agents on the same model, self-service sign-up for hosted
+deployments, and more domain profiles (company and role research).
 
 ## My role and AI assistance
 

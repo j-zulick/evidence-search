@@ -109,8 +109,16 @@ def jar(body, url):
         except Exception: continue
     ua = body.get("user_agent"); ua = str(ua)[:400] if ua else None
     return out, ua
-SERP_JS = """(n) => { const out = []; for (const a of document.querySelectorAll('#search a[href] h3, #rso a[href] h3')) {
-  const link = a.closest('a'); if (!link) continue; const box = link.closest('div.g, div[data-hveid], div.MjjYud') || link.parentElement;
+# v1.1: links inside the AI Overview, ads and answer boxes are skipped here too (the gateway re-parses the returned HTML
+# with its tested parser; this list is the fallback when no HTML comes back).
+SERP_JS = """(n) => { const out = []; const seenBox = new Set(); const BAD = '#tads, #tadsb, #bottomads, #taw, #m-x-content, #botstuff, [data-attrid*="AIOverview" i], [data-text-ad], .related-question-pair, .uEierd, .commercial-unit-desktop-top';
+  for (const a of document.querySelectorAll('#search a[href] h3, #rso a[href] h3')) {
+  const link = a.closest('a'); if (!link || link.closest(BAD)) continue; const href = link.href || '';
+  if (/googleadservices\\.com|doubleclick\\.net|\\/aclk\\b/.test(href)) continue; const box = link.closest('div.g, div[data-hveid], div.MjjYud') || link.parentElement;
+  if (seenBox.has(box)) continue; seenBox.add(box);
+  if ([...box.querySelectorAll('span, div')].some(e => e.childElementCount === 0 && /^(sponsored|ad|ads)$/i.test(e.textContent.trim()))) continue;
+  let sec = link; while (sec.parentElement && !['rso', 'search'].includes(sec.parentElement.id)) sec = sec.parentElement;
+  if ([...sec.querySelectorAll('[role="heading"], h2')].some(h => /^(people also ask|ai overview|top stories|related searches)$/i.test(h.textContent.trim()))) continue;
   const sn = box ? (box.querySelector('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"]') || {}).innerText : '';
   out.push({url: link.href, sb: link.getAttribute('data-sb') || '', title: a.innerText, snippet: sn || ''}); if (out.length >= n) break; } return out; }"""
 # goto-20261109: Google wraps result links as /goto?url=<opaque token> (seen Nov 6, 2026). Resolve each one inside the SAME
@@ -174,14 +182,25 @@ async def serp(req):
     except Exception: return web.json_response({"error":"bad_json"}, status=400)
     q = str(body.get("query",""))[:300].strip(); n = max(1, min(int(body.get("num",10)), 10)); hl = str(body.get("hl","en"))[:2]
     if not q: return web.json_response({"status":"bad_query"}, status=400)
-    url = "https://www.google.com/search?" + urllib.parse.urlencode({"q": q, "hl": hl, "num": n, "pws": 0})
+    # v1.1: paging, time filter, country and SafeSearch (validated), plus the page HTML for the gateway's parser.
+    params = {"q": q, "hl": hl, "num": n, "pws": 0}
+    try: start = int(body.get("start", 0))
+    except Exception: start = 0
+    if 0 < start <= 90 and start % n == 0: params["start"] = start
+    tbs = str(body.get("tbs", ""))
+    if tbs in ("qdr:d", "qdr:w", "qdr:m", "qdr:y"): params["tbs"] = tbs
+    gl = str(body.get("gl", "")).lower()
+    if re.fullmatch(r"[a-z]{2}", gl): params["gl"] = gl
+    params["safe"] = "off" if body.get("safe") == "off" else "active"
+    want_html = body.get("want_html") is True
+    url = "https://www.google.com/search?" + urllib.parse.urlencode(params)
     if LOCK.locked(): return web.json_response({"status":"busy"}, status=429)
     ck, ua = jar(body, url)
     async with LOCK:
-        try: return await asyncio.wait_for(_serp(url, n, ck, ua), timeout=60)
+        try: return await asyncio.wait_for(_serp(url, n, ck, ua, want_html), timeout=60)
         except asyncio.TimeoutError:
             await _reset(); return web.json_response({"status":"timeout"}, status=504)
-async def _serp(url, n, ck, ua):
+async def _serp(url, n, ck, ua, want_html=False):
     global BROWSER, CM
     if BROWSER is None:
         CM = AsyncCamoufox(headless="virtual", humanize=False, geoip=False, block_webrtc=True, i_know_what_im_doing=True)
@@ -204,7 +223,11 @@ async def _serp(url, n, ck, ua):
         res, rstats = await resolve_links(ctx, page, res, page.url)
         if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, seen + [page.url]):
             return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
-        return web.json_response({"status":"ok","renderer":VERSION,"results": res, "links": rstats})
+        out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True}
+        if want_html:
+            html = await page.content()
+            if len(html) <= 1_500_000: out["html"] = html
+        return web.json_response(out)
     except Exception as e:
         return web.json_response({"status":"failed","renderer":VERSION,"error":type(e).__name__}, status=502)
     finally:

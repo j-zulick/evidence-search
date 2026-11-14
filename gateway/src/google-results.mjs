@@ -1,0 +1,162 @@
+// v1.1: Google result hygiene, shared by every Google route (browser and SERP APIs).
+//  - parseGoogleSerp(): organic results only, from a Google results page. The AI Overview, ads ("Sponsored"),
+//    People also ask and other answer blocks are left out by container and by their visible labels.
+//  - unwrapGoogleUrl(): turns Google's redirect links (/url?q=, /url?url=, /imgres?imgurl=) into the real destination,
+//    drops ad clicks (/aclk, googleadservices.com) and flags opaque /goto tokens that need one redirect lookup.
+//  - cleanUrl(): removes click-tracking parameters (utm_*, gclid, srsltid, …) and #:~:text= fragments, so the same page
+//    from different engines is recognised as one result and stored links are the real, shareable URL.
+//  - GoogleLinkCache: remembers token -> destination lookups (bounded, TTL, optional file) so a link is resolved once.
+// Google's markup changes without notice; the exclusions are defensive and covered by fixtures in test/google-results.test.mjs.
+import { parse } from 'node-html-parser';
+import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+const GOOGLE_HOST = /^(www\.)?google\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/;
+const ANY_GOOGLE = /(^|\.)google\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$|(^|\.)googleusercontent\.com$|(^|\.)gstatic\.com$|(^|\.)googleapis\.com$/;
+const AD_HOST = /(^|\.)(googleadservices\.com|doubleclick\.net|googlesyndication\.com)$/;
+const TRACKING = /^(utm_[a-z0-9_]+|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|li_fat_id|mc_cid|mc_eid|_ga|_gl|srsltid|ved|ei|sca_esv|sca_upv|igshid|mkt_tok|oly_anon_id|oly_enc_id|vero_id|_hsenc|_hsmi|hsctatracking)$/i;
+
+export function cleanUrl(href) {
+  let u; try { u = new URL(href); } catch { return null; }
+  if (!['http:', 'https:'].includes(u.protocol)) return null;
+  u.username = ''; u.password = '';
+  for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
+  if (u.hash.startsWith('#:~:')) u.hash = '';
+  else if (u.hash.includes(':~:')) u.hash = u.hash.slice(0, u.hash.indexOf(':~:')).replace(/#$/, '');
+  return u.href;
+}
+
+// Same page, different spellings (http/https, www., trailing slash, tracking) -> one key. Used for de-duplication and rank comparison.
+export function urlKey(href) {
+  const c = cleanUrl(href); if (!c) return null;
+  const u = new URL(c);
+  const path = u.pathname.replace(/\/+$/, '') || '/';
+  const q = [...u.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + '=' + v).join('&');
+  return u.hostname.toLowerCase().replace(/^www\./, '') + path + (q ? '?' + q : '');
+}
+
+const plainDestination = v => {
+  if (!v) return null;
+  try { const t = new URL(v); return ['http:', 'https:'].includes(t.protocol) && !ANY_GOOGLE.test(t.hostname.toLowerCase()) && !AD_HOST.test(t.hostname.toLowerCase()) ? t.href : null; } catch { return null; }
+};
+
+// -> { kind, url, google_url }
+//    kind: 'direct' (already the real URL) | 'decoded' (taken from a redirect parameter, no request) |
+//          'needs_resolution' (opaque /goto token) | 'ad' (dropped) | 'google_internal' (dropped) | 'invalid' (dropped)
+export function unwrapGoogleUrl(href, base = 'https://www.google.com/') {
+  let u; try { u = new URL(href, base); } catch { return { kind: 'invalid', url: null, google_url: null }; }
+  if (!['http:', 'https:'].includes(u.protocol)) return { kind: 'invalid', url: null, google_url: null };
+  const host = u.hostname.toLowerCase();
+  if (AD_HOST.test(host)) return { kind: 'ad', url: null, google_url: u.href };
+  if (GOOGLE_HOST.test(host)) {
+    if (u.pathname === '/aclk' || u.pathname.startsWith('/aclk')) return { kind: 'ad', url: null, google_url: u.href };
+    if (u.pathname === '/url' || u.pathname === '/imgres' || u.pathname === '/goto') {
+      for (const k of ['q', 'url', 'imgrefurl', 'adurl']) {
+        const t = plainDestination(u.searchParams.get(k));
+        if (t) return k === 'adurl' ? { kind: 'ad', url: null, google_url: u.href } : { kind: 'decoded', url: cleanUrl(t), google_url: u.href };
+      }
+      if (u.pathname === '/goto' || u.pathname === '/url') return { kind: 'needs_resolution', url: null, google_url: u.href };
+    }
+    return { kind: 'google_internal', url: null, google_url: u.href };
+  }
+  if (ANY_GOOGLE.test(host)) return { kind: 'google_internal', url: null, google_url: u.href };
+  return { kind: 'direct', url: cleanUrl(u.href), google_url: null };
+}
+
+// ---- results page parser -------------------------------------------------------------------------------------------
+const LABEL_AI = /^(ai overview|ai overviews|ai mode|an ai overview is not available.*)$/i;
+const LABEL_AD = /^(sponsored|sponsored results?|ads?|ad ·.*|sponsored ·.*)$/i;
+const LABEL_PAA = /^(people also ask|people also search for|related searches|things to know|top stories|videos|short videos|discussions and forums|what people are saying|images|perspectives)$/i;
+const EXCLUDED_IDS = new Set(['tads', 'tadsb', 'bottomads', 'taw', 'm-x-content', 'botstuff', 'appbar', 'top_nav']);
+const RESULT_BOX = el => el.tagName === 'DIV' && (el.classList?.contains('g') || el.classList?.contains('MjjYud') || el.hasAttribute?.('data-hveid'));
+
+// Visible text of a small element (labels such as "Sponsored" or "AI Overview"); '' for anything bigger, without walking big subtrees.
+function shortText(el) { const t = textUpTo(el, 0, 80); return t === null ? '' : t.replace(/&nbsp;|\s+/g, ' ').replace(/&amp;/g, '&').trim(); }
+function textUpTo(el, depth, limit) {   // null when the element is too big to be a label
+  if (!el.childNodes || el.childNodes.length > 4 || depth > 3) return null;
+  let out = '';
+  for (const c of el.childNodes) {
+    if (c.nodeType === 3) out += c.rawText;
+    else if (c.nodeType === 1) { const t = textUpTo(c, depth + 1, limit); if (t === null) return null; out += t; }
+    if (out.length > limit) return null;
+  }
+  return out;
+}
+function ancestors(el) { const out = []; for (let p = el.parentNode; p && p.tagName; p = p.parentNode) out.push(p); return out; }
+function sectionOf(el, root) {   // the top-level block directly under the results container (or the outermost element below root)
+  let cur = el;
+  for (let p = el.parentNode; p && p.tagName; p = p.parentNode) {
+    if (p === root || p.id === 'rso' || p.id === 'search' || p.tagName === 'BODY') return cur;
+    cur = p;
+  }
+  return cur;
+}
+const flagged = el => {
+  if (!el?.tagName) return null;
+  if (EXCLUDED_IDS.has(el.id)) return el.id.includes('ads') || el.id === 'taw' ? 'ad' : 'answer_block';
+  const attrid = el.getAttribute?.('data-attrid') || '';
+  if (/aioverview|ai_overview|sge/i.test(attrid)) return 'ai_overview';
+  if (el.hasAttribute?.('data-text-ad') || el.hasAttribute?.('data-pla') || el.getAttribute?.('aria-label')?.match(/^(ads|sponsored)/i)) return 'ad';
+  const cls = el.getAttribute?.('class') || '';
+  if (/\b(related-question-pair|cUnQKe|commercial-unit|pla-unit|uEierd|ads-ad|commercial-unit-desktop-top)\b/.test(cls)) return /question/.test(cls) || cls.includes('cUnQKe') ? 'people_also_ask' : 'ad';
+  return null;
+};
+
+export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com/' } = {}) {
+  const doc = parse(String(html || ''), { blockTextElements: { script: false, style: false, noscript: false } });
+  const root = doc.querySelector('#search') || doc.querySelector('#rso') || doc.querySelector('body') || doc;
+  // 1. Blocks to leave out: anything labelled as an AI Overview, ad or answer box.
+  const excluded = new Map();   // section element -> reason
+  for (const el of doc.querySelectorAll('h1, h2, h3, [role="heading"], span, div')) {
+    const t = shortText(el);
+    if (!t) continue;
+    const reason = LABEL_AI.test(t) ? 'ai_overview' : LABEL_PAA.test(t) ? 'answer_block' : LABEL_AD.test(t) ? 'ad' : null;
+    if (!reason) continue;
+    const box = reason === 'ad' ? (ancestors(el).find(RESULT_BOX) || sectionOf(el, root)) : sectionOf(el, root);
+    if (box && !excluded.has(box)) excluded.set(box, reason);
+  }
+  // 2. Organic results: a title (h3) inside a link, one per result box, in page order.
+  const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, answer_block: 0, google_internal: 0, duplicate: 0 };
+  const seenBoxes = new Set(), seenUrls = new Set(), countedSkip = new Set();
+  for (const h3 of root.querySelectorAll('a[href] h3')) {
+    const a = ancestors(h3).find(p => p.tagName === 'A' && p.getAttribute('href')); if (!a) continue;
+    const chain = [h3, ...ancestors(h3)];
+    let reason = null;
+    for (const p of chain) { if (p === doc) break; reason = excluded.get(p) || flagged(p); if (reason) break; }
+    const box = chain.find(RESULT_BOX) || sectionOf(h3, root);
+    if (reason) { if (!countedSkip.has(box)) { countedSkip.add(box); left_out[reason] = (left_out[reason] || 0) + 1; } continue; }
+    if (seenBoxes.has(box)) continue;   // sitelinks inside one result
+    const link = unwrapGoogleUrl(a.getAttribute('href'), base);
+    if (link.kind === 'ad') { if (!countedSkip.has(box)) { countedSkip.add(box); left_out.ad++; } continue; }
+    if (link.kind === 'google_internal' || link.kind === 'invalid') { left_out.google_internal++; continue; }
+    seenBoxes.add(box);
+    const key = link.url ? urlKey(link.url) : link.google_url;
+    if (seenUrls.has(key)) { left_out.duplicate++; continue; }
+    seenUrls.add(key);
+    const sn = box?.querySelector?.('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"], .lEBKkf, [data-content-feature="1"]');
+    results.push({ rank: results.length + 1, url: link.url, google_url: link.google_url, link_kind: link.kind,
+      title: h3.text.trim().slice(0, 300) || null, snippet: (sn?.text || '').trim().replace(/\s+/g, ' ').slice(0, 600) || null });
+    if (results.length >= num) break;
+  }
+  return { results, left_out };
+}
+
+// ---- token -> destination cache ------------------------------------------------------------------------------------
+export class GoogleLinkCache {
+  constructor({ file = null, max = 5000, ttlMs = 30 * 864e5, now = Date.now } = {}) {
+    this.file = file; this.max = max; this.ttlMs = ttlMs; this.now = now; this.map = new Map(); this.dirty = false;
+    if (file) { try { for (const [k, v] of JSON.parse(readFileSync(file, 'utf8'))) if (v?.at && now() - v.at < ttlMs) this.map.set(k, v); } catch {} }
+  }
+  get(googleUrl) { const v = this.map.get(googleUrl); if (!v) return null; if (this.now() - v.at > this.ttlMs) { this.map.delete(googleUrl); return null; } return v.url; }
+  set(googleUrl, url) {
+    if (!googleUrl || !url) return;
+    this.map.delete(googleUrl); this.map.set(googleUrl, { url, at: this.now() });
+    while (this.map.size > this.max) this.map.delete(this.map.keys().next().value);
+    this.dirty = true;
+  }
+  flush() {
+    if (!this.file || !this.dirty) return;
+    try { mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 }); const tmp = this.file + '.tmp'; writeFileSync(tmp, JSON.stringify([...this.map]), { mode: 0o600 }); renameSync(tmp, this.file); this.dirty = false; } catch {}
+  }
+  get size() { return this.map.size; }
+}

@@ -27,7 +27,24 @@ for (const scheme of ['light', 'dark']) {
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(base);
-  await axeRun(page, scheme + ' (empty)');
+  await axeRun(page, scheme + ' (search, empty)');
+  // v1.1 search page: compare mode shows Google ranks next to the other engines, links first, no AI text
+  await page.fill('#q', 'PEP 779 free-threaded Python');
+  await page.click('#search-btn');
+  await page.locator('#results .result').first().waitFor({ timeout: 5000 });
+  check('search renders 8 results ' + scheme, (await page.locator('#results .result').count()) === 8);
+  const sb = await page.locator('#results .result').first().locator('.badge').allTextContents();
+  check('search shows Google rank beside other engines ' + scheme, sb.includes('Google #1') && sb.some(b => b.startsWith('Bing #')) && sb.includes('Google and others agree'), sb.join(' / '));
+  check('search meta reports what was left out ' + scheme, /left out: AI Overview, 2 ads/.test(await page.locator('#search-meta').textContent()));
+  check('search URL is shareable ' + scheme, /^#search\?q=PEP\+779/.test(await page.evaluate(() => location.hash)));
+  await axeRun(page, scheme + ' (search results)');
+  if (scheme === 'light') await page.screenshot({ path: `${OUT}/search-${scheme}.png`, fullPage: true });
+  await page.click('#next-btn'); await page.waitForTimeout(300);
+  check('next page updates the page number ' + scheme, (await page.locator('#page-no').textContent()) === 'Page 2');
+  await page.click('#research-this');
+  check('research this carries the query over ' + scheme, (await page.inputValue('#objective')) === 'PEP 779 free-threaded Python');
+  await page.goto(base + '#research');
+  await axeRun(page, scheme + ' (research, empty)');
   let f = 0; const frame = async () => { if (scheme === 'light') await page.screenshot({ path: `${OUT}/frames/f${String(f++).padStart(3, '0')}.png` }); };
   await frame();
   await page.fill('#objective', 'What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?');
@@ -53,10 +70,13 @@ for (const scheme of ['light', 'dark']) {
   await axeRun(page, scheme + ' (report)');
   await page.screenshot({ path: `${OUT}/report-${scheme}.png`, fullPage: true });
   await page.locator('.finding').nth(1).screenshot({ path: `${OUT}/citation-${scheme}.png` });
-  // keyboard: Tab reaches the question box first and the Research button later
+  // keyboard: Tab reaches the mode tabs, then the search box
   await page.goto(base); await page.keyboard.press('Tab');
   const first = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
-  check('keyboard focus order starts at the question ' + scheme, first === 'objective' || first === 'A', first);
+  check('keyboard focus starts at the mode tabs ' + scheme, first === 'tab-search', first);
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+  const second = await page.evaluate(() => document.activeElement?.id);
+  check('then the search box ' + scheme, second === 'q', second);
   await ctx.close();
 }
 
@@ -69,7 +89,10 @@ const overflow = await mp.evaluate(() => document.documentElement.scrollWidth > 
 check('no horizontal overflow at 390px', !overflow);
 await mp.screenshot({ path: OUT + '/report-mobile.png', fullPage: false });
 await mp.evaluate(() => { try { localStorage.setItem('es-history', JSON.stringify([{ id: 'rj_' + 'b'.repeat(24), q: '<img src=x onerror=alert(1)>', at: 1 }])); } catch {} });
-await mp.goto(base); await mp.click('summary');
+await mp.goto(base + '#search?q=PEP+779&mode=compare&page=1&lang=en&safe=1');
+await mp.locator('#results .result').first().waitFor({ timeout: 5000 });
+check('search: no horizontal overflow at 390px', !(await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
+await mp.goto(base + '#research'); await mp.click('summary');
 const injected = await mp.evaluate(() => document.querySelectorAll('#history img').length);
 check('history renders hostile text as text (no element injection)', injected === 0);
 await m.close();

@@ -1,6 +1,7 @@
 // Evidence Search web app: a thin, dependency-free server in front of the gateway.
 // The browser never sees the gateway token. All gateway calls go through /v1/call with a dedicated client id
-// whose grants are limited to the job tools below.
+// whose grants are limited to the job tools below (v1.1 adds research_search, google_search and compare_search for the
+// search page). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -26,6 +27,49 @@ export const SECURITY_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
+// v1.1: per-user daily limits for the web app. The user is the name your proxy puts in APP_USER_HEADER (for example
+// nginx `proxy_set_header X-Remote-User $remote_user;` behind basic auth or SSO). With APP_PUBLIC=true, anonymous
+// visitors are limited per IP address (X-Real-IP when APP_TRUST_PROXY=true). Counts reset at midnight UTC.
+export class UserLimits {
+  constructor({ header = null, publicMode = false, trustProxy = false, searches = 500, jobs = 30, now = Date.now } = {}) {
+    this.header = header ? header.toLowerCase() : null; this.publicMode = publicMode; this.trustProxy = trustProxy;
+    this.limits = { search: searches, job: jobs }; this.now = now; this.day = null; this.used = new Map();
+  }
+  static fromEnv(env = process.env) {
+    const n = (v, d) => { const x = v === undefined || v === '' ? d : Number(v); if (!Number.isInteger(x) || x < 0) throw Error('invalid_app_limits'); return x; };
+    return new UserLimits({ header: env.APP_USER_HEADER || null, publicMode: env.APP_PUBLIC === 'true', trustProxy: env.APP_TRUST_PROXY === 'true', searches: n(env.APP_DAILY_SEARCHES, 500), jobs: n(env.APP_DAILY_JOBS, 30) });
+  }
+  user(req) {
+    const named = this.header && String(req.headers[this.header] || '').trim();
+    if (named && /^[\w.@+-]{1,100}$/.test(named)) return 'u:' + named;
+    if (this.publicMode) { const ip = (this.trustProxy && String(req.headers['x-real-ip'] || '').trim()) || req.socket?.remoteAddress || 'unknown'; return 'ip:' + ip.slice(0, 64); }
+    return 'default';
+  }
+  #roll() { const d = new Date(this.now()).toISOString().slice(0, 10); if (d !== this.day) { this.day = d; this.used.clear(); } }
+  resetsAt() { const t = new Date(this.now()); return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1)).toISOString(); }
+  take(req, kind) {
+    this.#roll(); const u = this.user(req); const c = this.used.get(u) || { search: 0, job: 0 };
+    if (c[kind] >= this.limits[kind]) return { status: 'user_quota_exceeded', kind, limit: this.limits[kind], resets_at: this.resetsAt() };
+    c[kind]++; this.used.set(u, c); if (this.used.size > 100000) this.used.delete(this.used.keys().next().value); return null;
+  }
+  usage(req) { this.#roll(); const u = this.user(req); const c = this.used.get(u) || { search: 0, job: 0 }; return { user: u.startsWith('ip:') ? 'anonymous' : u.replace(/^u:/, ''), used: { ...c }, limits: { ...this.limits }, resets_at: this.resetsAt() }; }
+}
+
+const SEARCH_MODES = new Set(['compare', 'google', 'others']);
+// Validate /api/search query parameters into gateway arguments; null when invalid.
+export function searchArgs(params) {
+  const q = String(params.get('q') || '').trim();
+  if (q.length < 2 || q.length > 300) return null;
+  const mode = SEARCH_MODES.has(params.get('mode')) ? params.get('mode') : 'compare';
+  const page = Math.min(10, Math.max(1, Number.parseInt(params.get('page') || '1', 10) || 1));
+  const lang = /^[a-z]{2}$/.test(params.get('lang') || '') ? params.get('lang') : 'en';
+  const time = ['day', 'week', 'month', 'year'].includes(params.get('time')) ? params.get('time') : null;
+  const safe = ['0', '1', '2'].includes(params.get('safe')) ? params.get('safe') : '1';
+  if (mode === 'compare') return { tool: 'compare_search', args: { query: q, page, language: lang, safesearch: safe, num: 10, ...(time ? { time_range: time } : {}) } };
+  if (mode === 'google') return { tool: 'google_search', args: { query: q, page, language: lang, num: 10, safe: safe === '0' ? 'off' : 'active', ...(time ? { time_range: time } : {}) } };
+  return { tool: 'research_search', args: { query: q, pageno: page, language: lang, safesearch: safe, num_results: 10, ...(time ? { time_range: time === 'week' ? 'month' : time } : {}) } };
+}
+
 export class GatewayClient {
   constructor({ url, token, fetchImpl = fetch, timeoutMs = 170000 }) { this.url = url.replace(/\/+$/, ''); this.token = token; this.fetch = fetchImpl; this.timeoutMs = timeoutMs; }
   async call(tool, args, signal) {
@@ -43,7 +87,7 @@ export class GatewayClient {
   }
 }
 
-export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = join(HERE, 'public'), maxBody = 16384 }) {
+export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = join(HERE, 'public'), maxBody = 16384, limits = new UserLimits() }) {
   const files = Object.fromEntries(Object.entries(STATIC).map(([p, [f, t]]) => [p, [readFileSync(join(staticDir, f)), t]]));
   const send = (res, code, data, extra = {}) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
@@ -101,12 +145,22 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
       const path = url.pathname;
       if (req.method === 'GET' && files[path]) { const [b, t] = files[path]; res.writeHead(200, { 'content-type': t, 'cache-control': 'no-cache', ...SECURITY_HEADERS }); return res.end(b); }
       if (req.method === 'GET' && path === '/healthz') return send(res, 200, { status: 'alive' });
+      if (path === '/api/usage' && req.method === 'GET') return send(res, 200, limits.usage(req));
+      if (path === '/api/search') {   // v1.1 search page: links first, no AI; compare = Google next to the other engines
+        if (req.method !== 'GET') return send(res, 405, { status: 'method_not_allowed' });
+        if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+        const s = searchArgs(url.searchParams);
+        if (!s) return send(res, 400, { status: 'invalid_query' });
+        const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
+        return fromGateway(res, await gateway.call(s.tool, s.args));
+      }
       if (path === '/api/plan') {   // plan preview: the queries the planner would run, before starting a job
         if (req.method !== 'POST') return send(res, 405, { status: 'method_not_allowed' });
         if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
         const b = await readJSON(req);
         const question = typeof b.objective === 'string' ? b.objective.trim() : '';
         if (question.length < 5 || question.length > 2000) return send(res, 400, { status: 'invalid_objective' });
+        const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
         return fromGateway(res, await gateway.call('plan_research', { question }));
       }
       const m = /^\/api\/jobs(?:\/([^/]+))?(?:\/(events|cancel|report|verify|export))?$/.exec(path);
@@ -125,6 +179,7 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
         const args = { objective, budgets };
         if (Number.isInteger(b.depth) && b.depth >= 1 && b.depth <= 3) args.depth = b.depth;
         if (typeof b.idempotency_key === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(b.idempotency_key)) args.idempotency_key = b.idempotency_key;
+        const over = limits.take(req, 'job'); if (over) return send(res, 429, over);
         return fromGateway(res, await gateway.call('research_start', args));
       }
       if (id && !action && req.method === 'GET') return fromGateway(res, await gateway.call('research_progress', { job_id: id, after_seq: 0 }));
@@ -160,5 +215,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const token = readFileSync(tokenFile, 'utf8').trim();
   const gateway = new GatewayClient({ url: process.env.GATEWAY_URL || 'http://127.0.0.1:8788', token });
   const port = Number(process.env.PORT || 8792), bind = process.env.BIND || '127.0.0.1';
-  createApp({ gateway }).listen(port, bind, () => process.stderr.write(`evidence-search app on ${bind}:${port}; token not logged\n`));
+  createApp({ gateway, limits: UserLimits.fromEnv() }).listen(port, bind, () => process.stderr.write(`evidence-search app on ${bind}:${port}; token not logged\n`));
 }

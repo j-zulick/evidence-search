@@ -1,0 +1,91 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os'; import { join } from 'node:path';
+import { parseGoogleSerp, unwrapGoogleUrl, cleanUrl, urlKey, GoogleLinkCache } from '../src/google-results.mjs';
+
+const fixture = readFileSync(new URL('./fixtures/google/serp-mixed.html', import.meta.url), 'utf8');
+
+test('Google results page: organic results only, in order; AI Overview, ads and People also ask are left out', () => {
+  const { results, left_out } = parseGoogleSerp(fixture, { num: 10 });
+  assert.deepEqual(results.map(r => r.title), [
+    'PEP 779 – Criteria for supported status for free-threaded Python',
+    'Python support for free threading',
+    'Free-threaded CPython benchmarks',
+    'PEP 779 discussion',
+  ]);
+  assert.deepEqual(results.map(r => r.rank), [1, 2, 3, 4]);
+  const all = JSON.stringify(results);
+  for (const bad of ['ai-cited.example.org', 'googleadservices', 'ads.example.com', 'shop.example.com', 'paa.example.com', 'paa2.example.com', 'Bottom ad', 'maps.google', 'Images', 'nogil']) assert.ok(!all.includes(bad), bad + ' must be left out');
+  assert.equal(left_out.ai_overview, 1);
+  assert.ok(left_out.ad >= 3, 'top ad, in-results sponsored and bottom ad');
+  assert.ok(left_out.people_also_ask + left_out.answer_block >= 2);
+  assert.equal(left_out.duplicate, 1, 'http://www. spelling of the same PEP page is one result');
+});
+
+test('Google results page: snippets, sitelinks folded into their result, tracking stripped from stored URLs', () => {
+  const { results } = parseGoogleSerp(fixture);
+  assert.equal(results[0].url, 'https://peps.python.org/pep-0779/');
+  assert.equal(results[0].link_kind, 'direct');
+  assert.equal(results[0].snippet, 'This PEP establishes the criteria for supported status.');
+  assert.equal(results[3].snippet, 'Steering Council approves PEP 779.');
+  assert.ok(!results.some(r => r.title === 'Abstract'), 'sitelink is not a separate result');
+});
+
+test('Google redirect links: /url?q= is decoded without a request and the Google URL is kept as provenance', () => {
+  const { results } = parseGoogleSerp(fixture);
+  assert.equal(results[1].url, 'https://docs.python.org/3/howto/free-threading-python.html');
+  assert.equal(results[1].link_kind, 'decoded');
+  assert.match(results[1].google_url, /^https:\/\/www\.google\.com\/url\?q=/);
+  assert.equal(results[2].url, null);
+  assert.equal(results[2].link_kind, 'needs_resolution');
+  assert.match(results[2].google_url, /\/goto\?url=CAESEJ0xyzOpaqueToken$/);
+});
+
+test('unwrapGoogleUrl: every link shape', () => {
+  const g = 'https://www.google.com';
+  assert.deepEqual(unwrapGoogleUrl(g + '/url?q=https%3A%2F%2Fexample.org%2Fa%3Futm_source%3Dx%26id%3D7&sa=U').url, 'https://example.org/a?id=7');
+  assert.equal(unwrapGoogleUrl(g + '/url?url=https://example.org/b').kind, 'decoded');
+  assert.equal(unwrapGoogleUrl('https://www.google.de/imgres?imgurl=https://cdn.example.org/i.png&imgrefurl=https://example.org/page').url, 'https://example.org/page');
+  assert.equal(unwrapGoogleUrl(g + '/goto?url=OPAQUE').kind, 'needs_resolution');
+  assert.equal(unwrapGoogleUrl(g + '/aclk?sa=l&adurl=https://ads.example').kind, 'ad');
+  assert.equal(unwrapGoogleUrl(g + '/url?adurl=https://ads.example').kind, 'ad');
+  assert.equal(unwrapGoogleUrl('https://www.googleadservices.com/pagead/aclk?x=1').kind, 'ad');
+  assert.equal(unwrapGoogleUrl('https://ad.doubleclick.net/x').kind, 'ad');
+  assert.equal(unwrapGoogleUrl(g + '/search?q=x').kind, 'google_internal');
+  assert.equal(unwrapGoogleUrl('https://webcache.googleusercontent.com/search?q=cache:x').kind, 'google_internal');
+  assert.equal(unwrapGoogleUrl(g + '/url?q=https://www.google.com/maps').kind, 'needs_resolution', 'a Google destination is not accepted as decoded');
+  assert.equal(unwrapGoogleUrl('https://google.com.evil.example/url?q=https://x.example').kind, 'direct', 'look-alike hosts are not Google');
+  assert.equal(unwrapGoogleUrl('javascript:alert(1)').kind, 'invalid');
+  assert.equal(unwrapGoogleUrl('/url?q=https://example.org/rel').url, 'https://example.org/rel', 'relative links resolve against google.com');
+});
+
+test('cleanUrl and urlKey: tracking and text fragments removed; same page spelled differently has one key', () => {
+  assert.equal(cleanUrl('https://u:p@example.org/x?utm_medium=a&gclid=b&srsltid=c&fbclid=d&keep=1#:~:text=hello'), 'https://example.org/x?keep=1');
+  assert.equal(cleanUrl('https://example.org/x#section'), 'https://example.org/x#section');
+  assert.equal(cleanUrl('ftp://example.org'), null);
+  assert.equal(urlKey('http://www.Example.org/a/?b=2&a=1&utm_source=x'), urlKey('https://example.org/a?a=1&b=2'));
+  assert.notEqual(urlKey('https://example.org/a'), urlKey('https://example.org/b'));
+});
+
+test('GoogleLinkCache: remembers lookups, expires them, bounded, survives a restart through its file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'glc-')); let t = 1000;
+  try {
+    const file = join(dir, 'links.json');
+    const c = new GoogleLinkCache({ file, max: 2, ttlMs: 100, now: () => t });
+    c.set('g1', 'https://a.example/'); c.set('g2', 'https://b.example/'); c.set('g3', 'https://c.example/');
+    assert.equal(c.get('g1'), null, 'oldest evicted at max');
+    assert.equal(c.get('g3'), 'https://c.example/');
+    c.flush();
+    const c2 = new GoogleLinkCache({ file, max: 2, ttlMs: 100, now: () => t });
+    assert.equal(c2.get('g2'), 'https://b.example/');
+    t += 500;
+    assert.equal(c2.get('g2'), null, 'expired');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('parser is safe on empty, broken and huge input', () => {
+  assert.deepEqual(parseGoogleSerp('').results, []);
+  assert.deepEqual(parseGoogleSerp('<div id="rso"><a href="x"><h3>unclosed').results.length <= 1, true);
+  const big = '<div id="rso">' + '<div class="g"><a href="https://e.example/{i}"><h3>T</h3></a></div>'.repeat(3000).replace(/\{i\}/g, () => Math.random().toString(36).slice(2)) + '</div>';
+  const t0 = performance.now(); const r = parseGoogleSerp(big, { num: 10 }); assert.equal(r.results.length, 10); assert.ok(performance.now() - t0 < 3000);
+});
