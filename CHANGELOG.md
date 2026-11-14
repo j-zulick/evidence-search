@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.7.0 — Primary sources first
+
+### Added
+- **Source typing.** Each source in a research report is labelled `primary`, `reference`, `secondary`, `low_value`
+  or `unknown`, together with the reason. The rules are deterministic and need no model or network.
+  - `primary`: government and intergovernmental domains, standards bodies, official project and runtime docs, and
+    the site of an organisation named in the question.
+- **Primary sources are read first.** Within the page budget, research jobs read primary pages, then reference,
+  unclassified, secondary and low-value pages, keeping search-rank interleaving within each type. Set
+  `RESEARCH_SOURCE_PREFERENCE=off` to keep plain rank order.
+- **The synthesis prompt prefers primary sources.** The model is told to cite a primary source whenever one supports
+  the claim.
+- **`source_quality` in every report** gives citations by source type and the primary share. The Markdown export and
+  the web app show it.
+
+Why: in benchmark Run 0 the system answered NIST SP 800-63B-4 correctly but cited a blog for every claim, although
+the NIST document had been read. See `docs/EVALS.md`.
+
 ## v0.6.0 — Crawl whole sites
 
 ### Added
