@@ -1,0 +1,22 @@
+{
+  "name": "evidence-search-crawlee",
+  "version": "0.6.0",
+  "description": "Bounded Crawlee (CheerioCrawler) site and inventory crawler behind a token-protected HTTP API; backs the gateway's crawl_site and crawl_inventory tools.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "private": true,
+  "main": "src/server.mjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@crawlee/cheerio": "3.18.2",
+    "@crawlee/core": "3.18.2",
+    "cheerio": "1.2.0",
+    "zod": "4.6.7"
+  }
+}

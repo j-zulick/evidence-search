@@ -3,7 +3,7 @@
 [![ci](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![node](https://img.shields.io/badge/node-24-green)
-![MCP](https://img.shields.io/badge/MCP-18%20tools-purple)
+![MCP](https://img.shields.io/badge/MCP-20%20tools-purple)
 
 **A self-hosted research engine whose citations can be re-checked later.**
 Search finds candidates; scraping produces evidence.
@@ -17,11 +17,11 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v0.5:** jobs can run up to three follow-up rounds on the gaps they find, and the plan can be previewed before a job
-  starts.
+- **New in v0.6:** a token-protected Crawlee service turns a whole site into structured records, with the same SSRF guard on every
+  hop and robots.txt respected.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 329 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 336 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -44,7 +44,7 @@ someone else, and offline.
   `node gateway/bin/verify-package.mjs report.tar publisher.pub.pem`. One edited byte, missing file or extra file fails.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
-- **MCP-native.** Claude, ChatGPT, Cursor or any MCP client can call the same 18 tools. Plain HTTP works too, and a
+- **MCP-native.** Claude, ChatGPT, Cursor or any MCP client can call the same 20 tools. Plain HTTP works too, and a
   Tavily-compatible `POST /search` lets existing agent frameworks use it as a search backend. CI checks it with the
   official `tavily-python` and `langchain-tavily` clients.
 - **Built to be exposed safely.** Per-client tokens and tool grants. SSRF protection on every hop, including browser
@@ -64,6 +64,7 @@ flowchart LR
   L --> N[Native fetch<br/>DNS-pinned, SSRF-guarded]
   L --> F[Firecrawl, optional]
   L --> CR[Camoufox render]
+  G --> CW[Crawlee crawler, optional<br/>many pages of one site, no AI]
   G --> J[Research jobs<br/>plan, search, read, synthesize]
   J --> E[(Evidence store<br/>hashes + WARC)]
   E --> V[verify_citation<br/>drift + NLI support]
@@ -131,6 +132,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 |---|---|
 | Search | `research_search` (routed + fused), `google_search`, `duckduckgo_search`, `research_profile_search` (papers / github), `plan_research` |
 | Read | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence` |
+| Crawl (optional, profile `crawl`) | `crawl_site` (catalogues, docs sections, listing sets), `crawl_inventory` (normalised vehicle listings with per-field provenance and VIN check digits) |
 | Research jobs | `research_start`, `research_progress`, `research_cancel`, `research_report`, `research_export` |
 | Evidence | `verify_citation`, `research_archive` (Wayback, opt-in) |
 | Ops | `research_status` (engine health, cooldowns, model mode, capabilities) |
@@ -139,7 +141,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 329 / 329 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 336 / 336 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -148,6 +150,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 | NLI support scorer on 48 hand-labeled claim/passage pairs | 97.9 % accuracy, **0 false "supported"** |
 | NLI on 300 VitaminC pairs (harder, out of domain) | 67 % (about 5 % false support), so it is used as a signal and never as a verdict on its own |
 | Tavily-compatible API with the official clients (`tavily-python` 0.8.5, `langchain-tavily` 0.2.18) | search, domain filters and raw content round-trip unchanged |
+| Crawlee crawler on a fixture dealer site (JSON-LD, microdata and plain-HTML listings; sold, call-for-price, missing VIN, duplicate, robots-disallowed and off-site links) | 108 / 108 fields correct, 12 / 12 tests |
 | Live Google route (resolves Google's opaque `/goto` links inside the browser) | real destination URLs, about 20 s per query by design |
 
 A benchmark kit against GPT Researcher, Open Deep Research, dzhng/deep-research and STORM is in [`bench/`](bench/).
@@ -163,6 +166,7 @@ gateway/                 Node 24 MCP/HTTP service (src/, test/, bin/verify-warc.
 app/                     web UI: dependency-free server + static client, replay demo, browser checks
 services/camoufox-reader Python: stealth Firefox for rendering and browser-only search routes
 services/nli-scorer      Python: CPU NLI cross-encoder for citation support (DeBERTa-v3, MIT)
+services/crawlee         Node: bounded Crawlee (Cheerio) crawler behind a token-protected API
 bench/                   benchmark questions, corpus, scorer, adapters, fault-injection proxy
 ops/monitor/             engine-health and citation-rot monitors (cron-friendly, exit 2 on alert)
 deploy/                  compose.yaml, SearXNG settings, .env.example, nginx snippet for the app
@@ -196,7 +200,7 @@ The one-page story (problem, decisions, what broke in production, results) is
 
 ## Status
 
-v0.5. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
+v0.6. It runs privately on a few small DigitalOcean droplets, serves MCP clients over HTTPS, and the web app runs
 behind a login. See [CHANGELOG.md](CHANGELOG.md).
 Roadmap: hosted multi-user mode (OAuth for MCP, per-user quotas), domain profiles (vehicle listings, company and role
 research), and the published benchmark.
