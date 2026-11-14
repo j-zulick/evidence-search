@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.0.0 — Ship it
+
+### Added
+- **Release images.** A `release` workflow runs on every v1+ tag and builds each service once (gateway, app,
+  crawlee for amd64 and arm64; nli-scorer and camoufox-reader for amd64). The images go to GHCR with an SPDX SBOM
+  and max-mode SLSA provenance. A Sigstore attestation is added once the repository is public.
+- **Deploy without building.** Compose images are versioned with `EVIDENCE_VERSION`, so upgrading or rolling back
+  is `docker compose pull && docker compose up -d --no-build` (`docs/DEPLOY.md`).
+- **`scripts/release-train.sh`.** Merges the stacked release PRs in order and publishes one GitHub Release per
+  version with its CHANGELOG notes. Read-only check by default, resumable, stops at the first problem, deletes
+  nothing.
+- **`--through vX.Y.Z`** on the release train stops after one version, so releases can ship one at a time.
+- **`scripts/release-notes.sh`.** Prints the CHANGELOG section for a version. A CI job checks that every version has
+  notes.
+
+### Fixed
+- The camoufox-reader image build no longer fails when GitHub's unauthenticated API rate limit is hit during
+  `camoufox fetch`. An optional build secret is used for that step only and is not kept in the image, and the step
+  retries.
+
 ## v0.9.0 — Remote-ready
 
 ### Added

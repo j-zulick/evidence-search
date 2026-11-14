@@ -65,6 +65,10 @@ candidates for a model pass. This removes the dependency on Firecrawl's crawl en
 
 ## Research jobs
 
+Every page a job reads is saved as WARC/1.1: the exact HTTP response bytes (with allow-listed headers) when the page
+was read over plain HTTP, the cleaned text the model saw, and a metadata record. `page_changes` later diffs a saved
+source against the live page, paragraph by paragraph.
+
 Before reading, candidate pages are ordered by **source type**, then by search rank. The types are primary
 (government, standards, official docs, or the organisation named in the question), reference (encyclopedias,
 lifecycle trackers), unclassified, secondary (blogs, forums) and low-value (dictionaries, video, social). The same
@@ -106,6 +110,9 @@ holds a gateway client of its own, granted only the job tools, and the token nev
 
 - **Clients.** Each client has a bearer token. Only its SHA-256 is stored. Each client also has an explicit tool
   list and a per-minute rate limit. Host and Origin headers are validated (DNS-rebinding protection).
+- **OAuth (optional).** For remote MCP the gateway is an OAuth 2.1 resource server: RFC 9728 metadata, JWT access
+  tokens verified against the issuer's JWKS, audience-bound to this resource, and scopes mapped to tool grants. Each
+  subject gets an opaque client id, so jobs and limits are per user ([REMOTE-MCP.md](REMOTE-MCP.md)).
 - **Containers.** Read-only root filesystems, `cap_drop: ALL`, `no-new-privileges`, non-root users, and service
   ports bound to localhost or a private network.
 - **Egress.** Each service applies the SSRF policy itself. In production, host firewall rules also block the
@@ -114,4 +121,6 @@ holds a gateway client of its own, granted only the job tools, and the token nev
   into a tool call or a URL fetch, and quotes are checked mechanically.
 - **Observability.** OpenTelemetry spans carry only allow-listed metadata (tool, engine, tier, durations,
   hashed client id). They never include query text, URL paths or page text. A log-scan script checks the
-  deployed containers for secrets and page text.
+  deployed containers for secrets and page text. Compose profile `observability` adds Jaeger v2 to view them.
+- **Supply chain.** Release images are built once in CI, with an SBOM and SLSA provenance; dependencies are
+  pinned, Dependabot keeps them current, and CodeQL and gitleaks run on every push ([DEPLOY.md](DEPLOY.md)).

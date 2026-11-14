@@ -95,6 +95,18 @@ jobs:
         working-directory: bench
         run: python -m unittest tests/test_bench.py
 
+  release-notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every CHANGELOG version has notes and a title; scripts parse
+        run: |
+          bash -n scripts/release-train.sh scripts/release-notes.sh
+          for v in $(grep -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | cut -c4-); do
+            t=$(bash scripts/release-notes.sh --title "$v"); n=$(bash scripts/release-notes.sh "$v" | wc -l)
+            echo "$t ($n lines)"; [ "$n" -gt 2 ] || { echo "empty notes for $v"; exit 1; }
+          done
+
   docker:
     runs-on: ubuntu-latest
     strategy:
@@ -104,7 +116,39 @@ jobs:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
-        with: { context: "${{ matrix.image }}", push: false }
+        with:
+          context: "${{ matrix.image }}"
+          push: false
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
+
+  # Same matrix as release.yml, without pushing: proves every release image (incl. arm64) builds before a tag.
+  # Runs on release branches (v1.*) and main only, since the arm64 builds are slow under emulation.
+  release-images:
+    if: ${{ github.event_name == 'push' && (startsWith(github.ref_name, 'v1.') || github.ref_name == 'main') }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: gateway, context: gateway, platforms: "linux/amd64,linux/arm64" }
+          - { name: app, context: app, platforms: "linux/amd64,linux/arm64" }
+          - { name: crawlee, context: services/crawlee, platforms: "linux/amd64,linux/arm64" }
+          - { name: nli-scorer, context: services/nli-scorer, platforms: "linux/amd64" }
+          - { name: camoufox-reader, context: services/camoufox-reader, platforms: "linux/amd64" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: ${{ matrix.platforms }}
+          push: false
+          sbom: true
+          provenance: mode=max
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
 
   secrets:
     runs-on: ubuntu-latest
