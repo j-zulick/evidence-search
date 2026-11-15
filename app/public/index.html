@@ -102,6 +102,7 @@
             <option value="3">3 · two follow-up rounds</option>
           </select>
           <button type="button" id="plan-btn" class="ghost">Preview plan</button>
+          <button type="button" id="grounded-btn" class="ghost" title="Ask Gemini with Grounding with Google Search. Shown as Google returns it, separately from the verified report.">Ask Google (grounded)</button>
           <button type="submit" id="start-btn" class="primary">Research</button>
         </div>
         <div id="plan" class="plan" hidden aria-live="polite">
@@ -125,6 +126,15 @@
       </div>
       <div id="usage" class="usage"></div>
       <ol id="log" class="log" aria-live="polite" aria-label="Progress" tabindex="0"></ol>
+    </section>
+
+    <section id="grounded" class="grounded" hidden aria-labelledby="grounded-h">
+      <div class="head"><h2 id="grounded-h">Google-grounded answer</h2><span class="pill">Gemini · Grounding with Google Search</span></div>
+      <p class="small muted">Shown exactly as returned. Not checked by Evidence Search: use <strong>Research</strong> for quotes verified against saved copies.</p>
+      <p id="grounded-answer" class="summary"></p>
+      <ol id="grounded-sources" class="sources"></ol>
+      <iframe id="grounded-suggestions" title="Google Search Suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" hidden></iframe>
+      <p id="grounded-meta" class="muted small"></p>
     </section>
 
     <section id="report" class="report" hidden aria-labelledby="report-h">

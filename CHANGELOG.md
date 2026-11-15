@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.4.0 — Google-grounded
+
+### Added
+- **Google-grounded answers beside the verified report.** In the web app, **Ask Google (grounded)** sends the question
+  to Gemini with Grounding with Google Search and shows the answer, its sources and Google's Search Suggestions exactly
+  as returned, in a panel of its own. The Evidence Search report stays separate, so a reader can compare a fast,
+  broad answer with one whose every claim is matched to a saved quote.
+- `grounded_answer` (over `/v1/call`, for clients you grant it to): answer, sources, text-to-source links, search
+  queries, Search Suggestions HTML and queries used. `research_status.google_grounded` shows model and daily usage.
+- **Query caps:** `RESEARCH_GROUNDING_DAILY_QUERY_CAP` (billed searches per UTC day) and
+  `RESEARCH_GROUNDING_MAX_QUERIES_PER_REQUEST`. In the web app a grounded answer also counts against the per-user
+  daily search limit.
+- `docs/GROUNDING.md`: setup, cost, and how each requirement of the Gemini API grounding terms is met.
+
+### By design
+- Grounded results are not stored, crawled, archived, analyzed, ranked or fed into research jobs, and the tool is not
+  registered on MCP, because the Gemini API terms for grounding forbid those uses. Off unless `GEMINI_API_KEY` is set.
+- `scripts/release-check.mjs` counts MCP tools only, so the README's MCP count stays 28.
+
 ## v1.3.0 — Any model
 
 ### Added

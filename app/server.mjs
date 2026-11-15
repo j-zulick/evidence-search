@@ -1,10 +1,11 @@
 // Evidence Search web app: a thin, dependency-free server in front of the gateway.
 // The browser never sees the gateway token. All gateway calls go through /v1/call with a dedicated client id
-// whose grants are limited to the job tools below (v1.2: plus the `search` tool for the search page). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
+// whose grants are limited to the job tools below (v1.2: plus the `search` tool for the search page; v1.4: plus `grounded_answer` when Gemini grounding is on). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { randomBytes } from 'node:crypto';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const JOB = /^rj_[a-f0-9]{24}$/;
@@ -19,7 +20,7 @@ const STATIC = {
   '/favicon.ico': ['favicon.svg', 'image/svg+xml'],
 };
 export const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
@@ -88,7 +89,11 @@ export class GatewayClient {
   }
 }
 
-export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = join(HERE, 'public'), maxBody = 16384, limits = new UserLimits() }) {
+// v1.4: Google's Search Suggestions HTML for a grounded answer is shown in its own frame (it carries inline styles,
+// which the app's CSP forbids). It is held in memory only until the asker's browser loads it once, or 10 minutes.
+export const SUGGESTIONS_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = join(HERE, 'public'), maxBody = 16384, limits = new UserLimits(), now = () => Date.now() }) {
+  const suggestions = new Map();   // id -> { html, expires }
   const files = Object.fromEntries(Object.entries(STATIC).map(([p, [f, t]]) => [p, [readFileSync(join(staticDir, f)), t]]));
   const send = (res, code, data, extra = {}) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
@@ -163,6 +168,28 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
         if (question.length < 5 || question.length > 2000) return send(res, 400, { status: 'invalid_objective' });
         const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
         return fromGateway(res, await gateway.call('plan_research', { question }));
+      }
+      if (path === '/api/grounded') {   // v1.4: Google-grounded answer, shown verbatim beside the report
+        if (req.method !== 'POST') return send(res, 405, { status: 'method_not_allowed' });
+        if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+        const b = await readJSON(req);
+        const question = typeof b.objective === 'string' ? b.objective.trim() : '';
+        if (question.length < 5 || question.length > 2000) return send(res, 400, { status: 'invalid_objective' });
+        const over = limits.take(req, 'search'); if (over) return send(res, 429, over);   // a grounded answer counts as a search
+        const r = await gateway.call('grounded_answer', { question });
+        if (r?.error) return fromGateway(res, r);
+        const { search_suggestions_html: html, ...rest } = r;
+        for (const [k, v] of suggestions) if (v.expires < now()) suggestions.delete(k);
+        let suggestions_url = null;
+        if (html && suggestions.size < 200) { const sid = randomBytes(16).toString('hex'); suggestions.set(sid, { html, expires: now() + 600000 }); suggestions_url = 'api/grounded/suggestions/' + sid; }
+        return send(res, 200, { ...rest, suggestions_url });
+      }
+      const sm = /^\/api\/grounded\/suggestions\/([a-f0-9]{32})$/.exec(path);
+      if (sm && req.method === 'GET') {
+        const v = suggestions.get(sm[1]); suggestions.delete(sm[1]);
+        if (!v || v.expires < now()) return send(res, 404, { status: 'not_found' });
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'Content-Security-Policy': SUGGESTIONS_CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+        return res.end('<!doctype html><meta charset="utf-8"><base target="_blank">' + v.html);
       }
       const m = /^\/api\/jobs(?:\/([^/]+))?(?:\/(events|cancel|report|verify|export))?$/.exec(path);
       if (!m) return send(res, 404, { status: 'not_found' });

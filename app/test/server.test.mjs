@@ -18,6 +18,7 @@ function fakeGateway({ authFail = false } = {}) {
       }
       if (tool === 'research_report') return { status: 'ok', report: { summary: 'S', findings: [] } };
       if (tool === 'plan_research') return { status: 'ok', planner: 'local', queries: ['q1', 'q2'] };
+      if (tool === 'grounded_answer') return { status: 'ok', engine: 'google_grounded', answer: 'A.', sources: [{ index: 0, title: 't', uri: 'https://example.org/' }], search_suggestions_html: '<style>a{color:red}</style><a href="https://www.google.com/search?q=x">x</a>', queries_used: 1 };
       if (tool === 'research_cancel') return { status: 'ok', cancel_state: 'requested' };
       if (tool === 'verify_citation') return { status: 'ok', drift: 'unchanged', quote: { status: 'present_at_locator' } };
       if (tool === 'research_export') return args.format === 'docx' || args.format === 'package' ? { status: 'ok', encoding: 'base64', content: Buffer.from('PK-docx').toString('base64') } : { status: 'ok', encoding: 'utf8', content: '# Report' };
@@ -190,4 +191,30 @@ test('per-user limits: public mode counts anonymous visitors per IP (X-Real-IP o
   assert.equal(untrusted.user(req('10.0.0.9', '203.0.113.5')), 'ip:10.0.0.9', 'X-Real-IP ignored unless trusted');
   assert.equal(new UserLimits({ header: 'x-remote-user' }).user({ headers: { 'x-remote-user': 'bad name<script>' }, socket: {} }), 'default', 'odd user names are not trusted');
   assert.throws(() => UserLimits.fromEnv({ APP_DAILY_SEARCHES: '-1' }), /invalid_app_limits/);
+});
+
+test('v1.4 grounded answer: verbatim pass-through, suggestions served once in their own frame with a narrow CSP', async t => {
+  const gw = fakeGateway(); const { base, post } = await serve(t, gw);
+  assert.equal((await fetch(base + '/api/grounded', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"objective":"hello there"}' })).status, 403);
+  assert.equal((await post('/api/grounded', { objective: 'hi' })).status, 400);
+  const r = await post('/api/grounded', { objective: 'When did the trail reopen?' });
+  assert.equal(r.status, 200);
+  const g = await r.json();
+  assert.deepEqual(gw.calls.at(-1), { tool: 'grounded_answer', args: { question: 'When did the trail reopen?' } });
+  assert.equal(g.answer, 'A.'); assert.ok(!('search_suggestions_html' in g)); assert.match(g.suggestions_url, /^api\/grounded\/suggestions\/[a-f0-9]{32}$/);
+  const s = await fetch(base + '/' + g.suggestions_url);
+  assert.equal(s.status, 200); assert.match(s.headers.get('content-security-policy'), /style-src 'unsafe-inline'/); assert.doesNotMatch(s.headers.get('content-security-policy'), /script-src/);
+  assert.match(await s.text(), /<style>a\{color:red\}<\/style>/);
+  assert.equal((await fetch(base + '/' + g.suggestions_url)).status, 404, 'served once, then forgotten');
+  assert.match(SECURITY_HEADERS['Content-Security-Policy'], /frame-src 'self'/);
+});
+
+test('v1.4 grounded answer counts against the per-user search limit', async t => {
+  const gw = fakeGateway(); const srv = createApp({ gateway: gw, pollMs: 5, pingMs: 1000, limits: new UserLimits({ searches: 1 }) });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close());
+  const post = body => fetch(`http://127.0.0.1:${srv.address().port}/api/grounded`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'evidence-search' }, body: JSON.stringify(body) });
+  assert.equal((await post({ objective: 'When did the trail reopen?' })).status, 200);
+  const over = await post({ objective: 'When did the trail reopen?' });
+  assert.equal(over.status, 429); assert.equal((await over.json()).status, 'user_quota_exceeded');
+  assert.equal(gw.calls.filter(c => c.tool === 'grounded_answer').length, 1);
 });
