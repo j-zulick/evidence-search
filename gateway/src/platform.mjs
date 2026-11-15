@@ -27,6 +27,7 @@ import { isPublicURL } from './url-guard.mjs';
 import { applyModelMode } from './model-mode.mjs';
 import { VERSION } from './version.mjs';
 import { createGrounding } from './gemini-grounding.mjs';
+import { GeoTracker, geoSetShape } from './geo-tracker.mjs';
 import { crawlToolSchemas, crawlToolDescriptions, CrawlClient, crawlPolicyFromEnv } from './crawl-tools.mjs';
 
 export const descriptions = {
@@ -45,6 +46,9 @@ export const descriptions = {
   ...jobDescriptions,
   ...crawlToolDescriptions,
   grounded_answer: 'Ask Gemini with Grounding with Google Search and return the grounded answer verbatim: text, sources, text-to-source links and the Search Suggestions HTML. For display to the person who asked (web app). Must be shown unmodified with its Search Suggestions; never cached, crawled, analyzed or rewritten. Not available over MCP. Needs GEMINI_API_KEY.',
+  geo_track_run: 'Run a search-visibility check for a tracked set: a target domain, optional competitors, up to 50 queries and up to 20 target pages. Searches each query with the gateway engines, records target and competitor ranks and the top domains, and flags tracked pages whose content changed since the previous run. Pass set to create or update it, or name to re-run a saved set. Runs are kept per client for geo_report.',
+  serp_features: 'Google results-page features for one query as data: whether an AI Overview showed and which sources it cited, People Also Ask questions and who answers them, the featured snippet owner, local pack, knowledge panel, top stories, videos, shopping, discussions, ads and related searches, plus the organic ranks. With target_domain, says whether that domain is cited in the AI Overview, owns the snippet or PAA answers. samples (1-3) repeats the query and reports a trigger rate, since AI Overviews vary. Uses the SerpApi or Serper key (billed, daily caps); without one, the browser route reports presence only.',
+  geo_report: 'Report a tracked set over its recent runs: visibility (share of queries where the domain ranks in the top results), share of voice, average rank, competitor comparison and tracked-page changes, as Markdown or CSV.',
   map_site: 'List the pages of one public site (sitemap and link discovery via the self-hosted Firecrawl) without reading them: URLs with titles where known, same hostname only. Optional search ranks URLs by relevance to a phrase. Use it to find the right page before read_page, or to scope crawl_site. Needs Firecrawl.',
   read_page: 'Read bounded public HTML/text, PDF or PNG/JPEG OCR without a model. PDF/OCR extraction is automatic when available. Use render=true explicitly for JavaScript pages; renderer permits same-origin public GET resources only. Inspect coverage/truncation and OCR limitations. Private addresses, credentials and nonstandard ports are blocked.',
 };
@@ -62,6 +66,9 @@ export const toolSchemas = {
   ...jobSchemas,
   ...Object.fromEntries(Object.entries(crawlToolSchemas(z)).map(([k, shape]) => [k, z.object(shape).strict()])),
   grounded_answer: z.object({ question: z.string().trim().min(3).max(4000) }).strict(),
+  geo_track_run: z.object({ set: geoSetShape(z).optional(), name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/).optional() }).strict().refine(v => Boolean(v.set) !== Boolean(v.name), 'pass exactly one of set or name'),
+  serp_features: z.object({ query: z.string().trim().min(1).max(300), language: z.string().regex(/^[a-z]{2}$/).default('en'), country: z.string().regex(/^[a-z]{2}$/).optional(), device: z.enum(['desktop', 'mobile']).default('desktop'), samples: z.number().int().min(1).max(3).default(1), target_domain: z.string().toLowerCase().regex(/^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/).optional(), prefer: z.enum(['auto', 'free']).default('auto') }).strict(),
+  geo_report: z.object({ name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/), format: z.enum(['markdown', 'csv']).default('markdown'), runs: z.number().int().min(1).max(100).default(10) }).strict(),
   map_site: z.object({ url: z.string().url().max(2048), search: z.string().min(2).max(200).optional(), limit: z.number().int().min(1).max(500).default(100) }).strict(),
   read_page: z.object({ url: z.string().min(1).max(4096), start_char: z.number().int().min(0).max(2097152).default(0), max_chars: z.number().int().min(100).max(12000).default(6000), render:z.boolean().default(false), include_raw: z.boolean().default(false).describe('Also return the exact response bytes (base64, ≤ 2 MB; plain HTTP reads only). Used for WARC capture.') }).strict(),
 };
@@ -80,6 +87,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   const firecrawl=createFirecrawl(env); const camoufox=createCamoufox(env); const planner=createPlanner(env); const clearance=createClearance(env); const googleDirect=createGoogleDirect(env, clearance); const google=createGoogleSearch(env, googleDirect); const ddgDirect=createDdgDirect(env); const router=createEngineRouter({ env, search, google, ddg: ddgDirect }); const tracer=new Tracer({ policy: telemetryPolicy(env) }); const profiles=env.RESEARCH_PROFILES_ENABLED === 'false' ? null : new ResearchProfiles({ policy: profilePolicy(env) });
   // v0.6: Crawlee crawl tools exist only when CRAWLEE_URL points at services/crawlee; otherwise they are not registered over MCP.
   const grounding = createGrounding(env, groundingFetch ? { fetchImpl: groundingFetch } : {});
+  const geo = env.RESEARCH_GEO_ENABLED === 'false' ? null : new GeoTracker({ root });
   const crawlPolicy = crawlPolicyFromEnv(env); const crawler = crawlPolicy && new CrawlClient({ policy: crawlPolicy });
   const jobs = env.RESEARCH_JOBS_ENABLED === 'false' ? null : createResearchJobs({ env, call: (c, n, a, s) => call(c, n, a, s), modelSummary });
   if (jobs && env.RESEARCH_STATE_DIR) { try { jobs.init(); } catch {} }   // run startup recovery when a state dir is configured
@@ -122,13 +130,23 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
         return r.error ? { status: r.error, error: true, ...(r.reason ? { reason: r.reason } : {}), ...(r.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) } : r;
       }
       if (name === 'grounded_answer') return grounding ? await grounding.answer(args, { signal }) : { status: 'grounding_disabled', error: true };
+      if (name === 'geo_track_run') {
+        if (!geo) return { status: 'geo_disabled', error: true };
+        const page = pageFor(clientID);
+        const search = (a, s) => router.search(searchSchema.parse(a), clientID, s);
+        const read = async (url, s) => { if (!(await isPublicURL(url))) throw Object.assign(Error('blocked_url'), { code: 'blocked_url' }); return page.reader.read(url, s, { allowLargeText: true }); };
+        const features = (a, s) => google.serpFeatures(a, { signal: s });
+        return await geo.run(clientID, args, { search, read, features, signal });
+      }
+      if (name === 'serp_features') return await google.serpFeatures(args, { signal });
+      if (name === 'geo_report') return geo ? geo.report(clientID, args) : { status: 'geo_disabled', error: true };
       if (name === 'plan_research') return planner ? await planner.plan(args.question, { signal }) : { status: 'planner_disabled', error: true };
       if (name === 'duckduckgo_search') return ddgDirect ? await ddgDirect.search(args, { signal }) : { status: 'engine_unavailable', error: true };
       if (name === 'google_search') return await google.search(args, { signal });
       if (name === 'compare_search') return await compareSearch({ args, google, signal, searchOthers: (a, s) => a.engines ? router.search(searchSchema.parse(a), clientID, s) : search.search(searchSchema.parse(a), clientID, s) });
       if (name === 'research_profile_search') return profiles ? await profiles.search(args) : { status: 'profiles_disabled', error: true };
       if (name === 'research_search') return await router.search(args, clientID, signal);
-      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, google_grounded: grounding?.status() || { enabled: false }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken) } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
+      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, google_grounded: grounding?.status() || { enabled: false }, geo_tracker: { enabled: Boolean(geo) }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken) } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
       const page = pageFor(clientID);
       if (name === 'search_and_read') {
         const { num_read, max_chars, ...searchArgs } = args;

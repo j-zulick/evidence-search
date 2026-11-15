@@ -10,6 +10,7 @@
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { cleanUrl, urlKey, unwrapGoogleUrl, GoogleLinkCache } from './google-results.mjs';
+import { featuresFromSerpApi, featuresFromSerper, featuresFromLeftOut, domainView, combineSamples, rawHash } from './serp-features.mjs';
 
 const TBS = { day: 'qdr:d', week: 'qdr:w', month: 'qdr:m', year: 'qdr:y' };
 const PROVIDERS = ['browser', 'serper', 'serpapi'];
@@ -50,6 +51,16 @@ export function normalizeOrganic(items, { num = 10, offset = 0 } = {}) {
   return out;
 }
 
+// Shared JSON GET/POST for the SERP API providers, with the same status mapping as search().
+async function getJson(fetchImpl, url, init, signal, ms) {
+  let res;
+  try { res = await fetchImpl(url, { redirect: 'error', ...init, signal: AbortSignal.any([AbortSignal.timeout(ms), ...(signal ? [signal] : [])]) }); }
+  catch { return { status: signal?.aborted ? 'cancelled' : 'transport_error' }; }
+  if (res.status === 401 || res.status === 403) return { status: 'auth_failed' };
+  if (res.status === 429 || res.status === 402) return { status: 'quota_exhausted' };
+  if (!res.ok) return { status: 'provider_error', http: res.status };
+  try { return { status: 'ok', json: await res.json() }; } catch { return { status: 'bad_response' }; }
+}
 export class SerperProvider {
   constructor({ key, endpoint, fetchImpl = fetch }) { this.name = 'serper'; this.key = key; this.endpoint = endpoint; this.fetch = fetchImpl; }
   get configured() { return Boolean(this.key); }
@@ -65,6 +76,11 @@ export class SerperProvider {
     if (!res.ok) return { status: 'provider_error', http: res.status };
     let j; try { j = await res.json(); } catch { return { status: 'bad_response' }; }
     return { status: 'ok', results: normalizeOrganic(j.organic, { num, offset: (page - 1) * num }), left_out: leftOut(j, ['answerBox', 'peopleAlsoAsk', 'knowledgeGraph', 'topStories', 'aiOverview', 'ads']) };
+  }
+  // v1.5: the full SERP JSON for serp-features.mjs (one billed query).
+  async raw({ query, language, country }, { signal } = {}) {
+    if (!this.key) return { status: 'not_configured' };
+    return getJson(this.fetch, this.endpoint, { method: 'POST', headers: { 'x-api-key': this.key, 'content-type': 'application/json' }, body: JSON.stringify({ q: query, num: 10, hl: language, ...(country ? { gl: country } : {}) }) }, signal, 20000);
   }
 }
 
@@ -85,6 +101,22 @@ export class SerpApiProvider {
     let j; try { j = await res.json(); } catch { return { status: 'bad_response' }; }
     if (j.error && !Array.isArray(j.organic_results)) return { status: /run out|limit|exceed/i.test(j.error) ? 'quota_exhausted' : /no results/i.test(j.error) ? 'ok' : 'provider_error', results: [] };
     return { status: 'ok', results: normalizeOrganic(j.organic_results, { num, offset: (page - 1) * num }), left_out: leftOut(j, ['ai_overview', 'ads', 'answer_box', 'related_questions', 'knowledge_graph', 'top_stories', 'shopping_results']) };
+  }
+  // v1.5: the full SERP JSON for serp-features.mjs (one billed query, never cached by SerpApi).
+  async raw({ query, language, country, device }, { signal } = {}) {
+    if (!this.key) return { status: 'not_configured' };
+    const u = new URL(this.endpoint);
+    for (const [k, v] of Object.entries({ engine: 'google', q: query, api_key: this.key, hl: language, num: '10', no_cache: 'true', ...(country ? { gl: country } : {}), ...(device ? { device } : {}) })) u.searchParams.set(k, v);
+    const r = await getJson(this.fetch, u.href, { headers: { accept: 'application/json' } }, signal, 30000);
+    if (r.status === 'ok' && r.json?.error && !Array.isArray(r.json.organic_results)) return { status: /run out|limit|exceed/i.test(r.json.error) ? 'quota_exhausted' : /no results/i.test(r.json.error) ? 'ok' : 'provider_error', json: r.json };
+    return r;
+  }
+  // v1.5: SerpApi returns some AI Overviews as a page_token to fetch separately (a second billed query).
+  async aiOverview(pageToken, { signal } = {}) {
+    if (!this.key || !/^[A-Za-z0-9_\-=.]{8,4000}$/.test(pageToken || '')) return { status: 'invalid_arguments' };
+    const u = new URL(this.endpoint);
+    for (const [k, v] of Object.entries({ engine: 'google_ai_overview', page_token: pageToken, api_key: this.key })) u.searchParams.set(k, v);
+    return getJson(this.fetch, u.href, { headers: { accept: 'application/json' } }, signal, 30000);
   }
 }
 const leftOut = (j, keys) => Object.fromEntries(keys.filter(k => j?.[k] && (Array.isArray(j[k]) ? j[k].length : true)).map(k => [k, Array.isArray(j[k]) ? j[k].length : 1]));
@@ -165,6 +197,58 @@ export class GoogleSearch {
     return { status: !order.length ? 'engine_unavailable' : signal?.aborted ? 'cancelled' : (last?.status === 'daily_limit' ? 'daily_limit' : 'engine_unavailable'), error: true, engine: 'google', query: args.query, results: [], attempts,
       ...(attempts.find(a => a.retry_after_s) ? { retry_after_s: Math.min(...attempts.filter(a => a.retry_after_s).map(a => a.retry_after_s)) } : {}),
       hint: order.length ? 'Every Google provider is cooling down or out of budget. Retry later, or add a SERP API key (docs/SEARCH.md).' : 'No Google provider is configured.' };
+  }
+
+  // v1.5: SERP features for one query (AI Overview with citations, PAA, featured snippet and the rest), optionally
+  // sampled up to 3 times. SERP API providers only, in order serpapi → serper (every look is a billed query against the
+  // same daily caps as search()); with prefer='free' or no API budget, the browser route gives presence only.
+  // args: { query, language='en', country, device='desktop'|'mobile', samples=1, target_domain, prefer='auto'|'free' }
+  async serpFeatures(input, { signal } = {}) {
+    const args = { query: String(input.query || '').trim().slice(0, 300), language: /^[a-z]{2}$/.test(input.language || '') ? input.language : 'en',
+      country: /^[a-z]{2}$/.test(input.country || '') ? input.country : null, device: input.device === 'mobile' ? 'mobile' : null,
+      samples: Math.min(3, Math.max(1, input.samples ?? 1)), target: typeof input.target_domain === 'string' ? input.target_domain.toLowerCase() : null };
+    if (!args.query) return { status: 'invalid_arguments', error: true };
+    const apis = input.prefer === 'free' ? [] : ['serpapi', 'serper'].filter(p => this.providers[p].configured && typeof this.providers[p].raw === 'function');
+    const snaps = [], attempts = [];
+    for (let i = 0; i < args.samples && !signal?.aborted; i++) {
+      let snap = null;
+      for (const p of apis) {
+        if (this.usage.used(p) >= this.limitFor(p)) { attempts.push({ provider: p, status: 'daily_limit' }); continue; }
+        this.usage.add(p);
+        const r = await this.providers[p].raw(args, { signal });
+        attempts.push({ provider: p, status: r.status });
+        if (r.status !== 'ok') { if (r.status === 'cancelled') break; continue; }
+        const j = r.json || {};
+        let followUp = null;
+        if (p === 'serpapi' && j.ai_overview?.page_token && !j.ai_overview.references) {
+          if (this.usage.used(p) < this.limitFor(p)) {
+            this.usage.add(p);
+            const f = await this.providers.serpapi.aiOverview(j.ai_overview.page_token, { signal });
+            attempts.push({ provider: p, status: f.status, step: 'ai_overview_follow_up' });
+            if (f.status === 'ok' && f.json?.ai_overview) { j.ai_overview = f.json.ai_overview; followUp = rawHash(f.json); }
+          } else attempts.push({ provider: p, status: 'daily_limit', step: 'ai_overview_follow_up' });
+        }
+        snap = { ...(p === 'serpapi' ? featuresFromSerpApi(j) : featuresFromSerper(j)), raw_sha256: rawHash(r.json || {}), ...(followUp ? { ai_overview_raw_sha256: followUp } : {}) };
+        break;
+      }
+      if (!snap && (input.prefer === 'free' || !apis.length || attempts.every(a => a.status === 'daily_limit' || a.status === 'auth_failed' || a.status === 'quota_exhausted'))) {
+        if (i > 0) break;   // the browser route is paced; one presence-only look is enough
+        const r = await this.search({ query: args.query, language: args.language, country: args.country, prefer: 'free', fresh: true }, { signal });
+        attempts.push({ provider: 'browser', status: r.status });
+        if (r.status === 'ok' || r.status === 'no_results') snap = featuresFromLeftOut(r.left_out || {}, r.results || []);
+      }
+      if (!snap) break;
+      snap.captured_at = new Date(this.now()).toISOString();
+      snaps.push(snap);
+    }
+    if (!snaps.length) return { status: signal?.aborted ? 'cancelled' : 'engine_unavailable', error: true, query: args.query, attempts,
+      hint: apis.length ? 'SERP API providers are out of budget or failing; see attempts.' : 'SERP features need RESEARCH_GOOGLE_SERPAPI_KEY (recommended: AI Overview citations) or RESEARCH_GOOGLE_SERPER_KEY. The browser route gives presence only.' };
+    const last = snaps.at(-1);
+    return { status: 'ok', query: args.query, language: args.language, country: args.country, device: args.device || 'desktop',
+      provider: last.provider, coverage: last.coverage, ...(args.target ? { target_domain: args.target, target: domainView(last, args.target) } : {}),
+      summary: combineSamples(snaps, args.target), snapshots: snaps, attempts,
+      notes: ['SERP features come from the SERP API response, not from a page Evidence Search read; raw_sha256 identifies the exact response.',
+        last.coverage === 'presence_only' ? 'Browser route: which blocks were shown, not what they cited. Add a SerpApi key for AI Overview citations.' : null].filter(Boolean) };
   }
 }
 

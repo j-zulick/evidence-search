@@ -3,7 +3,7 @@
 [![ci](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![node](https://img.shields.io/badge/node-24-green)
-![MCP](https://img.shields.io/badge/MCP-28%20tools-purple)
+![MCP](https://img.shields.io/badge/MCP-31%20tools-purple)
 
 **A self-hosted research engine whose citations can be re-checked later.**
 Search finds candidates; scraping produces evidence.
@@ -17,12 +17,13 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v1.4:** a Google-grounded answer (Gemini with Grounding with Google Search) shown as Google returns it,
-  next to the verified report, with daily query caps ([docs/GROUNDING.md](docs/GROUNDING.md)). v1.3 added any model
-  through OpenRouter ([docs/MODELS.md](docs/MODELS.md)).
+- **New in v1.5:** search visibility for SEO/GEO work. `serp_features` splits Google results into traditional pages and
+  AI Overview pages, shows which sources the AI Overview cited, and who owns the snippet and People Also Ask answers;
+  the GEO tracker follows ranks and AI Overview citation share for a site and its competitors over time
+  ([docs/GEO.md](docs/GEO.md)). v1.4 added Google-grounded answers and v1.3 any model through OpenRouter.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 421 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 439 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -51,7 +52,7 @@ someone else, and offline.
   `node gateway/bin/verify-package.mjs report.tar publisher.pub.pem`. One edited byte, missing file or extra file fails.
 - **A web app to watch it work.** Live progress, every citation shown as the exact quote, and a **Re-check live**
   button that runs the integrity, drift and support checks on that citation and shows the result as badges.
-- **MCP-native, remote-ready.** Claude, ChatGPT, Cursor or any MCP client can call the same 28 tools (or only the five simple ones). Remote clients can
+- **MCP-native, remote-ready.** Claude, ChatGPT, Cursor or any MCP client can call the same 31 tools (or only the five simple ones). Remote clients can
   sign in with **OAuth 2.1**: the gateway is a resource server with RFC 9728 metadata, verifies JWT access tokens
   against your identity provider, and maps scopes to tool grants ([docs/REMOTE-MCP.md](docs/REMOTE-MCP.md)).
   Plain HTTP works too, and a Tavily-compatible `POST /search` lets existing agent frameworks use it as a
@@ -161,6 +162,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 | Research jobs | `research_start`, `research_progress`, `research_cancel`, `research_report`, `research_export` |
 | Evidence | `verify_citation`, `page_changes` (paragraph diff of a saved source against the live page), `research_archive` (Wayback, opt-in) |
 | Ops | `research_status` (engine health, cooldowns, Google providers and budgets, model mode, capabilities) |
+| Search visibility (v1.5) | `serp_features` (AI Overview citations, PAA, snippet and other SERP blocks as data; traditional vs AI Overview segments), `geo_track_run`, `geo_report` (ranks, share of voice and AI Overview citation share over time) |
 | Web app only, not MCP (v1.4) | `grounded_answer` (Gemini with Grounding with Google Search, shown verbatim; see [docs/GROUNDING.md](docs/GROUNDING.md)) |
 
 Every client has its own token, tool list and optional daily limits (`gateway/bin/clients.mjs`); `GET /v1/usage` shows a
@@ -170,7 +172,7 @@ client its usage.
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 421 / 421 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 439 / 439 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -234,6 +236,9 @@ The one-page story (problem, decisions, what broke in production, results) is
   `research` needs a model endpoint.
 - **Shared, not hosted.** Per-client and per-user daily limits make it safe to share with a team or a small public demo,
   but there is no sign-up, billing or admin web UI; clients are managed with a script.
+- **SERP features need a SERP API key for citations.** Without SerpApi (or Serper), `serp_features` can only say which
+  blocks Google showed, not what the AI Overview cited. Each look is a billed query, and AI Overviews vary, so rates
+  from a few looks are estimates.
 - **Grounded answers are shown, not verified.** The Google-grounded panel is Gemini's answer as returned. The Gemini
   API terms forbid crawling, storing or analyzing grounded results, so its sources are not checked the way the
   Evidence Search report's are, and it is not available to MCP clients.

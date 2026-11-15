@@ -12,6 +12,7 @@ export const SCOPE_TOOLS = Object.freeze({
   'research:jobs': ['research_start', 'research_progress', 'research_cancel', 'research_report', 'research_export'],
   'research:evidence': ['verify_citation', 'page_changes', 'research_archive'],
   'research:crawl': ['crawl_site', 'crawl_inventory'],
+  'research:geo': ['geo_track_run', 'geo_report', 'serp_features'],
 });
 
 export class OAuthError extends Error { constructor(code, description) { super(code); this.code = code; this.description = description || code; } }
