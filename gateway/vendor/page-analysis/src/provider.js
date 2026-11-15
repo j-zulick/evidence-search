@@ -20,11 +20,12 @@ export class Provider {
     const c = this.config;
     const body = { model: c.model, messages: this.messages(page, question, intent, budget, repair), stream: false, [c.tokenField]: c.maxCompletionTokens };
     if (c.reasoningEffort) body.reasoning_effort = c.reasoningEffort;
+    if (c.extras?.body) Object.assign(body, c.extras.body);
     if (c.format === 'json_object') body.response_format = { type: 'json_object' };
     if (c.format === 'json_schema') body.response_format = { type: 'json_schema', json_schema: { name: 'page_answer', strict: true, schema: workerJSONSchema } };
     const signal = AbortSignal.any([AbortSignal.timeout(c.modelTimeoutMs), ...(parentSignal ? [parentSignal] : [])]);
     let response;
-    try { response = await this.fetch(`${c.baseURL}/chat/completions`, { method: 'POST', redirect: 'error', signal, headers: { 'Content-Type': 'application/json', ...(c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {}) }, body: JSON.stringify(body) }); }
+    try { response = await this.fetch(`${c.baseURL}/chat/completions`, { method: 'POST', redirect: 'error', signal, headers: { 'Content-Type': 'application/json', ...(c.extras?.headers || {}), ...(c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {}) }, body: JSON.stringify(body) }); }
     catch { if (signal.aborted) throw signal.reason; fail('provider_unavailable', 'Configured API endpoint could not be reached.'); }
     if (!response.ok) {
       // Inspect only stable machine codes. Never return raw provider messages or key fragments.

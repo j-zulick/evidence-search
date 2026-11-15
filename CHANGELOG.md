@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.3.0 — Any model
+
+### Added
+- **`MODEL_MODE=openrouter`.** One OpenRouter key reaches models from many vendors. Each role can use its own model:
+  `OPENROUTER_MODEL` for page analysis (and the default for the others), `OPENROUTER_SYNTHESIS_MODEL` for writing the
+  cited report, `OPENROUTER_PLANNER_MODEL` for the planner's fallback. `OPENROUTER_FALLBACK_MODELS` lists up to three
+  models tried in order if the primary is unavailable. Optional `HTTP-Referer` / `X-Title` attribution headers.
+- `research_status.model_mode` reports provider, model ids and endpoint host for OpenRouter; the key is never shown.
+- `docs/MODELS.md`: how to choose between `local`, `free-tier`, `paid` and `openrouter`.
+
+### Unchanged
+- An incomplete OpenRouter setting stops the gateway at startup; there is no silent fallback to another paid provider.
+- Search, reading, quote matching, hashing and WARC capture never call a model.
+
 ## v1.2.0 — Simple
 
 ### Added

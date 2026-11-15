@@ -1,3 +1,4 @@
+import { llmExtras } from '../llm-extras.mjs';
 // Research job layer (MASTER-PLAN Phase 3): bounded background research with a restricted agent role,
 // durable progress, cancel (requested -> acknowledged -> settled), cited report and exports.
 // The agent can ONLY call plan_research, research_search and read_page through the gateway's own call()
@@ -70,7 +71,7 @@ const lim = (v, d, lo, hi) => { const n = Number(v); return v != null && Number.
 export function synthesisPolicy(env = {}) {
   if (!env.PAGE_ANALYSIS_BASE_URL || !env.PAGE_ANALYSIS_MODEL) return null;
   const t = Number(env.RESEARCH_JOBS_SYNTHESIS_TIMEOUT_MS ?? 120000);
-  const p = { endpoint: env.PAGE_ANALYSIS_BASE_URL.replace(/\/+$/, ''), model: env.PAGE_ANALYSIS_MODEL, apiKey: env.PAGE_ANALYSIS_API_KEY || '',
+  const p = { endpoint: env.PAGE_ANALYSIS_BASE_URL.replace(/\/+$/, ''), model: env.RESEARCH_SYNTHESIS_MODEL || env.PAGE_ANALYSIS_MODEL, apiKey: env.PAGE_ANALYSIS_API_KEY || '',
     tokenField: /^(max_tokens|max_completion_tokens)$/.test(env.PAGE_ANALYSIS_TOKEN_FIELD || '') ? env.PAGE_ANALYSIS_TOKEN_FIELD : 'max_tokens',
     // Reasoning models (reasoning_effort set) reject any temperature other than the default and spend part of the
     // completion budget on hidden reasoning, so they get no temperature and a larger token cap.
@@ -180,9 +181,10 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
     const body = { model: synth.model, stream: false, ...(synth.reasoning ? {} : { temperature: 0.1 }), [synth.tokenField]: synth.maxOutputTokens,
       messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify({ objective, sources }) }] };
     if (synth.reasoning) body.reasoning_effort = synth.reasoning;
+    const ex = llmExtras(synth.endpoint, env, synth.model); Object.assign(body, ex.body);
     let res;
     try { res = await fetchImpl(synth.endpoint + '/chat/completions', { method: 'POST', redirect: 'error', signal: s,
-      headers: { 'content-type': 'application/json', ...(synth.apiKey ? { authorization: 'Bearer ' + synth.apiKey } : {}) }, body: JSON.stringify(body) }); }
+      headers: { 'content-type': 'application/json', ...ex.headers, ...(synth.apiKey ? { authorization: 'Bearer ' + synth.apiKey } : {}) }, body: JSON.stringify(body) }); }
     catch (e) { return { draft: null, note: 'synthesis_failed:' + (e?.name === 'TimeoutError' ? 'timeout' : e?.name === 'AbortError' ? 'aborted' : 'network') }; }
     if (!res.ok) return { draft: null, note: 'synthesis_failed:http_' + res.status };
     let content; try { content = (await res.json())?.choices?.[0]?.message?.content; } catch { content = null; }

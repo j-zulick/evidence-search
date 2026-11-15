@@ -17,11 +17,11 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v1.2:** simple mode. Five tools (`search`, `read`, `research`, `verify`, `status`) cover the whole flow, the
-  web app is one search box, and a lite stack runs in about 1 GB of RAM ([docs/SIMPLE.md](docs/SIMPLE.md)).
+- **New in v1.3:** any model through OpenRouter. One key, a model per role (planner, page analysis, report), and
+  fallbacks, next to the local and paid modes ([docs/MODELS.md](docs/MODELS.md)).
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 407 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 413 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -39,7 +39,7 @@ someone else, and offline.
   link kept for provenance. A free private-browser route comes first; optional Serper or SerpApi keys add volume
   within daily caps you set ([docs/SEARCH.md](docs/SEARCH.md)).
 - **Free by default.** No paid search API needed. SearXNG, browser-based Google and DuckDuckGo routes, and a local LLM.
-  A paid model is one setting away (`MODEL_MODE=paid`).
+  A paid model, or any model through OpenRouter, is one setting away (`MODEL_MODE=paid` or `openrouter`).
 - **Exact-quote citations.** Every claim cites a passage that is matched character-for-character in the stored text.
   The text is SHA-256 hashed and saved as a standard WARC/1.1 record.
 - **Re-verifiable.** `verify_citation` re-reads the live page and reports what changed: `unchanged`,
@@ -123,7 +123,7 @@ node gateway/bin/verify-warc.mjs docs/examples/pep-779/warc/S1.warc.gz --quote "
 bash scripts/setup.sh me                       # creates deploy/.env + deploy/clients.json, prints your token once
 docker compose -f deploy/compose.yaml up -d --build      # or use released images: docs/DEPLOY.md
 # research jobs need a model:  --profile local-llm  (put a GGUF model at deploy/models/model.gguf)
-#                              or set MODEL_MODE=free-tier / paid in deploy/.env
+#                              or set MODEL_MODE=free-tier / paid / openrouter in deploy/.env
 # optional:                    --profile nli        (semantic citation support, ~1 GB RAM)
 # web app:                     http://127.0.0.1:8792/   (deploy/app/nginx-location.conf puts it behind a login)
 ```
@@ -168,7 +168,7 @@ client its usage.
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 407 / 407 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 413 / 413 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
