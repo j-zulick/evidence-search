@@ -9,6 +9,10 @@
   every record. JSON-LD blocks no longer make server-rendered pages look JavaScript-built. No gateway change: the crawl
   tools pass the new fields through. Crawler tests: 22 (10 new, offline, against a fake Firecrawl API).
 
+### Fixed
+- `profile: company`: dates known only to the year or month no longer show as `2011-00-00`, and companies rank
+  above namesake places and works (found in a live check against Wikidata).
+
 ## v1.6.0 — Companies, roles and sign-up
 
 ### Added

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRolesQuery, matchesKeywords, normaliseGreenhouse, normaliseLever, normaliseAshby, normaliseWikidataEntity, matchSecCompany, normaliseSecSubmissions, padCik, CompanyProfiles, companyPolicy } from '../src/company-profiles.mjs';
+import { orgScore, parseRolesQuery, matchesKeywords, normaliseGreenhouse, normaliseLever, normaliseAshby, normaliseWikidataEntity, matchSecCompany, normaliseSecSubmissions, padCik, CompanyProfiles, companyPolicy } from '../src/company-profiles.mjs';
 import { createPlatform } from '../src/platform.mjs';
 
 // Synthetic fixtures with fictional companies.
@@ -140,4 +140,12 @@ test('platform routes profile=company and profile=roles, and reports them in res
     assert.deepEqual(s.profiles.roles, ['greenhouse', 'lever', 'ashby']);
     assert.equal((await platform.call('a', 'research_profile_search', { query: 'x', profile: 'company' })).status, 'invalid_arguments', 'schema still enforced');
   } finally { platform.close(); }
+});
+
+test('year-precision dates drop the unknown parts; companies outrank namesake places', () => {
+  const e = { id: 'Q5', labels: { en: { value: 'Y Corp' } }, claims: { P571: [{ rank: 'normal', mainsnak: { datavalue: { value: { time: '+2011-00-00T00:00:00Z' } } } }] } };
+  assert.equal(normaliseWikidataEntity(e).meta.inception, '2011');
+  const city = { meta: { official_website: 'https://city.example', inception: '1951' } };
+  const company = { meta: { official_website: 'https://co.example', industry: 'automotive', exchange: 'TSE' } };
+  assert.ok(orgScore(company) > orgScore(city));
 });
