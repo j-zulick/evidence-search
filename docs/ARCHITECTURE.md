@@ -31,7 +31,8 @@
    In automatic mode one browser route can be added as a supplement, and if it is rate-limited the search
    continues without it.
 4. **Profiles.** `research_profile_search` queries OpenAlex + Semantic Scholar (merged by DOI) or GitHub (stars,
-   license, archived, last push).
+   license, archived, last push), a company (Wikidata facts; SEC EDGAR filings when `RESEARCH_SEC_USER_AGENT` is
+   set) or open roles (Greenhouse, Lever and Ashby public job boards, named in the query). Fixed public APIs only.
 
 Engine health, cooldowns and counters are exposed by `research_status`.
 

@@ -93,7 +93,7 @@ jobs:
         run: python -m unittest test_nli_scorer
       - name: Benchmark kit (scorer, adapters, fault injection)
         working-directory: bench
-        run: python -m unittest tests/test_bench.py
+        run: python -m unittest tests/test_bench.py tests/test_run1.py
 
   release-notes:
     runs-on: ubuntu-latest
