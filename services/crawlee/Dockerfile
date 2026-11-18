@@ -9,7 +9,7 @@ COPY src ./src
 COPY test ./test
 # Service tests run inside the build: an image that fails them is never produced.
 # (test/gateway-tools.test.mjs needs ../../gateway and runs in CI instead.)
-RUN node --test test/service.test.mjs
+RUN node --test test/service.test.mjs test/firecrawl.test.mjs
 
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/*

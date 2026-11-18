@@ -17,7 +17,8 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v1.6:** company and role research (`research_profile_search` profile `company`: Wikidata facts and SEC
+- **New in v1.7:** the crawler is crawlee-server 2.0, with optional Firecrawl rendering for JavaScript-built pages.
+- **v1.6:** company and role research (`research_profile_search` profile `company`: Wikidata facts and SEC
   filings; profile `roles`: open roles from Greenhouse, Lever and Ashby boards), self-service sign-up for hosted
   deployments ([docs/SIGNUP.md](docs/SIGNUP.md)), a published signer fingerprint for evidence packages, and the
   Run 1 benchmark kit (frozen captures, LLM judge, hand-grade agreement).

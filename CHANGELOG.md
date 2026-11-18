@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.7.0 — Crawler 2.0
+
+### Changed
+- **Crawler is crawlee-server 2.0** (github.com/j-zulick/crawlee-server), the code live on the server since 15 November.
+  New: optional Firecrawl rendering (`render=auto|always|never`; set `FIRECRAWL_URL` and `FIRECRAWL_API_KEY_FILE` on
+  the crawler), recovery of pages blocked for plain HTTP, `mode=map`, a per-crawl render budget, and `fetched_via` on
+  every record. JSON-LD blocks no longer make server-rendered pages look JavaScript-built. No gateway change: the crawl
+  tools pass the new fields through. Crawler tests: 22 (10 new, offline, against a fake Firecrawl API).
+
 ## v1.6.0 — Companies, roles and sign-up
 
 ### Added
