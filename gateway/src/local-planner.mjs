@@ -1,3 +1,4 @@
+import { llmExtras } from './llm-extras.mjs';
 // Research planner (Phase 8D): turns a question into 1-5 search queries.
 // Primary: local OpenAI-compatible model (llama.cpp / Ollama / vLLM) on a private network. Fallback: the existing provider (PAGE_ANALYSIS_*).
 // Output is validated strictly; model text never becomes a tool call or URL fetch.
@@ -13,9 +14,10 @@ export function plannerPolicy(env = {}) {
   if (!Number.isInteger(t) || t < 2000 || t > 60000) throw Error('invalid_planner_configuration');
   const reasoning = /^(minimal|low|medium|high)$/.test(env.PAGE_ANALYSIS_REASONING_EFFORT || '') ? 'low' : null;   // planning is short: cap effort
   const fb = env.RESEARCH_PLANNER_FALLBACK !== 'off' && env.PAGE_ANALYSIS_BASE_URL && env.PAGE_ANALYSIS_MODEL
-    ? { endpoint: env.PAGE_ANALYSIS_BASE_URL.replace(/\/+$/, ''), model: env.PAGE_ANALYSIS_MODEL, apiKey: env.PAGE_ANALYSIS_API_KEY || '',
+    ? { endpoint: env.PAGE_ANALYSIS_BASE_URL.replace(/\/+$/, ''), model: env.RESEARCH_PLANNER_FALLBACK_MODEL || env.PAGE_ANALYSIS_MODEL, apiKey: env.PAGE_ANALYSIS_API_KEY || '',
         tokenField: env.PAGE_ANALYSIS_TOKEN_FIELD === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens', reasoning } : null;
-  return { local: { endpoint: local.href.replace(/\/+$/, ''), model: env.RESEARCH_PLANNER_MODEL || 'local', apiKey: '' }, fallback: fb, timeoutMs: t };
+  const extras = { OPENROUTER_APP_URL: env.OPENROUTER_APP_URL, OPENROUTER_APP_TITLE: env.OPENROUTER_APP_TITLE, OPENROUTER_FALLBACK_MODELS: env.OPENROUTER_FALLBACK_MODELS };
+  return { extras, local: { endpoint: local.href.replace(/\/+$/, ''), model: env.RESEARCH_PLANNER_MODEL || 'local', apiKey: '' }, fallback: fb, timeoutMs: t };
 }
 
 // Returns each top-level balanced {...} substring (string-aware), so trailing prose or a second object is ignored.
@@ -53,9 +55,10 @@ export class ResearchPlanner {
   status() { return { enabled: true, local_endpoint: this.policy.local.endpoint, fallback: Boolean(this.policy.fallback), counters: { ...this.counters } }; }
   async #ask(target, question, signal) {
     const s = AbortSignal.any([AbortSignal.timeout(this.policy.timeoutMs), ...(signal ? [signal] : [])]);
+    const ex = llmExtras(target.endpoint, this.policy.extras || {}, target.model);
     const res = await this.fetch(target.endpoint + '/chat/completions', { method: 'POST', redirect: 'error', signal: s,
-      headers: { 'content-type': 'application/json', ...(target.apiKey ? { authorization: 'Bearer ' + target.apiKey } : {}) },
-      body: JSON.stringify({ model: target.model, stream: false,
+      headers: { 'content-type': 'application/json', ...ex.headers, ...(target.apiKey ? { authorization: 'Bearer ' + target.apiKey } : {}) },
+      body: JSON.stringify({ model: target.model, stream: false, ...ex.body,
         // reasoning models reject temperature != 1, need max_completion_tokens, and spend tokens on hidden reasoning
         ...(target.reasoning ? { reasoning_effort: target.reasoning, [target.tokenField]: 2000 } : { temperature: 0.2, [target.tokenField || 'max_tokens']: 400 }),
         messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify({ question }) }] }) });

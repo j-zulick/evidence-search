@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fail } from './common.js';
+import { llmExtras } from '../../../src/llm-extras.mjs';
 const integer = (env, key, fallback, low, high) => {
   if (env[key] === undefined) return fallback;
   if (!/^\d+$/.test(env[key])) fail('configuration_error', `${key} must be an integer.`);
@@ -26,6 +27,8 @@ export function loadConfig(env = process.env) {
   }
   return {
     baseURL, model: env.PAGE_ANALYSIS_MODEL || '', apiKey: env.PAGE_ANALYSIS_API_KEY || '', format, tokenField, reasoningEffort,
+    // v1.1: provider extras (OpenRouter attribution headers, fallback models); empty for every other endpoint.
+    extras: llmExtras(baseURL, env, env.PAGE_ANALYSIS_MODEL || ''),
     // Isolated storage per project/registration. Never derive this from tool arguments.
     namespace: env.PAGE_ANALYSIS_NAMESPACE || 'web-search-project',
     dataDir: resolve(env.PAGE_ANALYSIS_DATA_DIR || fileURLToPath(new URL('../state', import.meta.url))),
