@@ -26,6 +26,7 @@ import { createResearchJobs, jobSchemas, jobDescriptions } from './research-jobs
 import { isPublicURL } from './url-guard.mjs';
 import { applyModelMode } from './model-mode.mjs';
 import { VERSION } from './version.mjs';
+import { createGrounding } from './gemini-grounding.mjs';
 import { crawlToolSchemas, crawlToolDescriptions, CrawlClient, crawlPolicyFromEnv } from './crawl-tools.mjs';
 
 export const descriptions = {
@@ -43,6 +44,7 @@ export const descriptions = {
   compare_search: 'Run one query on Google and on the other engines and merge the results, showing each result\'s Google rank next to its rank on every other engine (agreement: both / google_only / others_only, rank_gap). No model and no AI summaries. Use it to see where Google and the open engines agree, or to get the widest set of links.',
   ...jobDescriptions,
   ...crawlToolDescriptions,
+  grounded_answer: 'Ask Gemini with Grounding with Google Search and return the grounded answer verbatim: text, sources, text-to-source links and the Search Suggestions HTML. For display to the person who asked (web app). Must be shown unmodified with its Search Suggestions; never cached, crawled, analyzed or rewritten. Not available over MCP. Needs GEMINI_API_KEY.',
   map_site: 'List the pages of one public site (sitemap and link discovery via the self-hosted Firecrawl) without reading them: URLs with titles where known, same hostname only. Optional search ranks URLs by relevance to a phrase. Use it to find the right page before read_page, or to scope crawl_site. Needs Firecrawl.',
   read_page: 'Read bounded public HTML/text, PDF or PNG/JPEG OCR without a model. PDF/OCR extraction is automatic when available. Use render=true explicitly for JavaScript pages; renderer permits same-origin public GET resources only. Inspect coverage/truncation and OCR limitations. Private addresses, credentials and nonstandard ports are blocked.',
 };
@@ -59,10 +61,14 @@ export const toolSchemas = {
   ...simpleSchemas(z),
   ...jobSchemas,
   ...Object.fromEntries(Object.entries(crawlToolSchemas(z)).map(([k, shape]) => [k, z.object(shape).strict()])),
+  grounded_answer: z.object({ question: z.string().trim().min(3).max(4000) }).strict(),
   map_site: z.object({ url: z.string().url().max(2048), search: z.string().min(2).max(200).optional(), limit: z.number().int().min(1).max(500).default(100) }).strict(),
   read_page: z.object({ url: z.string().min(1).max(4096), start_char: z.number().int().min(0).max(2097152).default(0), max_chars: z.number().int().min(100).max(12000).default(6000), render:z.boolean().default(false), include_raw: z.boolean().default(false).describe('Also return the exact response bytes (base64, ≤ 2 MB; plain HTTP reads only). Used for WARC capture.') }).strict(),
 };
-export function createPlatform(env = process.env, { searchService, pageFactory } = {}) {
+// Tools reachable only through /v1/call, never registered on MCP (v1.4: grounded answers must reach the asker verbatim).
+export const HTTP_ONLY_TOOLS = new Set(['grounded_answer']);
+
+export function createPlatform(env = process.env, { searchService, pageFactory, groundingFetch } = {}) {
   // MODEL_MODE applies only when set, so an unset deployment behaves exactly as before (provider.env as configured).
   const modelMode = env.MODEL_MODE ? applyModelMode(env) : null;
   if (modelMode) env = modelMode.env;
@@ -73,6 +79,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
   const extractionReady=extraction?.start();extractionReady?.catch(()=>{});
   const firecrawl=createFirecrawl(env); const camoufox=createCamoufox(env); const planner=createPlanner(env); const clearance=createClearance(env); const googleDirect=createGoogleDirect(env, clearance); const google=createGoogleSearch(env, googleDirect); const ddgDirect=createDdgDirect(env); const router=createEngineRouter({ env, search, google, ddg: ddgDirect }); const tracer=new Tracer({ policy: telemetryPolicy(env) }); const profiles=env.RESEARCH_PROFILES_ENABLED === 'false' ? null : new ResearchProfiles({ policy: profilePolicy(env) });
   // v0.6: Crawlee crawl tools exist only when CRAWLEE_URL points at services/crawlee; otherwise they are not registered over MCP.
+  const grounding = createGrounding(env, groundingFetch ? { fetchImpl: groundingFetch } : {});
   const crawlPolicy = crawlPolicyFromEnv(env); const crawler = crawlPolicy && new CrawlClient({ policy: crawlPolicy });
   const jobs = env.RESEARCH_JOBS_ENABLED === 'false' ? null : createResearchJobs({ env, call: (c, n, a, s) => call(c, n, a, s), modelSummary });
   if (jobs && env.RESEARCH_STATE_DIR) { try { jobs.init(); } catch {} }   // run startup recovery when a state dir is configured
@@ -114,13 +121,14 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
         const r = await crawler.crawl(name === 'crawl_inventory' ? { ...args, profile: 'vehicle' } : args, signal);
         return r.error ? { status: r.error, error: true, ...(r.reason ? { reason: r.reason } : {}), ...(r.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) } : r;
       }
+      if (name === 'grounded_answer') return grounding ? await grounding.answer(args, { signal }) : { status: 'grounding_disabled', error: true };
       if (name === 'plan_research') return planner ? await planner.plan(args.question, { signal }) : { status: 'planner_disabled', error: true };
       if (name === 'duckduckgo_search') return ddgDirect ? await ddgDirect.search(args, { signal }) : { status: 'engine_unavailable', error: true };
       if (name === 'google_search') return await google.search(args, { signal });
       if (name === 'compare_search') return await compareSearch({ args, google, signal, searchOthers: (a, s) => a.engines ? router.search(searchSchema.parse(a), clientID, s) : search.search(searchSchema.parse(a), clientID, s) });
       if (name === 'research_profile_search') return profiles ? await profiles.search(args) : { status: 'profiles_disabled', error: true };
       if (name === 'research_search') return await router.search(args, clientID, signal);
-      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken) } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
+      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, google_grounded: grounding?.status() || { enabled: false }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken) } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
       const page = pageFor(clientID);
       if (name === 'search_and_read') {
         const { num_read, max_chars, ...searchArgs } = args;
@@ -152,6 +160,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory }
       if (!allowedTools.includes(name)) continue;
       if (!crawler && (name === 'crawl_site' || name === 'crawl_inventory')) continue;
       if (!firecrawl && name === 'map_site') continue;
+      if (HTTP_ONLY_TOOLS.has(name)) continue;   // v1.4: grounded results must reach the asker verbatim, so never to an LLM client
       server.registerTool(name, { inputSchema, description: descriptions[name], annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export','status','verify'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export','status'].includes(name) } }, async (args, ctx) => {
         const result = await call(clientID, name, args, ctx?.mcpReq?.signal);
         return { isError: Boolean(result.error), content: [{ type: 'text', text: JSON.stringify(result) }] };

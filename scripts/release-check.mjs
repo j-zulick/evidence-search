@@ -87,10 +87,10 @@ const row = readme.split('\n').find(l => l.startsWith('| Gateway test suite'));
 const stated = row && /\|\s*(\d+)\s*\/\s*(\d+)\s*\|\s*$/.exec(row);
 check(stated && stated[1] === stated[2], `README states gateway tests ${stated?.[1]} / ${stated?.[2]}`, 'README: gateway test row must read "N / N"');
 
-// 7b. Tool count in the README and badge matches the gateway's tool list
+// 7b. MCP tool count in the README and badge matches the gateway's tool list
 try {
-  const { toolSchemas } = await import(join(root, 'gateway/src/platform.mjs'));
-  const n = Object.keys(toolSchemas).length;
+  const { toolSchemas, HTTP_ONLY_TOOLS = new Set() } = await import(join(root, 'gateway/src/platform.mjs'));
+  const n = Object.keys(toolSchemas).filter(t => !HTTP_ONLY_TOOLS.has(t)).length;   // MCP tools; HTTP-only tools are not advertised as MCP
   const said = /any MCP client can call the same (\d+) tools/.exec(readme)?.[1], badge = /MCP-(\d+)%20tools/.exec(readme)?.[1];
   check(Number(said) === n && Number(badge) === n, `README and badge say ${n} tools`, `gateway has ${n} tools; README says ${said}, badge says ${badge}`);
 } catch (e) { problems.push(`could not load the tool list (run pnpm install in gateway/): ${e.code || e.message}`); }

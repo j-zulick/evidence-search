@@ -118,6 +118,26 @@
     finally { $('cancel-btn').disabled = false; }
   }
 
+  // ---- v1.4: Google-grounded answer (verbatim; never mixed into the verified report)
+  async function askGrounded() {
+    const q = $('objective').value.trim(), err = $('form-error');
+    err.hidden = true;
+    if (q.length < 5) { err.textContent = 'Please enter a question of at least 5 characters.'; err.hidden = false; $('objective').focus(); return; }
+    $('grounded-btn').disabled = true; $('grounded-btn').textContent = 'Asking Google…';
+    try {
+      const g = await api('api/grounded', { method: 'POST', body: JSON.stringify({ objective: q }) });
+      $('grounded-answer').textContent = g.answer || 'No answer was returned.';
+      $('grounded-sources').replaceChildren(...(g.sources || []).map(s => { const href = safeHref(s.uri); return el('li', {}, el(href ? 'a' : 'span', href ? { href, rel: 'noopener noreferrer', target: '_blank', text: s.title || s.uri } : { text: s.title || s.uri })); }));
+      const f = $('grounded-suggestions');
+      if (g.suggestions_url) { f.src = g.suggestions_url; f.hidden = false; } else { f.removeAttribute('src'); f.hidden = true; }
+      $('grounded-meta').textContent = [g.model, g.queries_used != null ? g.queries_used + ' Google search quer' + (g.queries_used === 1 ? 'y' : 'ies') : null, g.grounded ? null : 'answered without searching'].filter(Boolean).join(' · ');
+      $('grounded').hidden = false;
+    } catch (x) {
+      err.textContent = x.message === 'grounding_disabled' ? 'Google-grounded answers are not configured on this server.' : x.message === 'grounding_budget_exhausted' ? 'Today\'s Google grounding budget is used up.' : 'Could not get a grounded answer (' + x.message + ').';
+      err.hidden = false;
+    } finally { $('grounded-btn').disabled = false; $('grounded-btn').textContent = 'Ask Google (grounded)'; }
+  }
+
   // ---- report
   async function loadReport(id) {
     let r;
@@ -285,6 +305,7 @@
     $('prev-btn').addEventListener('click', () => changePage(-1));
     $('next-btn').addEventListener('click', () => changePage(1));
     $('research-this').addEventListener('click', researchThis);
+    $('grounded-btn').addEventListener('click', askGrounded);
     window.addEventListener('hashchange', route);
     window.addEventListener('online', () => { if (current && !es) connect(lastSeq); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && current && !es && $('report').hidden) connect(lastSeq); });
