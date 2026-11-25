@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { runCrawl, crawlPolicy, BadRequest } from './crawl.mjs';
 import { UrlRefused } from './ssrf.mjs';
 
-const VERSION = '0.1.0';
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const digest = s => createHash('sha256').update(String(s)).digest();
 
 export function createServer({ env = process.env, crawl = runCrawl } = {}) {
@@ -25,7 +25,7 @@ export function createServer({ env = process.env, crawl = runCrawl } = {}) {
 
   return http.createServer(async (req, res) => {
     try {
-      if (req.method === 'GET' && req.url === '/healthz') return send(res, 200, { ok: true, version: VERSION, running, queued: waiters.length, served });
+      if (req.method === 'GET' && req.url === '/healthz') return send(res, 200, { ok: true, version: VERSION, firecrawl: !!policy.firecrawl, robots: policy.respectRobots ? 'respected' : 'ignored', running, queued: waiters.length, served });
       if (!timingSafeEqual(digest(req.headers.authorization || ''), want)) return send(res, 401, { error: 'unauthorized' });
       if (req.method !== 'POST' || req.url !== '/v1/crawl') return send(res, 404, { error: 'not_found' });
       if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'json_required' });
@@ -46,6 +46,6 @@ export function createServer({ env = process.env, crawl = runCrawl } = {}) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const host = process.env.CRAWL_BIND || '127.0.0.1'; const port = Number(process.env.CRAWL_PORT || 8794);
-  createServer().listen(port, host, () => console.log(JSON.stringify({ msg: 'crawlee-service listening', host, port, version: VERSION })));
+  createServer().listen(port, host, () => console.log(JSON.stringify({ msg: 'crawlee-server listening', host, port, version: VERSION })));
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => process.exit(0));
 }

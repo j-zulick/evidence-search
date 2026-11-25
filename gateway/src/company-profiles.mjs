@@ -77,7 +77,7 @@ function claimValue(c) {
   const v = c?.mainsnak?.datavalue?.value;
   if (v == null) return null;
   if (typeof v === 'string') return v;
-  if (v.time) return v.time.replace(/^\+/, '').slice(0, 10);
+  if (v.time) return v.time.replace(/^\+/, '').slice(0, 10).replace(/(-00)+$/, ''); // year- or month-precision dates keep only what is known
   if (v.amount) return Number(v.amount);
   if (v.id) return { id: v.id };
   return null;
@@ -107,6 +107,9 @@ export function normaliseWikidataEntity(entity, labels = {}) {
     meta: { kind: 'company', wikidata_id: entity.id, description: clip(description, 300) || null, ...facts },
   };
 }
+
+// Business signals outrank a bare website, so a company beats its namesake city or album.
+export const orgScore = r => ['industry', 'exchange', 'ticker', 'employees', 'revenue'].filter(k => r.meta[k] != null).length * 2 + ['headquarters', 'official_website'].filter(k => r.meta[k] != null).length;
 
 export const padCik = cik => String(cik).replace(/\D/g, '').padStart(10, '0');
 
@@ -175,7 +178,7 @@ export class CompanyProfiles {
       }
       // Keep search order; organisations (with an official site or HQ) first.
       const rows = hits.map(h => normaliseWikidataEntity(entities[h.id], labels)).filter(Boolean);
-      return rows.sort((a, b) => Number(Boolean(b.meta.official_website || b.meta.headquarters)) - Number(Boolean(a.meta.official_website || a.meta.headquarters)));
+      return rows.map((r, i) => [r, i]).sort(([a, ia], [b, ib]) => orgScore(b) - orgScore(a) || ia - ib).map(([r]) => r);
     });
   }
 
