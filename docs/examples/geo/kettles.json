@@ -1,0 +1,26 @@
+{
+  "name": "kettles",
+  "target_domain": "brightkettle.example",
+  "competitors": [
+    "steamco.example",
+    "potline.example"
+  ],
+  "queries": [
+    {
+      "query": "best gooseneck kettle"
+    },
+    {
+      "query": "electric kettle temperature control"
+    },
+    {
+      "query": "quiet kettle for office"
+    }
+  ],
+  "track_pages": [
+    "https://brightkettle.example/gooseneck"
+  ],
+  "top_n": 10,
+  "serp_features": true,
+  "serp_samples": 3,
+  "country": "us"
+}

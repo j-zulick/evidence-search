@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.5.0 — Search visibility
+
+### Added
+- **`serp_features`: Google's results page as data.** Whether an AI Overview showed and which sources it cited
+  (SerpApi, including its deferred `google_ai_overview` follow-up), People Also Ask questions and who answers them
+  (AI-written answers flagged), the featured snippet owner, local pack, knowledge panel, top stories, videos, shopping,
+  discussions, ads, related searches and the organic ranks, in one shape for SerpApi and Serper. The browser route
+  reports which blocks were shown (`coverage: presence_only`).
+- **Traditional vs AI Overview segments.** With `target_domain`, each query is `no_ai_overview`, `ai_overview_cited`,
+  `ai_overview_not_cited` or `ai_overview_citations_unknown`, plus snippet and PAA ownership. `samples` (1–3) repeats
+  the query and reports a trigger rate and a citation rate with counts, since AI Overviews vary between looks.
+- **GEO tracker** (`geo_track_run`, `geo_report`): tracked sets of a target domain, competitors, queries and target
+  pages; ranks, visibility, share of voice and tracked-page changes over time. With `serp_features: true` it adds AI
+  Overview share and citation share for the target and each competitor, snippets and PAA answers owned. Markdown and
+  CSV reports; scheduled runs through `ops/monitor/run-monitor.mjs geo`.
+- `seo` client preset; OAuth scope `research:geo`; `docs/GEO.md`; a fictional example set.
+
+### By design
+- Every look is a billed SERP API query counted against the same daily caps as `google_search`; each snapshot keeps
+  the SHA-256 of the exact API response.
+- Gemini grounded results are never used for tracking (the Gemini API terms forbid it).
+
 ## v1.4.0 — Google-grounded
 
 ### Added

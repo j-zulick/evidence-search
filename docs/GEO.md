@@ -1,0 +1,100 @@
+# Search visibility, AI Overviews and GEO tracking (v1.5)
+
+For SEO and GEO consultants: track where a site shows up for the queries that matter, against named competitors,
+whether Google's AI Overview shows for those queries and cites the site, who owns the featured snippet and the People
+Also Ask answers, and when the site's key pages change. Runs on your own Evidence Search gateway; every result can be
+exported.
+
+## Two tools
+| Tool | What it does |
+|---|---|
+| `serp_features` | One query, one look (or up to 3): the Google results page as data. AI Overview shown or not and the sources it cites, People Also Ask questions and who answers them, featured snippet, local pack, knowledge panel, top stories, videos, shopping, discussions, ads, related searches, and the organic ranks |
+| `geo_track_run` / `geo_report` | A tracked set over time: ranks, share of voice and, with `serp_features: true`, AI Overview citation share for the target and each competitor |
+
+### Splitting traditional results from AI Overview results
+Every query falls in one of four segments for the target domain:
+
+| Segment | Meaning |
+|---|---|
+| `no_ai_overview` | A traditional results page: organic ranking is what matters |
+| `ai_overview_cited` | An AI Overview showed and cited the target |
+| `ai_overview_not_cited` | An AI Overview showed and cited others: the GEO opportunity |
+| `ai_overview_citations_unknown` | An AI Overview showed but its sources weren't available (browser route, or SerpApi's follow-up not fetched) |
+
+AI Overviews don't show every time for the same query. `samples` (1–3) repeats a query and reports a **trigger rate**
+and a **citation rate when shown**, with counts, rather than a yes/no from one look. For client reporting use 3.
+
+### Where the data comes from
+Google has no official results-page API (its Custom Search JSON API never returned these blocks and ends on 1 January
+2027). `serp_features` uses the SERP API keys the Google chain already supports ([SEARCH.md](SEARCH.md)):
+
+| Provider | AI Overview | Citations | PAA | Other blocks | Coverage label |
+|---|---|---|---|---|---|
+| SerpApi (`RESEARCH_GOOGLE_SERPAPI_KEY`) | yes | yes, including the deferred `google_ai_overview` follow-up (a second billed query) | yes, AI-written answers flagged | all listed above | `full` |
+| Serper (`RESEARCH_GOOGLE_SERPER_KEY`) | when returned | when returned | yes | most | `partial` |
+| Browser route (no key) | shown or not | no | shown or not | ads, answer box | `presence_only` |
+
+Every look counts against the provider's daily cap (`RESEARCH_GOOGLE_*_DAILY_LIMIT`), and each snapshot keeps the
+SHA-256 of the exact API response (`raw_sha256`). These providers collect the data from Google themselves; read their
+terms. SerpApi is recommended when AI Overview citations matter.
+
+## Tracked sets
+For a **tracked set** (one target domain, up to 10 competitors, up to 50 queries, up to 20 target pages), each run:
+
+1. searches every query through the gateway's engines and records the target's and each competitor's best rank in the
+   top *N* results, and which domains fill the top *N*;
+2. with `serp_features: true`, takes `serp_samples` looks at Google's results page for each query and records the
+   segment, who the AI Overview cited, the snippet owner and the PAA answers the target owns;
+3. reads each tracked page and records its content hash, flagging pages that changed since the previous run.
+
+| Metric | Meaning |
+|---|---|
+| Visibility | Share of queries where the domain appears in the top *N* |
+| Share of voice | Share of all top-*N* result slots the domain holds (several pages can rank for one query) |
+| Average rank | Mean best rank over the queries where the target appears |
+| AI Overview share | Share of queries where an AI Overview showed |
+| Target citation share | Of the AI Overviews that listed sources, the share that cited the target (and each competitor) |
+| Snippets / PAA owned | Featured snippets and People Also Ask answers that link to the target |
+| Tracked-page changes | Which target pages changed between runs, to line up ranking and citation moves with edits |
+
+Example set: [examples/geo/kettles.json](examples/geo/kettles.json) (fictional brands).
+
+## Using it
+```bash
+# one query, three looks, from the target's point of view
+{"tool": "serp_features", "arguments": {"query": "best gooseneck kettle", "samples": 3, "target_domain": "brightkettle.example", "country": "us"}}
+# create or update a set and run it once
+{"tool": "geo_track_run", "arguments": {"set": <contents of docs/examples/geo/kettles.json>}}
+# re-run a saved set
+{"tool": "geo_track_run", "arguments": {"name": "kettles"}}
+# report the last 10 runs
+{"tool": "geo_report", "arguments": {"name": "kettles", "format": "markdown"}}   # or "csv"
+```
+
+Scheduled runs use the same runner as the engine monitors:
+```bash
+RESEARCH_TOKEN_FILE=~/research-monitor/monitor.token node ops/monitor/run-monitor.mjs geo --sets kettles --report ~/research-monitor/geo
+# cron, daily at 06:41:  41 6 * * *  ...same command...
+```
+Create a client with `node gateway/bin/clients.mjs add consultant --preset seo` (search, `serp_features`, the GEO
+tools, `page_changes`), or grant the OAuth scope `research:geo`. Sets and runs are stored per client under
+`RESEARCH_STATE_DIR/geo/<client>/<set>/`; other clients cannot read them. `RESEARCH_GEO_ENABLED=false` turns it off.
+
+## Budget
+A set of 20 queries with `serp_samples: 3` uses 60 SERP API queries per run, plus one for each deferred AI Overview.
+Size `RESEARCH_GOOGLE_SERPAPI_DAILY_LIMIT` to the sets you run; a run that hits the cap records `daily_limit` for the
+remaining queries instead of overspending.
+
+## What it does not do
+- **It does not use Gemini grounded results.** The Gemini API terms forbid collecting or analyzing them (see
+  [GROUNDING.md](GROUNDING.md)), so AI Overview data comes only from SERP API responses.
+- **It does not track other AI assistants** (ChatGPT, Perplexity and the like).
+- Location is set by `country` and the provider; city-level emulation depends on the provider and isn't exposed yet.
+- Failed queries and failed looks are reported per query and left out of the averages.
+
+## Good practice for client work
+- Use the client's real priority queries, keep the set stable so runs stay comparable, and use `serp_samples: 3`.
+- Start with the `ai_overview_not_cited` queries: they show where an AI Overview answers the question from other sites.
+- Pair a citation or ranking change with the tracked-page changes and with `page_changes` / `research_archive` on the
+  pages that overtook you; Evidence Search keeps hashed copies, so before-and-after is provable.
+- Export CSV into the client's reporting sheet rather than copying numbers by hand.

@@ -1,6 +1,6 @@
 # Simple mode: five tools
 
-Evidence Search has 28 tools, but almost everything needs only five. Clients created with the `simple` preset (the default in `gateway/bin/clients.mjs`, and `scripts/setup.sh <name> --simple` or `--lite`) see only these:
+Evidence Search has 31 MCP tools, but almost everything needs only five. Clients created with the `simple` preset (the default in `gateway/bin/clients.mjs`, and `scripts/setup.sh <name> --simple` or `--lite`) see only these:
 
 | Tool | Use it to | Key arguments |
 |---|---|---|
