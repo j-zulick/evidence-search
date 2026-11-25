@@ -17,13 +17,17 @@ Search finds candidates; scraping produces evidence.
   supports the claim.
 - **Who it's for:** researchers and analysts, SEO/GEO and content teams who need claims they can defend, and builders
   of AI agents who want search, reading and citation checks as MCP tools or a Tavily-compatible API.
-- **New in v1.5:** search visibility for SEO/GEO work. `serp_features` splits Google results into traditional pages and
+- **New in v1.6:** company and role research (`research_profile_search` profile `company`: Wikidata facts and SEC
+  filings; profile `roles`: open roles from Greenhouse, Lever and Ashby boards), self-service sign-up for hosted
+  deployments ([docs/SIGNUP.md](docs/SIGNUP.md)), a published signer fingerprint for evidence packages, and the
+  Run 1 benchmark kit (frozen captures, LLM judge, hand-grade agreement).
+- **v1.5:** search visibility for SEO/GEO work. `serp_features` splits Google results into traditional pages and
   AI Overview pages, shows which sources the AI Overview cited, and who owns the snippet and People Also Ask answers;
   the GEO tracker follows ranks and AI Overview citation share for a site and its competitors over time
   ([docs/GEO.md](docs/GEO.md)). v1.4 added Google-grounded answers and v1.3 any model through OpenRouter.
 - **Try it in a minute:** `node app/demo/replay-gateway.mjs` replays a real research job in the web app with no keys
   and no network. The full stack is one `docker compose up` ([Quick start](#quick-start)).
-- **Proof:** 439 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
+- **Proof:** 459 gateway tests, a 50-case SSRF suite against the live stack, and a real, unedited example with its
   capture ([A real run](#a-real-run)). Limits are listed in [Limitations](#limitations).
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
@@ -156,7 +160,7 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 | Group | Tools |
 |---|---|
 | Simple (start here) | `search`, `read`, `research`, `verify`, `status` |
-| Search | `research_search` (routed + fused), `google_search` (organic only; browser → SERP API chain), `compare_search` (Google rank beside every other engine), `duckduckgo_search`, `research_profile_search` (papers / github), `plan_research` |
+| Search | `research_search` (routed + fused), `google_search` (organic only; browser → SERP API chain), `compare_search` (Google rank beside every other engine), `duckduckgo_search`, `research_profile_search` (papers / github / company / roles), `plan_research` |
 | Read | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence`, `map_site` (list a site's pages via Firecrawl) |
 | Crawl (optional, profile `crawl`) | `crawl_site` (catalogues, docs sections, listing sets), `crawl_inventory` (normalised vehicle listings with per-field provenance and VIN check digits) |
 | Research jobs | `research_start`, `research_progress`, `research_cancel`, `research_report`, `research_export` |
@@ -166,13 +170,14 @@ search = TavilySearch(max_results=5, api_wrapper=TavilySearchAPIWrapper(
 | Web app only, not MCP (v1.4) | `grounded_answer` (Gemini with Grounding with Google Search, shown verbatim; see [docs/GROUNDING.md](docs/GROUNDING.md)) |
 
 Every client has its own token, tool list and optional daily limits (`gateway/bin/clients.mjs`); `GET /v1/usage` shows a
-client its usage.
+client its usage. Hosted deployments can let people sign up for a token themselves, by invite or openly
+([docs/SIGNUP.md](docs/SIGNUP.md)).
 
 ## What's measured
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 439 / 439 |
+| Gateway test suite (unit + integration, incl. a 98-case route × client × tool authorization matrix and 20 WARC / citation / signed-package cases) | 459 / 459 |
 | Web app: server tests, plus browser checks (axe WCAG 2.1 AA in light and dark, keyboard order, XSS, 390 px layout, live re-check) | 9 / 9 and 16 / 16 |
 | SSRF suite against the live stack: 50 attack cases (private/metadata IPs, IPv6 forms, redirects, meta refresh, JS navigation, sub-resources, DNS rebinding) across the gateway, Camoufox, Byparr and Firecrawl | 0 content leaks, 0 blind hits |
 | Citation durability: live re-check of every citation in a saved report | 15 / 15 still live |
@@ -251,8 +256,7 @@ v1.2. It runs privately on a few small DigitalOcean droplets, serves MCP clients
 behind a login. Each release publishes ready-built, multi-arch images with SBOM and provenance, and deploying is a
 `docker compose pull` ([docs/DEPLOY.md](docs/DEPLOY.md)). See [CHANGELOG.md](CHANGELOG.md).
 
-Roadmap: head-to-head benchmark runs against other research agents on the same model, self-service sign-up for hosted
-deployments, and more domain profiles (company and role research).
+Roadmap: publish benchmark Run 1 (the kit is in `bench/run1/`), and more domain profiles.
 
 ## My role and AI assistance
 

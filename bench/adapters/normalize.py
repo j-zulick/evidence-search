@@ -57,3 +57,27 @@ def markdown_report(text: str, *, system, question_id, repeat=1, status="ok", **
                     seen.append(u)
             claims.append({"text": plain, "citations": [{"url": u, "quote": None} for u in seen]})
     return {"system": system, "question_id": question_id, "repeat": repeat, "status": status, "answer": text or "", "claims": claims, **meta}
+
+
+def main(argv=None):
+    """Normalise a directory of another system's Markdown reports, named <question_id>-r<repeat>.md."""
+    import argparse, json, os, re
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--system", required=True)
+    ap.add_argument("--dir", required=True)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    n = 0
+    with open(a.out, "w", encoding="utf-8") as out:
+        for name in sorted(os.listdir(a.dir)):
+            m = re.fullmatch(r"([A-Z]\d+)-r(\d+)\.md", name)
+            if not m:
+                continue
+            text = open(os.path.join(a.dir, name), encoding="utf-8").read()
+            rec = markdown_report(text, system=a.system, question_id=m.group(1), repeat=int(m.group(2)), status="ok" if text.strip() else "empty")
+            out.write(json.dumps(rec) + "\n"); n += 1
+    print(f"{a.system}: {n} reports -> {a.out}")
+
+
+if __name__ == "__main__":
+    main()

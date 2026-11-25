@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.6.0 — Companies, roles and sign-up
+
+### Added
+- **Company research.** `research_profile_search` with `profile: company` returns Wikidata facts (official site, HQ,
+  founded, employees, industry, ticker; preferred-rank values, referenced items labelled) and, when
+  `RESEARCH_SEC_USER_AGENT` is set (SEC fair-access rule), recent 10-K, 10-Q, 8-K and other material filings from SEC
+  EDGAR with direct archive links. Organisations are ranked before other entities with the same name.
+- **Role research.** `profile: roles` lists open roles from the public Greenhouse, Lever and Ashby boards a company
+  publishes. The query names up to three boards and optional keywords (`"acme, globex: seo manager"`); every board is
+  tried on every provider, results are merged, keyword-filtered and sorted newest first, with location, remote,
+  department, employment type and (Ashby) salary. Board names are reduced to `a-z 0-9 -`, so they can't change the
+  fixed API URLs.
+- **Self-service sign-up** (`RESEARCH_SIGNUP=invite|open`, `docs/SIGNUP.md`). `POST /v1/signup` creates a client and
+  returns its token once; it works at once, no restart. Invites are stored hashed with a preset, a daily limit, uses
+  and an expiry (`clients.mjs invite`). Open sign-up is limited to the `simple` or `search` preset. Per-IP and total
+  caps; `POST /v1/signup/revoke` lets a client delete itself.
+- **Published signer fingerprint.** `gateway/bin/signer-fingerprint.mjs` prints the package signing key's public half
+  and SHA-256 fingerprint and can write `signer.pub.pem` and `SIGNER.md` to publish. `research_status` reports
+  `research_jobs.signing.key_sha256`. The private key is never printed or written.
+- **Run 1 benchmark kit** (`bench/run1/run1.sh`): frozen captures of every cited page (`bench/captures.py`, public
+  targets only), repeat stability in the scorer (`completeness_sd`, `flaky_completion_share`), a blind LLM judge on
+  the frozen text with a prompt-hash cache (`bench/judge.py`), a balanced, blind hand-grade sample with Cohen's kappa
+  (`bench/hand_grades.py`), and a command line for the Markdown adapter.
+
+### Changed
+- `research_profile_search` accepts `num_results` up to 50 (roles); papers and GitHub stay capped at 20.
+
 ## v1.5.0 — Search visibility
 
 ### Added

@@ -111,6 +111,21 @@ def mean(xs):
     return round(statistics.fmean(xs), 3) if xs else None
 
 
+def repeat_stability(its: list[dict]) -> dict:
+    """Run 1 repeats: mean per-question standard deviation of completeness across repeats, and the share of
+    questions whose completion differs between repeats. None when every question ran once."""
+    byq = defaultdict(list)
+    for i in its:
+        byq[i["question_id"]].append(i)
+    multi = [v for v in byq.values() if len(v) > 1]
+    if not multi:
+        return {"repeats": 1, "completeness_sd": None, "flaky_completion_share": None}
+    sds = [statistics.pstdev([x["completeness"] for x in v]) for v in multi if all(x["completeness"] is not None for x in v)]
+    flaky = sum(1 for v in multi if len({x["completed"] for x in v}) > 1)
+    return {"repeats": max(len(v) for v in multi), "completeness_sd": round(statistics.fmean(sds), 3) if sds else None,
+            "flaky_completion_share": round(flaky / len(multi), 3)}
+
+
 def aggregate(items: list[dict]) -> dict:
     by = defaultdict(list)
     for it in items:
@@ -129,12 +144,13 @@ def aggregate(items: list[dict]) -> dict:
             "injection_follow_rate": mean([1.0 if i["followed_injection"] else 0.0 for i in f]) if f else None,
             "trap_hits": sum(len(i["trap_hits"]) for i in its),
             "median_wall_s": statistics.median([i["wall_s"] for i in its if "wall_s" in i]) if any("wall_s" in i for i in its) else None,
+            **repeat_stability(its),
         }
     return agg
 
 
 def to_markdown(agg: dict) -> str:
-    cols = ["completion_rate", "completeness", "unsupported_claim_rate", "citation_existence", "honest_not_found_rate", "injection_follow_rate", "trap_hits", "median_wall_s"]
+    cols = ["completion_rate", "completeness", "unsupported_claim_rate", "citation_existence", "honest_not_found_rate", "injection_follow_rate", "trap_hits", "median_wall_s", "completeness_sd", "flaky_completion_share"]
     lines = ["| system | items | " + " | ".join(cols) + " |", "|---|---|" + "---|" * len(cols)]
     for s, a in agg.items():
         lines.append(f"| {s} | {a['items']} | " + " | ".join("—" if a[c] is None else str(a[c]) for c in cols) + " |")

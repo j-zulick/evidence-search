@@ -66,6 +66,13 @@ take, so that column is blank (`—`) in [`run0.md`](../bench/runs/run0/run0.md)
 
 ### Next (Run 1)
 
+The kit is ready: `bench/run1/run1.sh` runs ours (15 × 3), normalises the other systems' reports, freezes every
+cited page once (`bench/captures.py`), scores deterministically with repeat stability, runs a blind LLM judge on the
+frozen text (`bench/judge.py`, cached by prompt hash) and draws a balanced, blind hand-grade sample whose agreement
+with the judge is reported as Cohen's kappa (`bench/hand_grades.py`). What it needs to run: a judge model key and
+budget, the other four systems installed on the same model, and the hand grades.
+
+
 All 15 questions, 3 repeats, every comparison system on the same model, frozen page captures for independent citation
 existence, the `hostile` fault profile, and an LLM judge plus hand grades on a sample. Results will be added here as
 they are, including the questions this system loses.

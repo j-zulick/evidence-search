@@ -9,6 +9,8 @@ import { tavilySearch } from './tavily-compat.mjs';
 import { VERSION } from './version.mjs';
 import { QuotaStore, validateLimits } from './quotas.mjs';
 import { join } from 'node:path';
+import { SignupStore, signupPolicy } from './signup.mjs';
+import { PRESETS } from '../bin/clients.mjs';
 
 const hash = s => createHash('sha256').update(s).digest();
 export function loadClients(path) {
@@ -21,7 +23,7 @@ export function loadClients(path) {
   }
   return clients;
 }
-export function createHttpService({ clients, platform, allowedHosts = ['localhost','127.0.0.1'], maxPerMinute = 30, oauth = null, quotas = new QuotaStore() }) {
+export function createHttpService({ clients, platform, allowedHosts = ['localhost','127.0.0.1'], maxPerMinute = 30, oauth = null, quotas = new QuotaStore(), signup = null, trustProxy = false }) {
   const mdPath = oauth ? metadataPath(oauth.policy.audience) : null;
   const validateHost = hostHeaderValidation(allowedHosts), validateOrigin = originValidation(allowedHosts);
   const windows = new Map(), envelopes=new Map(), controls=new Map(); let active = 0;
@@ -39,9 +41,20 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
       if (req.url === '/healthz' && req.method === 'GET') return send(res,200,{ status:'alive', version:VERSION, upstream_health:'not_checked' });
       // v0.9: RFC 9728 Protected Resource Metadata (public, no token), served at both the path-specific and root URL.
       if (oauth && req.method === 'GET' && (req.url === mdPath || req.url === '/.well-known/oauth-protected-resource')) return send(res,200,resourceMetadata(oauth.policy));
+      // v1.6: self-service sign-up (src/signup.mjs). Unauthenticated, small body, its own per-IP limit.
+      if (signup && req.url === '/v1/signup' && req.method === 'POST') {
+        if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return send(res,415,{error:'json_required'});
+        const chunks=[];let n=0;
+        for await (const chunk of req) { n+=chunk.length; if(n>4096) return send(res,413,{error:'body_too_large'}); chunks.push(chunk); }
+        let b; try { b=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'invalid_json'}); }
+        const ip = (trustProxy && String(req.headers['x-real-ip'] || '').trim()) || req.socket.remoteAddress || 'unknown';
+        const r = signup.signup(b, ip);
+        if (r.code === 429) res.setHeader('Retry-After', String(r.payload.retry_after_s));
+        return send(res, r.code, r.payload);
+      }
       const match = /^Bearer ([A-Za-z0-9_-]{32,200})$/.exec(req.headers.authorization || '');
       const tokenHash = hash(match?.[1] || '');
-      let client = match && clients.find(c => timingSafeEqual(tokenHash,Buffer.from(c.token_sha256,'hex')));
+      let client = match && (signup ? [...clients, ...signup.clients()] : clients).find(c => timingSafeEqual(tokenHash,Buffer.from(c.token_sha256,'hex')));
       if (!client && oauth) {
         const jwt = /^Bearer (\S{1,16384})$/.exec(req.headers.authorization || '')?.[1];
         if (jwt && looksLikeJwt(jwt)) {
@@ -53,6 +66,7 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
       if (!client) { res.setHeader('WWW-Authenticate', oauth ? wwwAuthenticate(oauth.policy) : 'Bearer realm="research-platform"'); return send(res,401,{error:'unauthorized'}); }
       if (!admit(envelopes,client.id,180) || active>=4) { res.setHeader('Retry-After','30'); return send(res,429,{error:'busy'}); }
       if (req.url === '/v1/usage' && req.method === 'GET') return send(res,200,quotas.usage(client));
+      if (req.url === '/v1/signup/revoke' && req.method === 'POST') { if (!signup) return send(res,404,{error:'not_found'}); const r = signup.revoke(client.id); return send(res, r.code, r.payload); }
       if (req.url !== '/mcp' && req.url !== '/v1/call' && req.url !== '/search') return send(res,404,{error:'not_found'});
       if (req.method !== 'POST') return send(res,405,{error:'method_not_allowed'});
       if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return send(res,415,{error:'json_required'});
@@ -96,7 +110,9 @@ export function start(env=process.env) {
   const perDay = env.RESEARCH_DEFAULT_DAILY_LIMIT ? Number(env.RESEARCH_DEFAULT_DAILY_LIMIT) : null;
   if (perDay !== null && (!Number.isInteger(perDay) || perDay < 0)) throw Error('invalid_quota_configuration');
   const quotas=new QuotaStore({ file: join(env.RESEARCH_STATE_DIR || './state', 'quotas.json'), defaultPerDay: perDay });
-  const server=createHttpService({clients,platform,allowedHosts,oauth:oauthP?new OAuthVerifier({policy:oauthP}):null,quotas});
+  const sp=signupPolicy(env, PRESETS);
+  const signup=sp?new SignupStore({policy:sp,presets:PRESETS,operatorIds:clients.map(c=>c.id),validTools:Object.keys(toolSchemas)}):null;
+  const server=createHttpService({clients,platform,allowedHosts,oauth:oauthP?new OAuthVerifier({policy:oauthP}):null,quotas,signup,trustProxy:env.RESEARCH_TRUST_PROXY==='true'});
   server.requestTimeout=200000;server.headersTimeout=10000;
   server.listen(Number(env.PORT || 8788),env.RESEARCH_BIND || '127.0.0.1',()=>process.stderr.write('Research service listening; credentials are not logged.\n'));
   const shutdown=()=>server.close(()=>{quotas.flush();platform.close();process.exit(0);});

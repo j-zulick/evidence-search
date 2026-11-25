@@ -7,12 +7,14 @@
 //   node gateway/bin/clients.mjs limits alice --per-day 500 --tool-limit research_start=10
 //   node gateway/bin/clients.mjs list
 //   node gateway/bin/clients.mjs revoke alice
+//   node gateway/bin/clients.mjs invite --preset simple --per-day 100 --uses 5 --days 14   # v1.6 sign-up invite
 //
 // File: --file <path> or RESEARCH_CLIENTS_FILE (default ./secrets/clients.json). Presets: simple, search, research, all.
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { toolSchemas } from '../src/platform.mjs';
 import { validateLimits } from '../src/quotas.mjs';
+import { addInvite } from '../src/signup.mjs';
 
 const TOOLS = Object.keys(toolSchemas);
 export const PRESETS = {
@@ -33,6 +35,8 @@ export function parseArgs(argv) {
     else if (k === '--tools') { o.tools = v.split(',').map(s => s.trim()).filter(Boolean); i++; }
     else if (k === '--per-day') { o.perDay = Number(v); i++; }
     else if (k === '--per-minute') { o.perMinute = Number(v); i++; }
+    else if (k === '--uses') { o.uses = Number(v); i++; }
+    else if (k === '--days') { o.days = Number(v); i++; }
     else if (k === '--tool-limit') { const [t, n] = String(v).split('='); o.toolLimits[t] = Number(n); i++; }
     else throw Error('unknown option ' + k);
   }
@@ -50,6 +54,11 @@ export function apply(clients, o, { token = randomBytes(32).toString('base64url'
     if (!validateLimits(l, TOOLS)) throw Error('invalid limits');
     return Object.keys(l).length ? l : undefined;
   };
+  if (o.cmd === 'invite') {
+    if (!PRESETS[o.preset || 'simple']) throw Error('unknown preset');
+    const r = addInvite(clients, { preset: o.preset || 'simple', perDay: Number.isFinite(o.perDay) ? o.perDay : undefined, uses: o.uses ?? 1, days: o.days ?? 14 });
+    return { clients: r.invites, output: `Invite (${o.preset || 'simple'}, ${o.uses ?? 1} use(s), ${o.days ?? 14} days). Code (shown once): ${r.code}` };
+  }
   if (o.cmd === 'list') return { clients: list, output: list.map(c => `${c.id}\t${c.tools.length} tools\t${JSON.stringify(c.limits || {})}`).join('\n') || '(no clients)' };
   if (!/^[a-z0-9_-]{1,60}$/.test(o.id || '')) throw Error('client id must be 1-60 of a-z 0-9 _ -');
   if (o.cmd === 'add') {
@@ -64,17 +73,17 @@ export function apply(clients, o, { token = randomBytes(32).toString('base64url'
   const i = find(); if (i < 0) throw Error(`no client ${o.id}`);
   if (o.cmd === 'limits') { const l = limitsFrom(list[i].limits || {}); list[i] = { ...list[i], ...(l ? { limits: l } : {}) }; return { clients: list, output: `Limits for ${o.id}: ${JSON.stringify(l || {})}` }; }
   if (o.cmd === 'revoke') { list.splice(i, 1); return { clients: list, output: `Revoked ${o.id}.` }; }
-  throw Error('commands: add, limits, list, revoke');
+  throw Error('commands: add, limits, list, revoke, invite');
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const o = parseArgs(process.argv.slice(2));
-    const file = o.file || process.env.RESEARCH_CLIENTS_FILE || './secrets/clients.json';
+    const file = o.file || (o.cmd === 'invite' ? process.env.RESEARCH_SIGNUP_INVITES_FILE || './state/signup-invites.json' : process.env.RESEARCH_CLIENTS_FILE || './secrets/clients.json');
     const current = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
     const { clients, output } = apply(current, o);
     if (o.cmd !== 'list') { writeFileSync(file + '.tmp', JSON.stringify(clients, null, 2) + '\n', { mode: 0o600 }); renameSync(file + '.tmp', file); }
     console.log(output);
-    if (o.cmd !== 'list') console.log('Restart the gateway to apply.');
+    if (o.cmd !== 'list' && o.cmd !== 'invite') console.log('Restart the gateway to apply (sign-up clients and invites apply at once).');
   } catch (e) { console.error('clients: ' + e.message); process.exit(2); }
 }

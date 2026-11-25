@@ -435,7 +435,7 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
 
   return {
     handle, init: () => { S(); return recovered; }, get store() { return S(); },
-    status: () => ({ enabled: true, storage: db ? db.label() : 'local_sqlite (not opened yet)', active_jobs: active.size, recovered_at_start: recovered, synthesis: Boolean(synth), model: modelSummary, warc: warcOn, wayback: wayback.status(), support: support ? support.summary : { enabled: false }, agent_tools: [...AGENT_TOOLS], defaults: DEFAULT_BUDGETS }),
+    status: () => ({ enabled: true, storage: db ? db.label() : 'local_sqlite (not opened yet)', active_jobs: active.size, recovered_at_start: recovered, synthesis: Boolean(synth), model: modelSummary, warc: warcOn, wayback: wayback.status(), support: support ? support.summary : { enabled: false }, agent_tools: [...AGENT_TOOLS], defaults: DEFAULT_BUDGETS, signing: signing?.fingerprint ? { enabled: true, key_sha256: signing.fingerprint } : signing?.error ? { enabled: false, error: 'signing_key_invalid' } : { enabled: false } }),
     wait: id => new Promise(r => { const t = setInterval(() => { if (settled.has(id) || (S().get(id)?.status === 'cancelled' && !active.has(id))) { clearInterval(t); r(S().get(id)); } }, 10); }),
     close() { for (const c of active.values()) c.abort(Object.assign(Error('shutdown'), { code: 'shutdown' })); db?.close(); },
   };
