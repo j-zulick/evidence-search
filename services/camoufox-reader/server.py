@@ -198,7 +198,11 @@ async def serp(req):
     q = str(body.get("query",""))[:300].strip(); n = max(1, min(int(body.get("num",10)), 10)); hl = str(body.get("hl","en"))[:2]
     if not q: return web.json_response({"status":"bad_query"}, status=400)
     # v1.1: paging, time filter, country and SafeSearch (validated), plus the page HTML for the gateway's parser.
-    params = {"q": q, "hl": hl, "num": n, "pws": 0}
+    # rebuild S4: session=signed_in uses the dedicated account's cookies (sent by the gateway) and keeps Google's
+    # personalisation on (no pws=0); the page is then checked for a signed-in state before anything is returned.
+    session = str(body.get("session") or "signed_out")
+    if session not in ("signed_out", "signed_in"): return web.json_response({"status":"bad_session"}, status=400)
+    params = {"q": q, "hl": hl, "num": n, **({} if session == "signed_in" else {"pws": 0})}
     try: start = int(body.get("start", 0))
     except Exception: start = 0
     if 0 < start <= 90 and start % n == 0: params["start"] = start
@@ -213,11 +217,14 @@ async def serp(req):
     url = "https://www.google.com/search?" + urllib.parse.urlencode(params)
     if LOCK.locked(): return web.json_response({"status":"busy"}, status=429)
     ck, ua = jar(body, url)
+    if session == "signed_in" and not ck: return web.json_response({"status":"no_session_cookies"}, status=400)
     async with LOCK:
-        try: return await asyncio.wait_for(_serp(url, n, ck, ua, want_html, device), timeout=60)
+        try: return await asyncio.wait_for(_serp(url, n, ck, ua, want_html, device, session), timeout=60)
         except asyncio.TimeoutError:
             await _reset(); return web.json_response({"status":"timeout"}, status=504)
-async def _serp(url, n, ck, ua, want_html=False, device="desktop"):
+# rebuild S4: a Google page offers a sign-in link only when the visitor is signed out.
+SIGNED_OUT_JS = """() => Boolean(document.querySelector('a[href*="accounts.google.com/ServiceLogin"], a[href*="accounts.google.com/v3/signin"], a[href*="accounts.google.com/signin"]'))"""
+async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="signed_out"):
     global BROWSER, CM
     if BROWSER is None:
         CM = AsyncCamoufox(headless="virtual", humanize=False, geoip=False, block_webrtc=True, i_know_what_im_doing=True)
@@ -235,13 +242,15 @@ async def _serp(url, n, ck, ua, want_html=False, device="desktop"):
         cur = page.url; body = (await page.evaluate("document.body ? document.body.innerText.slice(0,3000) : ''")).lower()
         if "/sorry/" in cur or "consent.google" in cur or "unusual traffic" in body or await page.query_selector("#captcha-form, #recaptcha"):
             return web.json_response({"status":"captcha","renderer":VERSION})
+        if session == "signed_in" and await page.evaluate(SIGNED_OUT_JS):
+            return web.json_response({"status":"not_signed_in","renderer":VERSION})
         res = await page.evaluate(SERP_JS, n)
         await ctx.route("**/*", guard)   # covers the click-fallback tab; this page keeps its own page.route(guard)
         res, rstats = await resolve_links(ctx, page, res, page.url)
         if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, seen + [page.url]):
             return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
         out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True, "device": device, "device_applied": True,
-               "device_method": "native" if device == "desktop" else "browser_emulation"}
+               "device_method": "native" if device == "desktop" else "browser_emulation", "session": session, "session_applied": True}
         if want_html:
             html = await page.content()
             if len(html) <= 1_500_000: out["html"] = html

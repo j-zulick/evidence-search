@@ -25,7 +25,7 @@ mob["viewport"]["width"] = 1
 if d.DEVICES["mobile"]["viewport"]["width"] == 1: dfails.append("shared viewport mutated")
 try: d.device_context("watch"); dfails.append("unknown device accepted")
 except ValueError: pass
-for name in ('"device": device', '"device_applied": True', '"bad_device"'):
+for name in ('"device": device', '"device_applied": True', '"bad_device"', '"session_applied": True', '"not_signed_in"', '"no_session_cookies"', '{"pws": 0}'):
     if name not in full: dfails.append("missing " + name)
-print("device cases 7 failures", dfails)
+print("device and session cases", 6 + 7, "failures", dfails)
 sys.exit(1 if fails or dfails else 0)

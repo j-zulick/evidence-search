@@ -4,6 +4,7 @@
 // v1.1: waits briefly for its pacing slot instead of failing, passes paging/time/country/safe to the browser service, and
 // parses the returned page with the tested parser in google-results.mjs (organic only; AI Overview and ads left out).
 import { parseGoogleSerp, cleanUrl, urlKey } from './google-results.mjs';
+import { createSignedIn } from './signed-in.mjs';
 export function googleDirectPolicy(env = {}) {
   const flag = env.RESEARCH_GOOGLE_DIRECT_ENABLED ?? 'true';
   if (!['true', 'false'].includes(flag)) throw Error('invalid_google_direct_configuration');
@@ -66,11 +67,11 @@ export async function resolveGoogleLinks(raw, { fetchImpl = fetch, signal, timeo
 }
 
 export class GoogleDirectSearch {
-  constructor({ policy, clearance = null, fetchImpl = fetch, now = Date.now }) {
-    this.policy = policy; this.clearance = clearance; this.fetch = fetchImpl; this.now = now; this.last = 0; this.supportsPaging = false; this.waiting = false; this.extra = null; this.needsParams = false; this.links = null; this.day = null; this.used = 0; this.cooldownUntil = 0; this.lastClearanceTry = 0; this.busy = false;
+  constructor({ policy, clearance = null, signedIn = null, fetchImpl = fetch, now = Date.now }) {
+    this.policy = policy; this.clearance = clearance; this.signedIn = signedIn; this.fetch = fetchImpl; this.now = now; this.last = 0; this.supportsPaging = false; this.waiting = false; this.extra = null; this.needsParams = false; this.links = null; this.day = null; this.used = 0; this.cooldownUntil = 0; this.lastClearanceTry = 0; this.busy = false;
     this.counters = { calls: 0, ok: 0, captcha: 0, rate_limited: 0, failed: 0, clearance_attempts: 0, links_resolved: 0, links_unresolved: 0 };
   }
-  status() { return { enabled: true, used_today: this.used, daily_limit: this.policy.dailyLimit, cooling_down: this.cooldownUntil > this.now(), supports_paging: this.supportsPaging, counters: { ...this.counters } }; }
+  status() { return { enabled: true, ...(this.signedIn ? { signed_in: this.signedIn.status() } : { signed_in: { enabled: false } }), used_today: this.used, daily_limit: this.policy.dailyLimit, cooling_down: this.cooldownUntil > this.now(), supports_paging: this.supportsPaging, counters: { ...this.counters } }; }
   // ms until a search could start (0 = now); Infinity while cooling down or out of daily budget.
   waitMs() {
     if (this.cooldownUntil > this.now()) return Infinity;
@@ -78,7 +79,10 @@ export class GoogleDirectSearch {
     if (day === this.day && this.used >= this.policy.dailyLimit) return Infinity;
     return Math.max(0, this.policy.minIntervalMs - (this.now() - this.last)) + (this.busy ? this.policy.minIntervalMs : 0);
   }
-  async search({ query, num = 10, language = 'en', page = 1, time_range = null, country = null, safe = 'active', device = null }, { signal, maxWaitMs = 0, links = null } = {}) {
+  async search({ query, num = 10, language = 'en', page = 1, time_range = null, country = null, safe = 'active', device = null, session = 'signed_out' }, { signal, maxWaitMs = 0, links = null } = {}) {
+    // rebuild S4: signed-in searches need the dedicated account's session and its own cap; checked before any pacing wait.
+    const signedIn = session === 'signed_in';
+    if (signedIn && !this.signedIn) return { status: 'session_not_supported', engine: 'google_direct', results: [] };
     // v1.1: wait for the pacing slot (up to maxWaitMs) instead of failing straight away; one waiter at a time.
     const wait = this.waitMs();
     if (wait > 0 && wait !== Infinity && wait <= maxWaitMs && !this.waiting) {
@@ -98,11 +102,15 @@ export class GoogleDirectSearch {
     const day = new Date(this.now()).toISOString().slice(0, 10); if (day !== this.day) { this.day = day; this.used = 0; }
     if (this.used >= this.policy.dailyLimit) { this.counters.rate_limited++; return fail('daily_limit'); }
     if (this.busy || this.now() - this.last < this.policy.minIntervalMs) { this.counters.rate_limited++; return fail('rate_limited', { retry_after_s: Math.max(1, Math.ceil((this.policy.minIntervalMs - (this.now() - this.last)) / 1000)) }); }
+    let sessionJar = null;
+    if (signedIn) { const t = this.signedIn.take(); if (!t.ok) return fail(t.status, t.retry_after_s ? { retry_after_s: t.retry_after_s } : {}); sessionJar = { cookies: t.cookies, userAgent: null }; }
+    this.session = signedIn ? 'signed_in' : null;
     this.busy = true; this.last = this.now(); this.used++;
     try {
-      const jar = this.clearance?.cached('google.com');
+      const jar = sessionJar || this.clearance?.cached('google.com');
       const r = await this.#serp(q, num, language, jar, signal);
-      if (r.status === 'captcha' && this.clearance && this.now() - this.lastClearanceTry > this.policy.cooldownMs) {
+      if (signedIn && r.status === 'not_signed_in') { this.signedIn.result('not_signed_in'); this.counters.failed++; return fail('session_expired', { reason: 'Google showed the page signed out; signed-in searches pause until the cookies are renewed' }); }
+      if (r.status === 'captcha' && !signedIn && this.clearance && this.now() - this.lastClearanceTry > this.policy.cooldownMs) {
         this.lastClearanceTry = this.now(); this.counters.clearance_attempts++;
         const s = await this.clearance.solve('https://www.google.com/search?q=' + encodeURIComponent(q) + '&hl=' + language, { signal });
         const jar2 = this.clearance.cached('google.com');
@@ -113,6 +121,8 @@ export class GoogleDirectSearch {
       if (this.needsParams && !r.params_applied) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates paging/time filters' }); }
       // rebuild S2: an older browser service ignores device; never pass its desktop page off as mobile or tablet.
       if (this.device && !(r.device_applied && r.device === this.device)) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates device emulation' }); }
+      if (signedIn && !(r.session_applied && r.session === 'signed_in')) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates signed-in capture' }); }
+      if (signedIn) this.signedIn.result('signed_in');
       return await this.#ok(r, q, null, signal);
     } finally { this.busy = false; }
   }
@@ -133,16 +143,16 @@ export class GoogleDirectSearch {
     const { results: resolved, stats } = await resolveGoogleLinks(raw, { fetchImpl: this.fetch, signal, links: this.links });
     this.counters.links_resolved += stats.resolved + stats.decoded; this.counters.links_unresolved += stats.unresolved;
     const results = cleanResults(resolved, 10);
-    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}) }; }
+    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}) }; }
   async #serp(query, num, hl, jar, signal) {
     try {
       const s = AbortSignal.any([AbortSignal.timeout(70000), ...(signal ? [signal] : [])]);
       const res = await this.fetch(this.policy.endpoint + '/serp', { method: 'POST', signal: s, headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query, num: Math.min(10, Math.max(1, num)), hl, ...(this.extra || {}), want_html: true, ...(jar ? { cookies: jar.cookies, user_agent: jar.userAgent } : {}) }) });
+        body: JSON.stringify({ query, num: Math.min(10, Math.max(1, num)), hl, ...(this.extra || {}), ...(this.session ? { session: this.session } : {}), want_html: true, ...(jar ? { cookies: jar.cookies, ...(jar.userAgent ? { user_agent: jar.userAgent } : {}) } : {}) }) });
       const b = await res.json().catch(() => ({}));
       if (res.status === 429 || b.status === 'busy') return { status: 'busy' };
       return b.status ? b : { status: 'bad_response' };
     } catch (e) { return { status: signal?.aborted ? 'cancelled' : 'transport_error' }; }
   }
 }
-export function createGoogleDirect(env, clearance) { const p = googleDirectPolicy(env); return p ? new GoogleDirectSearch({ policy: p, clearance }) : null; }
+export function createGoogleDirect(env, clearance) { const p = googleDirectPolicy(env); return p ? new GoogleDirectSearch({ policy: p, clearance, signedIn: createSignedIn(env) }) : null; }

@@ -155,18 +155,21 @@ export class GoogleSearch {
   // rebuild S2: the devices search() can return. Mobile and tablet come from the browser route (Firefox for Android user
   // agent + viewport, free) or from SerpApi's device setting. Each answer says which (device_method).
   get supportsDevices() { return this.policy.order.some(p => DEVICE_PROVIDERS.has(p) && this.providers[p]?.configured) ? ['desktop', 'mobile', 'tablet'] : ['desktop']; }
-  // args: { query, num=10, language='en', country, page=1, time_range, safe='active', prefer='auto'|'free'|'api', fresh=false, device='desktop'|'mobile'|'tablet' }
+  // rebuild S4: signed-in results come only from the browser route, with the dedicated account's session, when enabled.
+  get supportsSessions() { return this.providers.browser?.direct?.signedIn && this.policy.order.includes('browser') ? ['signed_out', 'signed_in'] : ['signed_out']; }
+  // args: { query, num=10, language='en', country, page=1, time_range, safe='active', prefer='auto'|'free'|'api', fresh=false, device='desktop'|'mobile'|'tablet', session='signed_out'|'signed_in' }
   async search(input, { signal } = {}) {
     this.counters.calls++;
     const args = { query: String(input.query || '').trim().slice(0, 300), num: Math.min(10, Math.max(1, input.num ?? 10)), language: /^[a-z]{2}$/.test(input.language || '') ? input.language : 'en',
       country: /^[a-z]{2}$/.test(input.country || '') ? input.country : null, page: Math.min(10, Math.max(1, input.page ?? 1)), time_range: TBS[input.time_range] ? input.time_range : null,
-      safe: input.safe === 'off' ? 'off' : 'active', prefer: ['free', 'api'].includes(input.prefer) ? input.prefer : 'auto', device: ['mobile', 'tablet'].includes(input.device) ? input.device : null };
+      safe: input.safe === 'off' ? 'off' : 'active', prefer: ['free', 'api'].includes(input.prefer) ? input.prefer : 'auto', device: ['mobile', 'tablet'].includes(input.device) ? input.device : null, session: input.session === 'signed_in' ? 'signed_in' : 'signed_out' };
     if (args.query.length < 1) return { status: 'invalid_arguments', error: true };
-    const key = JSON.stringify([args.query.toLowerCase(), args.num, args.language, args.country, args.page, args.time_range, args.safe, args.device]);
+    const key = JSON.stringify([args.query.toLowerCase(), args.num, args.language, args.country, args.page, args.time_range, args.safe, args.device, args.session]);
     const hit = !input.fresh && this.policy.cacheTtlMs > 0 && this.cache.get(key);
     if (hit && this.now() - hit.at < this.policy.cacheTtlMs) { this.counters.cache_hits++; return { ...hit.value, cached: true, cache_age_s: Math.round((this.now() - hit.at) / 1000) }; }
     let order = this.policy.order.filter(p => this.providers[p].configured);
     if (args.device) order = order.filter(p => DEVICE_PROVIDERS.has(p));   // rebuild S2: Serper has no device setting
+    if (args.session === 'signed_in') order = order.filter(p => p === 'browser');   // rebuild S4: SERP APIs are always signed out
     if (args.prefer === 'free') order = order.filter(p => p === 'browser');
     if (args.prefer === 'api') order = order.filter(p => p !== 'browser').concat(order.filter(p => p === 'browser'));
     // auto: don't make the caller wait for the browser's pacing when an API with budget left can answer now
@@ -186,7 +189,7 @@ export class GoogleSearch {
       this.counters.by_provider[p] = (this.counters.by_provider[p] || 0) + 1;
       if (r.status === 'ok' || r.status === 'no_results') {
         const results = (r.results || []).map((x, i) => ({ ...x, rank: (args.page - 1) * args.num + i + 1, url: cleanUrl(x.url) || x.url }));
-        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
+        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), ...(args.session === 'signed_in' ? { session: 'signed_in' } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
           results, ...(r.left_out ? { left_out: r.left_out } : {}), attempts, cached: false,
           notes: ['Organic Google results only: the AI Overview, ads and answer boxes are left out.', p === 'browser' ? 'Fetched by a private browser (free, rate limited).' : `Fetched through the ${p} SERP API (counts against its daily cap).`] };
         this.counters[results.length ? 'ok' : 'no_results']++;
@@ -199,7 +202,7 @@ export class GoogleSearch {
     }
     this.counters.failed++;
     const last = attempts.at(-1);
-    return { status: !order.length ? 'engine_unavailable' : signal?.aborted ? 'cancelled' : (last?.status === 'daily_limit' ? 'daily_limit' : 'engine_unavailable'), error: true, engine: 'google', query: args.query, results: [], attempts,
+    return { status: !order.length ? 'engine_unavailable' : signal?.aborted ? 'cancelled' : (last?.status === 'daily_limit' ? 'daily_limit' : ['session_expired', 'session_not_configured', 'session_not_supported'].includes(last?.status) ? last.status : 'engine_unavailable'), error: true, engine: 'google', query: args.query, results: [], attempts,
       ...(attempts.find(a => a.retry_after_s) ? { retry_after_s: Math.min(...attempts.filter(a => a.retry_after_s).map(a => a.retry_after_s)) } : {}),
       hint: order.length ? 'Every Google provider is cooling down or out of budget. Retry later, or add a SERP API key (docs/SEARCH.md).' : 'No Google provider is configured.' };
   }

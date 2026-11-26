@@ -60,6 +60,25 @@ Google changes its results-page markup without notice. If results ever include a
 
 `node services/camoufox-reader/check_serp_js.mjs` runs the in-browser fallback extractor on the same fixture.
 
+## Devices and signed-in results
+
+One `search` call takes `device` (`desktop`, `mobile`, `tablet`) and `session` (`signed_out`, `signed_in`). Every
+result carries the conditions it was captured under, and every engine says how it produced them.
+
+- **Mobile and tablet** come from the free browser route (Firefox for Android user agent and viewport) or from SerpApi's
+  `device` setting. Both are emulation. A physical phone, a signed-in profile and a different location are separate
+  conditions, and one difference between two result lists cannot identify its cause.
+- **Signed-in** results are Google as a signed-in browser sees them, with personalisation on. They come only from the
+  browser route, using cookies exported from a dedicated Google account (never a personal one), and are off by default.
+  The browser service checks that the page really is signed in; if Google shows it signed out, signed-in searches pause
+  for a day and `research_status` says the cookies need renewing. Default cap: 20 a day, one a minute.
+- **Set up signed-in capture:** create a dedicated Google account, sign in to it in a clean browser profile, export the
+  google.com cookies (a JSON export or `cookies.txt`), save them as `deploy/google-cookies.json`, uncomment its line in
+  `compose.yaml` and set `RESEARCH_GOOGLE_SIGNED_IN_ENABLED=true`. Google's terms restrict automated searching; the risk
+  sits with that account, which is why volume stays low.
+- **Comparing:** saved searches live in the SERP store, so the latest desktop, mobile, signed-in and signed-out results
+  for a query can be put side by side (rank per page, spread, overlap).
+
 ## Sharing: per-client and per-user limits
 
 **Gateway (API and MCP clients).** Every client in `clients.json` has its own token and tool list, and can have daily limits:

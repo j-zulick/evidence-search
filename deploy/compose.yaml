@@ -31,6 +31,8 @@ services:
     volumes:
       - ./clients.json:/run/secrets/clients.json:ro
       - ./crawl.token:/run/secrets/crawl.token:ro
+      # Signed-in Google results (optional): uncomment with RESEARCH_GOOGLE_SIGNED_IN_ENABLED=true in .env
+      # - ./google-cookies.json:/run/secrets/google-cookies.json:ro
       - gateway-state:/state
     tmpfs: [/tmp]
     ports: ["127.0.0.1:8788:8788"]
