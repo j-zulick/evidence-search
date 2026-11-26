@@ -5,7 +5,9 @@
 ![node](https://img.shields.io/badge/node-24-green)
 ![MCP](https://img.shields.io/badge/MCP-9%20tools-purple)
 
-**Self-hosted search and research whose results you can re-check later.**
+**Compare what search engines showed, and reopen the exact passage behind each finding, even after the source page changes.**
+
+[Replay a saved research job](#try-it-with-no-keys) · [Inspect an example](docs/examples/pep-779/) · [Read the limitations](#limitations)
 
 ## TL;DR
 
@@ -20,9 +22,39 @@
   ([docs/QUICKSTART.md](docs/QUICKSTART.md)).
 - **Free by default:** SearXNG, a private browser route for Google, a local model. SERP API keys and paid models are
   optional.
-- **Try it:** `node app/demo/replay-gateway.mjs` replays a real research job with no keys and no network.
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
+
+## One finding you can check
+
+A saved job from 8 November 2026 asked: *what did PEP 779 change about free-threaded Python in 3.14, and is the GIL-free
+build still optional?* One of the pages it read was a blog post headed "The GIL Is Officially Gone". The report did not
+repeat that. It quoted the PEP itself:
+
+> Phase II would make the free-threaded build officially supported but still optional, and phase III would make the
+> free-threaded build the default.
+
+and listed the headline under *Contradictions*. The decision the evidence supports: free-threading is supported in 3.14
+and still optional. The capture of the PEP ships with the repo, so the quote can be checked offline:
+
+```bash
+node gateway/bin/verify-warc.mjs docs/examples/pep-779/warc/S1.warc.gz \
+  --quote "Phase II would make the free-threaded build officially supported but still optional, and phase III would make the free-threaded build the default."
+# quote: found at UTF-16 offset 1543 · WARC OK
+```
+
+The same job also shows a limit: the support scorer marked one correct finding `unsupported` (0.22), because the claim
+needed two quotes and it scored one. Scores are shown per citation and never used as the verdict
+([the full example](docs/examples/pep-779/)).
+
+## Try it with no keys
+
+```bash
+node app/demo/replay-gateway.mjs      # Node 24; prints: replay demo on http://127.0.0.1:8792/
+```
+
+Open that address to replay the job above in the web app: the sources being read, each finding with its exact quote,
+and the re-check badges. It is a recording of a real run, so it needs no network, no Docker and no account.
 
 ## Nine tools
 
@@ -54,12 +86,13 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 ## What's measured
 
-| Check | Result |
-|---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | 510 / 510 |
-| SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | 0 content leaks, 0 blind hits |
-| NLI support scorer on 48 hand-labeled claim/passage pairs | 97.9 % accuracy, 0 false "supported" |
-| Tavily-compatible API with the official `tavily-python` and `langchain-tavily` clients | round-trips unchanged |
+| Check | Kind | Result |
+|---|---|---|
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 510 / 510 |
+| SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | Live stack | 0 content leaks, 0 blind hits |
+| NLI support scorer on 48 hand-labeled claim/passage pairs | Labeled set | 97.9 % accuracy, 0 false "supported" |
+| The same scorer on harder, out-of-domain pairs (VitaminC) | Labeled set | 67 % |
+| Tavily-compatible API with the official `tavily-python` and `langchain-tavily` clients | Fixture tests | round-trips unchanged |
 
 More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
 
