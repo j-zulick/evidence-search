@@ -1,5 +1,5 @@
 // Rebuild S1: the existing engine code, wrapped as registry providers. The engines themselves are unchanged.
-// Device and signed-in support arrive in later slices; until then every provider declares desktop + signed-out only.
+// Device support (S2): Google offers mobile and tablet through SerpApi. Signed-in support arrives in S4.
 import { ddgRegion } from '../engine-router.mjs';
 
 const SAFE = { moderate: '1', strict: '2', off: '0' };
@@ -17,10 +17,13 @@ export function createProviders({ searchService = null, google = null, ddg = nul
   });
   if (google) list.push({
     name: 'google', kind: 'free',
+    // rebuild S2: mobile and tablet come from SerpApi's device setting, so they are offered only when SerpApi is configured.
+    supports: { devices: Array.isArray(google.supportsDevices) ? google.supportsDevices : ['desktop'], sessions: ['signed_out'] },
     async run(req, { signal }) {
+      const device = req.device && req.device !== 'desktop' ? req.device : null;
       const r = await google.search({ query: req.query, num: req.num || 10, page: req.page || 1, language: req.language || 'en',
         safe: req.safe === 'off' ? 'off' : 'active', ...(req.time_range ? { time_range: req.time_range } : {}),
-        prefer: req.engines === 'all' ? 'auto' : 'free' }, { signal });
+        ...(device ? { device } : {}), prefer: device ? 'api' : (req.engines == null || req.engines === 'free' ? 'free' : 'auto') }, { signal });
       return { status: r?.status || 'unknown', provider: r?.provider || null, items: r?.status === 'ok' && Array.isArray(r.results) ? r.results : [] };
     },
   });

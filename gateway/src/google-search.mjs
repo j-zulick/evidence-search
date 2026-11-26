@@ -87,10 +87,10 @@ export class SerperProvider {
 export class SerpApiProvider {
   constructor({ key, endpoint, fetchImpl = fetch }) { this.name = 'serpapi'; this.key = key; this.endpoint = endpoint; this.fetch = fetchImpl; }
   get configured() { return Boolean(this.key); }
-  async search({ query, num, language, country, page, time_range, safe }, { signal } = {}) {
+  async search({ query, num, language, country, page, time_range, safe, device }, { signal } = {}) {
     if (!this.key) return { status: 'not_configured' };
     const u = new URL(this.endpoint);
-    const p = { engine: 'google', q: query, api_key: this.key, num: String(num), hl: language, start: String((page - 1) * num), safe: safe === 'off' ? 'off' : 'active', ...(country ? { gl: country } : {}), ...(time_range ? { tbs: TBS[time_range] } : {}) };
+    const p = { engine: 'google', q: query, api_key: this.key, ...(device ? { device } : {}), num: String(num), hl: language, start: String((page - 1) * num), safe: safe === 'off' ? 'off' : 'active', ...(country ? { gl: country } : {}), ...(time_range ? { tbs: TBS[time_range] } : {}) };
     for (const [k, v] of Object.entries(p)) u.searchParams.set(k, v);
     let res;
     try { res = await this.fetch(u.href, { redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(30000), ...(signal ? [signal] : [])]), headers: { accept: 'application/json' } }); }
@@ -151,17 +151,20 @@ export class GoogleSearch {
     return { enabled: true, order: this.policy.order, cache_entries: this.cache.size, link_cache_entries: this.links.size, counters: structuredClone(this.counters),
       providers: Object.fromEntries(this.policy.order.map(p => [p, { configured: this.providers[p].configured, used_today: this.usage.used(p), daily_limit: p === 'browser' ? (this.providers.browser.direct?.policy.dailyLimit ?? 0) : this.policy[p].dailyLimit, ...(p === 'browser' && this.providers.browser.direct ? { browser: this.providers.browser.direct.status() } : {}) }])) };
   }
-  // args: { query, num=10, language='en', country, page=1, time_range, safe='active', prefer='auto'|'free'|'api', fresh=false }
+  // rebuild S2: the devices search() can return. Mobile and tablet SERPs need SerpApi (device=mobile|tablet).
+  get supportsDevices() { return this.policy.order.includes('serpapi') && this.providers.serpapi?.configured ? ['desktop', 'mobile', 'tablet'] : ['desktop']; }
+  // args: { query, num=10, language='en', country, page=1, time_range, safe='active', prefer='auto'|'free'|'api', fresh=false, device='desktop'|'mobile'|'tablet' }
   async search(input, { signal } = {}) {
     this.counters.calls++;
     const args = { query: String(input.query || '').trim().slice(0, 300), num: Math.min(10, Math.max(1, input.num ?? 10)), language: /^[a-z]{2}$/.test(input.language || '') ? input.language : 'en',
       country: /^[a-z]{2}$/.test(input.country || '') ? input.country : null, page: Math.min(10, Math.max(1, input.page ?? 1)), time_range: TBS[input.time_range] ? input.time_range : null,
-      safe: input.safe === 'off' ? 'off' : 'active', prefer: ['free', 'api'].includes(input.prefer) ? input.prefer : 'auto' };
+      safe: input.safe === 'off' ? 'off' : 'active', prefer: ['free', 'api'].includes(input.prefer) ? input.prefer : 'auto', device: ['mobile', 'tablet'].includes(input.device) ? input.device : null };
     if (args.query.length < 1) return { status: 'invalid_arguments', error: true };
-    const key = JSON.stringify([args.query.toLowerCase(), args.num, args.language, args.country, args.page, args.time_range, args.safe]);
+    const key = JSON.stringify([args.query.toLowerCase(), args.num, args.language, args.country, args.page, args.time_range, args.safe, args.device]);
     const hit = !input.fresh && this.policy.cacheTtlMs > 0 && this.cache.get(key);
     if (hit && this.now() - hit.at < this.policy.cacheTtlMs) { this.counters.cache_hits++; return { ...hit.value, cached: true, cache_age_s: Math.round((this.now() - hit.at) / 1000) }; }
     let order = this.policy.order.filter(p => this.providers[p].configured);
+    if (args.device) order = order.filter(p => p === 'serpapi');   // rebuild S2: only SerpApi returns a mobile or tablet SERP today
     if (args.prefer === 'free') order = order.filter(p => p === 'browser');
     if (args.prefer === 'api') order = order.filter(p => p !== 'browser').concat(order.filter(p => p === 'browser'));
     // auto: don't make the caller wait for the browser's pacing when an API with budget left can answer now
@@ -181,7 +184,7 @@ export class GoogleSearch {
       this.counters.by_provider[p] = (this.counters.by_provider[p] || 0) + 1;
       if (r.status === 'ok' || r.status === 'no_results') {
         const results = (r.results || []).map((x, i) => ({ ...x, rank: (args.page - 1) * args.num + i + 1, url: cleanUrl(x.url) || x.url }));
-        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
+        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
           results, ...(r.left_out ? { left_out: r.left_out } : {}), attempts, cached: false,
           notes: ['Organic Google results only: the AI Overview, ads and answer boxes are left out.', p === 'browser' ? 'Fetched by a private browser (free, rate limited).' : `Fetched through the ${p} SERP API (counts against its daily cap).`] };
         this.counters[results.length ? 'ok' : 'no_results']++;
@@ -205,7 +208,7 @@ export class GoogleSearch {
   // args: { query, language='en', country, device='desktop'|'mobile', samples=1, target_domain, prefer='auto'|'free' }
   async serpFeatures(input, { signal } = {}) {
     const args = { query: String(input.query || '').trim().slice(0, 300), language: /^[a-z]{2}$/.test(input.language || '') ? input.language : 'en',
-      country: /^[a-z]{2}$/.test(input.country || '') ? input.country : null, device: input.device === 'mobile' ? 'mobile' : null,
+      country: /^[a-z]{2}$/.test(input.country || '') ? input.country : null, device: ['mobile', 'tablet'].includes(input.device) ? input.device : null,
       samples: Math.min(3, Math.max(1, input.samples ?? 1)), target: typeof input.target_domain === 'string' ? input.target_domain.toLowerCase() : null };
     if (!args.query) return { status: 'invalid_arguments', error: true };
     const apis = input.prefer === 'free' ? [] : ['serpapi', 'serper'].filter(p => this.providers[p].configured && typeof this.providers[p].raw === 'function');
