@@ -38,7 +38,18 @@ execFileSync('bash', ['-c', `git -C "${root}" archive --format=tar HEAD | tar -x
 ok(`exported ${sh('git', ['rev-parse', '--short', 'HEAD'], root).trim()} to ${out}`);
 
 // 2. Remove what doesn't ship.
-for (const p of ['services/crawlee', 'scripts/release-train.sh', 'scripts/public-copy.mjs', 'gateway/test/public-copy.test.mjs']) rmSync(join(out, p), { recursive: true, force: true });
+const PRIVATE_TESTS = ['gateway/test/public-copy.test.mjs', 'gateway/test/restart-in-place.test.mjs'];
+const removedTests = PRIVATE_TESTS.filter(p => existsSync(join(out, p))).reduce((n, p) => n + (readFileSync(join(out, p), 'utf8').match(/^test\(/gm) || []).length, 0);
+for (const p of ['services/crawlee', 'scripts/release-train.sh', 'scripts/public-copy.mjs', 'scripts/restart-in-place.sh', ...PRIVATE_TESTS]) rmSync(join(out, p), { recursive: true, force: true });
+// The private tests are gone, so the stated gateway test count drops by as many tests (release-check verifies it below).
+if (removedTests) {
+  for (const [file, re] of [['README.md', /\| (\d+) \/ (\d+) \|/], ['docs/CASE-STUDY.md', /\| Tests \| (\d+) gateway/]]) {
+    const p = join(out, file); if (!existsSync(p)) continue;
+    const s = readFileSync(p, 'utf8'); const m = re.exec(s); if (!m) continue;
+    const n = Number(m[1]) - removedTests;
+    writeFileSync(p, s.replace(m[0], m[0].replace(new RegExp(m[1], 'g'), String(n))));
+  }
+}
 ok('removed the in-repo crawler copy and the private release scripts');
 
 // 3. Workflows.
