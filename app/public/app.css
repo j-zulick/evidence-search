@@ -92,3 +92,21 @@ button:disabled { opacity: .6; cursor: progress; }
 /* v1.4: Google-grounded answer panel */
 .grounded { border-left: 3px solid #8ab4f8; }
 #grounded-suggestions { width: 100%; height: 64px; border: 0; margin: .5rem 0; }
+
+/* AI Overview audit page */
+.notice { margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); }
+.audit .searchbar button.ghost { white-space: nowrap; }
+.stats { list-style: none; padding: 0; margin: 10px 0 14px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.stats strong { font-size: 1.15rem; }
+.stats li.muted { flex-basis: 100%; font-size: .9rem; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.claims { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.claims caption { text-align: left; padding: 8px 10px; color: var(--muted); font-size: .85rem; }
+.claims th, .claims td { text-align: left; vertical-align: top; padding: 8px 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.claims th { background: var(--quote); font-weight: 600; }
+.claims td:first-child { min-width: 11rem; } .claims td:nth-child(3) { min-width: 9rem; overflow-wrap: break-word; } .claims td:nth-child(4) { min-width: 11rem; }
+.claims td:nth-child(2) { min-width: 8.5rem; overflow-wrap: normal; }
+.claims .badge { display: inline-block; border-radius: 10px; }
+.claims .quote { font-style: italic; }
+.audit-history .history li { margin-bottom: 6px; }
+@media (max-width: 560px) { .audit .searchbar { flex-wrap: wrap; } .claims td:first-child, .claims td:nth-child(4) { min-width: 10rem; } .claims td:nth-child(3) { min-width: 8rem; } }

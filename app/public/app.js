@@ -278,18 +278,135 @@
   function changePage(delta) { const p = Number(lastSearch?.params.get('page') || '1') + delta; if (p >= 1 && p <= 10) submitSearch(null, p); }
   function researchThis() { $('objective').value = $('q').value.trim(); location.hash = 'research'; setTimeout(() => $('objective').focus(), 0); }
 
-  // ---- routing: #search[?q=…] (default) · #research · #job=<id>
+  // ---- AI Overview audit page: run a new audit or open past ones. Everything is rendered with textContent.
+  const VERDICT = {
+    supported_by_citation: ['ok', 'Supported by a cited page'], supported_elsewhere_only: ['info', 'Supported elsewhere only'],
+    unsupported: ['warn', 'Unsupported'], contradicted: ['bad', 'Contradicted'], unchecked: ['muted', 'Not checked'],
+  };
+  const pct = v => typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) + '%' : '–';
+  const when = t => { const d = new Date(t); return Number.isNaN(d.getTime()) ? String(t || '') : d.toLocaleString(); };
+  const clip = (t, n) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
+  const auditOf = e => ({ id: e.evaluation_id ?? e.id, overview_id: e.overview_id, query: e.query, captured_at: e.captured_at, evaluated_at: e.evaluated_at,
+    provider: e.provider, device: e.device, session: e.session, method: e.method, summary: e.summary || {}, claims: Array.isArray(e.claims) ? e.claims : [] });
+  let auditEnabled = null, pastAudits = [];
+  function deciding(c) {   // the evidence row that decided the verdict, and where it came from
+    const cited = c.citation ? { ...c.citation, from: 'cited by the overview' } : null, other = c.elsewhere ? { ...c.elsewhere, from: 'found independently' } : null;
+    if (c.verdict === 'supported_elsewhere_only') return other;
+    if (c.verdict === 'contradicted') return [cited, other].find(x => x?.verdict === 'contradicted') || cited || other;
+    return cited || other;
+  }
+  function renderAudit(a) {
+    $('audit-result').hidden = false;
+    $('audit-result-h').textContent = 'Audit: ' + clip(a.query, 120);
+    $('audit-when').textContent = ['Captured ' + when(a.captured_at), a.evaluated_at ? 'graded ' + when(a.evaluated_at) : null, a.provider ? 'via ' + a.provider : null,
+      a.device || a.session ? [a.device, a.session ? String(a.session).replace(/_/g, ' ') : null].filter(Boolean).join(', ') : null].filter(Boolean).join(' · ');
+    const s = a.summary;
+    $('audit-summary').replaceChildren(
+      el('li', {}, el('strong', { text: String(s.claims ?? a.claims.length) }), document.createTextNode(' claims (' + (s.checked ?? '–') + ' checked)')),
+      el('li', {}, el('strong', { text: pct(s.citation_fidelity) }), document.createTextNode(' citation fidelity')),
+      el('li', {}, el('strong', { text: pct(s.support_rate) }), document.createTextNode(' support rate')),
+      el('li', { class: 'muted', text: [['supported_by_citation', 'supported by a cited page'], ['supported_elsewhere_only', 'supported elsewhere only'], ['unsupported', 'unsupported'], ['contradicted', 'contradicted'], ['unchecked', 'not checked']]
+        .map(([k, label]) => (s[k] ?? 0) + ' ' + label).join(' · ') }));
+    const body = $('audit-claims-body'); body.replaceChildren();
+    for (const c of a.claims) {
+      const [kind, label] = VERDICT[c.verdict] || ['muted', String(c.verdict || 'unknown').replace(/_/g, ' ')];
+      const d = deciding(c), href = d && safeHref(d.url);
+      const src = d ? el('td', {}, href ? el('a', { href, rel: 'noopener noreferrer', target: '_blank', text: host(href) || href }) : el('span', { text: clip(d.url, 80) || '–' }),
+        el('div', { class: 'small muted', text: d.from + (d.method ? ' · ' + d.method : '') })) : el('td', { class: 'muted', text: 'No source' });
+      body.append(el('tr', {}, el('td', { text: c.claim }), el('td', {}, badge(kind, label)), src,
+        el('td', {}, d?.quote ? el('q', { class: 'quote', text: clip(d.quote, 220) }) : el('span', { class: 'muted', text: '–' }))));
+    }
+    if (!a.claims.length) body.append(el('tr', {}, el('td', { colspan: '4', class: 'muted', text: 'No claims were found in this AI Overview.' })));
+    $('audit-method').textContent = 'Method: ' + (a.method || 'not recorded') + (a.id != null ? ' · evaluation ' + a.id : '') + (a.overview_id != null ? ' · overview ' + a.overview_id : '');
+  }
+  function renderPast(q) {
+    const ol = $('audit-history-list'); ol.replaceChildren();
+    $('audit-history').hidden = false;
+    $('audit-history-note').textContent = pastAudits.length ? pastAudits.length + ' audit' + (pastAudits.length === 1 ? '' : 's') + ' for “' + clip(q, 120) + '”, newest first.' : 'No past audits for “' + clip(q, 120) + '”. Run a new audit to start.';
+    pastAudits.forEach((a, i) => {
+      const b = el('button', { type: 'button', class: 'ghost small', text: 'Open', 'aria-label': 'Open audit captured ' + when(a.captured_at) });
+      b.addEventListener('click', () => { renderAudit(a); $('audit-result-h').focus(); });
+      ol.append(el('li', {}, el('span', { text: when(a.captured_at) + ' · ' + pct(a.summary.citation_fidelity) + ' citation fidelity · ' + pct(a.summary.support_rate) + ' support rate · ' + (a.summary.claims ?? a.claims.length) + ' claims' + (i === 0 ? ' (latest)' : '') + ' ' }), b));
+    });
+  }
+  const auditMessage = x => x.message === 'tool_not_granted' ? 'AI Overview audits are not enabled for this app.'
+    : x.message === 'serp_store_disabled' ? 'AI Overview audits need the SERP store, which is turned off on this server.'
+    : x.message === 'user_quota_exceeded' ? 'Daily search limit reached for your account. It resets at midnight UTC.'
+    : x.message === 'daily_limit' ? 'Today\'s AI Overview audit budget on this server is used up.'
+    : x.message === 'rate_limited' ? 'Too many requests right now. Wait a minute and try again.'
+    : 'The audit failed (' + x.message + ').';
+  function setAuditEnabled(on, reason) {
+    auditEnabled = on;
+    const off = on === false, n = $('audit-disabled');
+    n.hidden = !off;
+    n.textContent = !off ? '' : reason === 'store_disabled' ? 'AI Overview audits are not enabled: the SERP store is turned off on this server.'
+      : 'AI Overview audits are not enabled for this app. An administrator can grant the app\'s gateway client the serp tool.';
+    for (const id of ['audit-q', 'audit-run-btn', 'audit-past-btn']) $(id).disabled = off;
+  }
+  async function checkAudit() {
+    if (auditEnabled !== null) return;
+    try { const r = await api('api/audits/status'); if (r.enabled !== null) setAuditEnabled(r.enabled, r.reason); } catch { /* unknown: leave the form on */ }
+  }
+  function auditFail(x) {
+    if (x.message === 'tool_not_granted') setAuditEnabled(false, 'not_granted');
+    else if (x.message === 'serp_store_disabled') setAuditEnabled(false, 'store_disabled');
+    const err = $('audit-error'); err.textContent = auditMessage(x); err.hidden = false;
+  }
+  function auditQuery() {
+    const q = $('audit-q').value.trim(), err = $('audit-error'); err.hidden = true;
+    if (q.length < 2) { err.textContent = 'Type a query of at least 2 characters.'; err.hidden = false; $('audit-q').focus(); return null; }
+    return q;
+  }
+  async function loadPast(q, { openLatest = true } = {}) {
+    $('audit-past-btn').disabled = true;
+    try {
+      const r = await api('api/audits?' + new URLSearchParams({ query: q }));
+      pastAudits = (Array.isArray(r.evaluations) ? r.evaluations : []).map(auditOf)
+        .sort((a, b) => String(b.captured_at).localeCompare(String(a.captured_at)) || (b.id ?? 0) - (a.id ?? 0));
+      renderPast(q);
+      if (openLatest && pastAudits.length) renderAudit(pastAudits[0]);
+    } catch (x) { auditFail(x); }
+    finally { if (auditEnabled !== false) $('audit-past-btn').disabled = false; }
+  }
+  function openPast() { const q = auditQuery(); if (!q) return; const h = '#audit?' + new URLSearchParams({ q }); if (location.hash !== h) location.hash = h; else loadPast(q); }
+  async function runAudit(e) {
+    e.preventDefault();
+    const q = auditQuery(); if (!q) return;
+    $('audit-run-btn').disabled = true; $('audit-busy').textContent = 'Capturing the AI Overview and checking each claim…';
+    try {
+      const r = await api('api/audit', { method: 'POST', body: JSON.stringify({ query: q }) });
+      if (r.status !== 'ok') {
+        const err = $('audit-error');
+        err.textContent = r.status === 'no_ai_overview' ? 'Google showed no AI Overview for this query just now. AI Overviews vary between looks; try again later.'
+          : r.status === 'ai_overview_not_readable' ? 'An AI Overview was shown, but its text could not be read.' : 'No audit was produced (' + r.status + ').';
+        err.hidden = false; return;
+      }
+      const h = '#audit?' + new URLSearchParams({ q });
+      if (location.hash !== h) history.replaceState(null, '', h);
+      renderAudit(auditOf(r)); $('audit-result-h').focus();
+      await loadPast(q, { openLatest: false });
+    } catch (x) { auditFail(x); }
+    finally { $('audit-busy').textContent = ''; if (auditEnabled !== false) $('audit-run-btn').disabled = false; }
+  }
+
+  // ---- routing: #search[?q=…] (default) · #research · #job=<id> · #audit[?q=…]
   function show(view) {
-    const s = view === 'search';
-    $('search-view').hidden = !s; $('research-view').hidden = s;
-    $('tab-search').toggleAttribute('aria-current', s); $('tab-research').toggleAttribute('aria-current', !s);
-    if (s) $('tab-search').setAttribute('aria-current', 'page'); else $('tab-research').setAttribute('aria-current', 'page');
+    for (const v of ['search', 'research', 'audit']) {
+      $(v + '-view').hidden = v !== view;
+      if (v === view) $('tab-' + v).setAttribute('aria-current', 'page'); else $('tab-' + v).removeAttribute('aria-current');
+    }
   }
   function route() {
     const h = location.hash;
     const m = /^#job=(rj_[a-f0-9]{24})$/.exec(h);
     if (m) { show('research'); openJob(m[1]); return; }
     if (h === '#research') { show('research'); return; }
+    if (h === '#audit' || h.startsWith('#audit?')) {
+      show('audit'); checkAudit();
+      const q = (new URLSearchParams(h.slice(7)).get('q') || '').trim();
+      if (q.length >= 2) { $('audit-q').value = q; loadPast(q); }
+      return;
+    }
     show('search');
     if (h.startsWith('#search?')) {
       const params = new URLSearchParams(h.slice(8));
@@ -306,6 +423,8 @@
     $('next-btn').addEventListener('click', () => changePage(1));
     $('research-this').addEventListener('click', researchThis);
     $('grounded-btn').addEventListener('click', askGrounded);
+    $('audit-form').addEventListener('submit', runAudit);
+    $('audit-past-btn').addEventListener('click', openPast);
     window.addEventListener('hashchange', route);
     window.addEventListener('online', () => { if (current && !es) connect(lastSeq); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && current && !es && $('report').hidden) connect(lastSeq); });

@@ -1,4 +1,4 @@
-// Browser checks (axe WCAG 2.1 AA, keyboard, XSS, mobile overflow, live re-check badges) + screenshots, against the
+// Browser checks (axe WCAG 2.1 AA, keyboard, XSS, mobile overflow, live re-check badges, AI Overview audit page) + screenshots, against the
 // replay demo. Needs dev deps:  cd app && npm i && npx playwright install chromium && node test/browser-checks.mjs
 const OUT = process.env.SHOTS_DIR || 'shots';
 import { chromium } from 'playwright-core';
@@ -76,11 +76,36 @@ for (const scheme of ['light', 'dark']) {
   await axeRun(page, scheme + ' (report)');
   await page.screenshot({ path: `${OUT}/report-${scheme}.png`, fullPage: true });
   await page.locator('.finding').nth(1).screenshot({ path: `${OUT}/citation-${scheme}.png` });
+  // AI Overview audit page (synthetic replay): past audits, a new audit, claims table with text verdicts
+  await page.goto(base + '#audit');
+  await page.locator('#audit-q').waitFor({ timeout: 5000 });
+  check('audit tab is current ' + scheme, (await page.getAttribute('#tab-audit', 'aria-current')) === 'page');
+  await axeRun(page, scheme + ' (audit, empty)');
+  await page.fill('#audit-q', 'best gooseneck kettle');
+  await page.click('#audit-past-btn');
+  await page.locator('#audit-history-list li').first().waitFor({ timeout: 5000 });
+  const pastN = await page.locator('#audit-history-list li').count();   // the replay keeps audits run in the light pass
+  const latestPct = /(\d+%) citation fidelity/.exec(await page.locator('#audit-history-list li').first().textContent())?.[1];
+  check('audit: past audits open with the latest shown ' + scheme, pastN >= 1 && (await page.locator('#audit-summary').textContent()).includes(latestPct + ' citation fidelity'), `${pastN} ${latestPct}`);
+  await page.click('#audit-run-btn');
+  await page.waitForFunction(n => document.querySelectorAll('#audit-history-list li').length === n + 1, pastN, { timeout: 5000 });
+  const verdicts = await page.locator('#audit-claims-body .badge').allTextContents();
+  check('audit: claims table shows verdicts as text ' + scheme, verdicts.length === 4 && verdicts.includes('Contradicted') && verdicts.includes('Supported elsewhere only'), verdicts.join(' / '));
+  check('audit: past audits newest first ' + scheme, /\(latest\)/.test(await page.locator('#audit-history-list li').first().textContent()) && /50% citation fidelity/.test(await page.locator('#audit-history-list li').first().textContent()));
+  check('audit: method line shown ' + scheme, /^Method: split:sentences/.test(await page.locator('#audit-method').textContent()));
+  check('audit: query is in a shareable URL ' + scheme, (await page.evaluate(() => location.hash)) === '#audit?q=best+gooseneck+kettle');
+  await axeRun(page, scheme + ' (audit result)');
+  if (scheme === 'light') await page.screenshot({ path: `${OUT}/audit-${scheme}.png`, fullPage: true });
+  await page.goto(base + '#audit'); await page.reload(); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+  check('audit: keyboard reaches the audit tab ' + scheme, (await page.evaluate(() => document.activeElement?.id)) === 'tab-audit');
+  await page.keyboard.press('Tab');
+  check('audit: then the query box ' + scheme, (await page.evaluate(() => document.activeElement?.id)) === 'audit-q');
+  check('no console errors after audit ' + scheme, errors.length === 0, errors.join(' | '));
   // keyboard: Tab reaches the mode tabs, then the search box
   await page.goto(base); await page.keyboard.press('Tab');
   const first = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
   check('keyboard focus starts at the mode tabs ' + scheme, first === 'tab-search', first);
-  await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   const second = await page.evaluate(() => document.activeElement?.id);
   check('then the search box ' + scheme, second === 'q', second);
   await ctx.close();
@@ -101,6 +126,13 @@ check('search: no horizontal overflow at 390px', !(await mp.evaluate(() => docum
 await mp.goto(base + '#research'); await mp.click('.history-wrap summary');
 const injected = await mp.evaluate(() => document.querySelectorAll('#history img').length);
 check('history renders hostile text as text (no element injection)', injected === 0);
+const evil = '<img src=x onerror=alert(1)><svg onload=alert(2)>';
+await mp.goto(base + '#audit'); await mp.fill('#audit-q', evil); await mp.click('#audit-run-btn');
+await mp.locator('#audit-claims-body tr').first().waitFor({ timeout: 5000 });
+const aio = await mp.evaluate(() => ({ els: document.querySelectorAll('#audit-view img, #audit-view svg, #audit-view script').length, js: document.querySelectorAll('#audit-view a[href^="javascript:"]').length,
+  text: document.querySelector('#audit-claims-body td')?.textContent || '' }));
+check('audit renders hostile claims, quotes and URLs as text', aio.els === 0 && aio.js === 0 && aio.text.startsWith('<img'), JSON.stringify(aio));
+check('audit: no horizontal overflow at 390px', !(await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
 await m.close();
 
 await browser.close(); srv.close();

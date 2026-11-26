@@ -100,6 +100,15 @@ shows every evaluation for a query over time. Audits are capped (`RESEARCH_AIO_A
 because each one reads pages and searches. Word overlap and NLI are signals: read any claim marked contradicted or
 unsupported before quoting the audit.
 
+**In the web app.** The app's **AI Overview audit** tab runs the same audit for a signed-in user: enter a query, then
+**Run new audit** (one search against that user's daily limit) or **Open past audits** (free; newest first). It shows
+the claims, citation fidelity and support rate, a claims table with each verdict written out, the deciding source URL
+and a short quote, and the method line. The tab works only when the app's gateway client is granted `serp`
+(`scripts/setup.sh` includes it for new installs; add it to an existing `web-app` client in `deploy/clients.json` and restart the gateway);
+otherwise it says audits are not enabled. A GEO set's Markdown report adds an "AI Overview audits" section for any
+tracked query with saved audits: latest capture, citation fidelity, support rate, and the `serp` `audit_report` call
+that opens the full audit.
+
 ## Using it
 ```bash
 # one query, three looks, from the target's point of view

@@ -162,6 +162,17 @@ export class GeoTracker {
     return { status: record.summary.queries_ok ? (record.summary.queries_failed ? 'partial' : 'ok') : 'failed', ...record, previous_run_at: previous?.run_at ?? null };
   }
 
+  // Saved AI Overview evaluations for each tracked query (newest first from the store); [] without a store.
+  #audits(clientID, set) {
+    const st = this.store; if (!st?.evaluations) return [];
+    const out = [];
+    for (const q of [...new Set(set.queries.map(x => x.query))]) {
+      let evs = []; try { evs = st.evaluations(clientID, { query: q, limit: 50 }); } catch { evs = []; }
+      if (evs.length) out.push({ query: q, latest: evs[0], count: evs.length });
+    }
+    return out;
+  }
+
   report(clientID, { name, format = 'markdown', runs = 10 }) {
     const dir = this.#dir(clientID, name);
     const all = this.#runs(dir, clientID, name); if (!all.length) return { status: 'geo_no_runs', error: true };
@@ -202,6 +213,12 @@ export class GeoTracker {
         ...last.queries.map(q => q.serp?.status !== 'ok' ? `| ${q.query.replace(/\|/g, '\\|')} | ${q.serp?.status ?? '–'} | | | | |` :
           `| ${q.query.replace(/\|/g, '\\|')} | ${SEG[q.serp.ai_overview_segment] || '–'}${q.serp.samples > 1 ? ` (${pct(q.serp.ai_overview_trigger_rate)} of ${q.serp.samples} looks)` : ''} | ${q.serp.ai_overview_cited_domains.slice(0, 4).join(', ') || '–'} | ${q.serp.featured_snippet_owner || '–'} | ${q.serp.target_paa_answers} | ${q.serp.features.join(', ') || 'organic only'} |`));
     }
+    // AI Overview audits (serp action audit) saved for the set's queries: latest per query, and how to open the full report.
+    const audits = this.#audits(clientID, set);
+    if (audits.length) lines.push('', '## AI Overview audits', '',
+      'Claims in the AI Overview graded against the pages it cites and against independent sources. Open the full audit with the `serp` tool, `action: "audit_report"` and the query.', '',
+      '| Query | Latest captured | Audits | Claims | Citation fidelity | Support rate | Open with |', '|---|---|---|---|---|---|---|',
+      ...audits.map(a => `| ${a.query.replace(/\|/g, '\\|')} | ${a.latest.captured_at.slice(0, 16).replace('T', ' ')} | ${a.count}${a.count >= 50 ? '+' : ''} | ${a.latest.summary?.claims ?? '–'} | ${pct(a.latest.summary?.citation_fidelity)} | ${pct(a.latest.summary?.support_rate)} | \`serp\` action \`audit_report\`, query "${a.query.replace(/\|/g, '\\|').replace(/[`"]/g, '')}" |`));
     if (last.pages.length) lines.push('', '## Tracked pages', '', '| Page | Status | Changed since previous run |', '|---|---|---|', ...last.pages.map(p => `| ${p.url} | ${p.status} | ${p.changed_since_last_run == null ? '–' : p.changed_since_last_run ? 'yes' : 'no'} |`));
     lines.push('', '_Visibility: share of queries where the domain appears in the top results. Share of voice: share of all top-result slots it holds.' +
       (set.serp_features ? ' AI Overview data comes from a SERP API response (hash kept per query); AI Overviews vary between looks, so use serp_samples ≥ 3 for rates._' : ' SERP features (AI Overviews, PAA) are off for this set; set serp_features: true to add them._'));
