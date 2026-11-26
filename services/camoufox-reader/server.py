@@ -4,7 +4,7 @@
 import asyncio, ipaddress, json, socket, time, urllib.parse
 from aiohttp import web
 from camoufox.async_api import AsyncCamoufox
-LOCK = asyncio.Lock(); BROWSER = None; CM = None; VERSION = "camoufox-0.4.11+ssrf-20261108+goto-ddg-20261109"
+LOCK = asyncio.Lock(); BROWSER = None; CM = None; VERSION = "camoufox-0.4.11+ssrf-20261108+goto-ddg-20261109+device-20261126"
 # v3 (ssrf-20261108): address policy = only globally routable unicast (ipaddress.is_global), IPv4-mapped/6to4/NAT64 unwrapped,
 # ports 80/443 only (CAMOUFOX_ALLOWED_PORTS for tests), and every request the browser makes - including redirect hops, which
 # Playwright's route() does not see - is checked after the load, by URL and by the peer IP actually connected to; any non-public hop -> blocked_url, no content returned.
@@ -95,6 +95,21 @@ async def _read(url, tmo, mx, ck=None, ua=None):
         finally:
             try: await asyncio.wait_for(ctx.close(), 10)
             except Exception: pass
+# rebuild S2: device emulation for /serp. Camoufox is Firefox, which has no touch/mobile mode, so a device is the
+# matching Firefox for Android user agent plus its viewport. Google picks its mobile/tablet layout from these. Answers say
+# how the device was produced ("browser_emulation"); a physical phone is a different condition.
+DEVICES = {
+    "desktop": None,
+    "mobile": {"user_agent": "Mozilla/5.0 (Android 14; Mobile; rv:135.0) Gecko/135.0 Firefox/135.0", "viewport": {"width": 412, "height": 915}},
+    "tablet": {"user_agent": "Mozilla/5.0 (Android 14; Tablet; rv:135.0) Gecko/135.0 Firefox/135.0", "viewport": {"width": 800, "height": 1280}},
+}
+def device_context(device, ua=None):
+    """Context options for a device. Unknown devices raise ValueError. A clearance user agent only applies to desktop,
+    because a mobile request must present the mobile user agent."""
+    if device not in DEVICES: raise ValueError("bad_device")
+    d = DEVICES[device]
+    if d is None: return {"user_agent": ua} if ua else {}
+    return {"user_agent": d["user_agent"], "viewport": dict(d["viewport"])}
 def jar(body, url):
     """Validate gateway-supplied clearance cookies: only for the target's registrable domain, max 30, bounded sizes."""
     host = (urllib.parse.urlsplit(url).hostname or "").lower(); base = ".".join(host.split(".")[-2:])
@@ -193,19 +208,21 @@ async def serp(req):
     if re.fullmatch(r"[a-z]{2}", gl): params["gl"] = gl
     params["safe"] = "off" if body.get("safe") == "off" else "active"
     want_html = body.get("want_html") is True
+    device = str(body.get("device") or "desktop")
+    if device not in DEVICES: return web.json_response({"status":"bad_device"}, status=400)
     url = "https://www.google.com/search?" + urllib.parse.urlencode(params)
     if LOCK.locked(): return web.json_response({"status":"busy"}, status=429)
     ck, ua = jar(body, url)
     async with LOCK:
-        try: return await asyncio.wait_for(_serp(url, n, ck, ua, want_html), timeout=60)
+        try: return await asyncio.wait_for(_serp(url, n, ck, ua, want_html, device), timeout=60)
         except asyncio.TimeoutError:
             await _reset(); return web.json_response({"status":"timeout"}, status=504)
-async def _serp(url, n, ck, ua, want_html=False):
+async def _serp(url, n, ck, ua, want_html=False, device="desktop"):
     global BROWSER, CM
     if BROWSER is None:
         CM = AsyncCamoufox(headless="virtual", humanize=False, geoip=False, block_webrtc=True, i_know_what_im_doing=True)
         BROWSER = await CM.__aenter__()
-    ctx = await BROWSER.new_context(**({"user_agent": ua} if ua else {}))
+    ctx = await BROWSER.new_context(**device_context(device, ua))
     if ck: await ctx.add_cookies(ck)
     seen = []; resps = []
     ctx.on("request", lambda r: seen.append(r.url)); ctx.on("response", lambda r: resps.append(r))
@@ -223,7 +240,8 @@ async def _serp(url, n, ck, ua, want_html=False):
         res, rstats = await resolve_links(ctx, page, res, page.url)
         if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, seen + [page.url]):
             return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
-        out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True}
+        out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True, "device": device, "device_applied": True,
+               "device_method": "native" if device == "desktop" else "browser_emulation"}
         if want_html:
             html = await page.content()
             if len(html) <= 1_500_000: out["html"] = html

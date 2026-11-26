@@ -78,7 +78,7 @@ export class GoogleDirectSearch {
     if (day === this.day && this.used >= this.policy.dailyLimit) return Infinity;
     return Math.max(0, this.policy.minIntervalMs - (this.now() - this.last)) + (this.busy ? this.policy.minIntervalMs : 0);
   }
-  async search({ query, num = 10, language = 'en', page = 1, time_range = null, country = null, safe = 'active' }, { signal, maxWaitMs = 0, links = null } = {}) {
+  async search({ query, num = 10, language = 'en', page = 1, time_range = null, country = null, safe = 'active', device = null }, { signal, maxWaitMs = 0, links = null } = {}) {
     // v1.1: wait for the pacing slot (up to maxWaitMs) instead of failing straight away; one waiter at a time.
     const wait = this.waitMs();
     if (wait > 0 && wait !== Infinity && wait <= maxWaitMs && !this.waiting) {
@@ -88,7 +88,8 @@ export class GoogleDirectSearch {
       if (signal?.aborted) return { status: 'cancelled', engine: 'google_direct', results: [] };
     }
     this.links = links;
-    this.extra = { start: (Math.max(1, page) - 1) * Math.min(10, Math.max(1, num)), ...(time_range ? { tbs: { day: 'qdr:d', week: 'qdr:w', month: 'qdr:m', year: 'qdr:y' }[time_range] } : {}), ...(country ? { gl: country } : {}), safe: safe === 'off' ? 'off' : 'active' };
+    this.device = ['mobile', 'tablet'].includes(device) ? device : null;
+    this.extra = { ...(this.device ? { device: this.device } : {}), start: (Math.max(1, page) - 1) * Math.min(10, Math.max(1, num)), ...(time_range ? { tbs: { day: 'qdr:d', week: 'qdr:w', month: 'qdr:m', year: 'qdr:y' }[time_range] } : {}), ...(country ? { gl: country } : {}), safe: safe === 'off' ? 'off' : 'active' };
     this.needsParams = page > 1 || Boolean(time_range) || Boolean(country);
     this.counters.calls++;
     const q = String(query || '').trim().slice(0, 300); if (!q) return { status: 'invalid_arguments', error: true };
@@ -110,6 +111,8 @@ export class GoogleDirectSearch {
       if (r.status === 'captcha') { this.counters.captcha++; this.cooldownUntil = this.now() + this.policy.cooldownMs; return fail('engine_blocked', { reason: 'captcha_or_consent' }); }
       if (r.status !== 'ok') { this.counters.failed++; return fail('engine_unavailable', { reason: r.status }); }
       if (this.needsParams && !r.params_applied) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates paging/time filters' }); }
+      // rebuild S2: an older browser service ignores device; never pass its desktop page off as mobile or tablet.
+      if (this.device && !(r.device_applied && r.device === this.device)) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates device emulation' }); }
       return await this.#ok(r, q, null, signal);
     } finally { this.busy = false; }
   }
@@ -130,7 +133,7 @@ export class GoogleDirectSearch {
     const { results: resolved, stats } = await resolveGoogleLinks(raw, { fetchImpl: this.fetch, signal, links: this.links });
     this.counters.links_resolved += stats.resolved + stats.decoded; this.counters.links_unresolved += stats.unresolved;
     const results = cleanResults(resolved, 10);
-    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}) }; }
+    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}) }; }
   async #serp(query, num, hl, jar, signal) {
     try {
       const s = AbortSignal.any([AbortSignal.timeout(70000), ...(signal ? [signal] : [])]);

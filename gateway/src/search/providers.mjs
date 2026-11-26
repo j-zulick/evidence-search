@@ -1,5 +1,5 @@
 // Rebuild S1: the existing engine code, wrapped as registry providers. The engines themselves are unchanged.
-// Device support (S2): Google offers mobile and tablet through SerpApi. Signed-in support arrives in S4.
+// Device support (S2): Google offers mobile and tablet through the browser route (free) or SerpApi. Signed-in support arrives in S4.
 import { ddgRegion } from '../engine-router.mjs';
 
 const SAFE = { moderate: '1', strict: '2', off: '0' };
@@ -17,14 +17,15 @@ export function createProviders({ searchService = null, google = null, ddg = nul
   });
   if (google) list.push({
     name: 'google', kind: 'free',
-    // rebuild S2: mobile and tablet come from SerpApi's device setting, so they are offered only when SerpApi is configured.
+    // rebuild S2: mobile and tablet come from the browser route or SerpApi's device setting.
     supports: { devices: Array.isArray(google.supportsDevices) ? google.supportsDevices : ['desktop'], sessions: ['signed_out'] },
     async run(req, { signal }) {
       const device = req.device && req.device !== 'desktop' ? req.device : null;
       const r = await google.search({ query: req.query, num: req.num || 10, page: req.page || 1, language: req.language || 'en',
         safe: req.safe === 'off' ? 'off' : 'active', ...(req.time_range ? { time_range: req.time_range } : {}),
-        ...(device ? { device } : {}), prefer: device ? 'api' : (req.engines == null || req.engines === 'free' ? 'free' : 'auto') }, { signal });
-      return { status: r?.status || 'unknown', provider: r?.provider || null, items: r?.status === 'ok' && Array.isArray(r.results) ? r.results : [] };
+        ...(device ? { device } : {}), prefer: req.engines == null || req.engines === 'free' ? 'free' : 'auto' }, { signal });
+      return { status: r?.status || 'unknown', provider: r?.provider || null, items: r?.status === 'ok' && Array.isArray(r.results) ? r.results : [],
+        ...(r?.device_method ? { device_method: r.device_method } : {}), ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}) };
     },
   });
   if (ddg) list.push({

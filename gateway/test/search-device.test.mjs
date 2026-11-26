@@ -42,7 +42,7 @@ test('Google: the cache keeps devices apart', async () => {
   assert.deepEqual(s.seen, ['desktop', 'mobile']);
 });
 
-test('Google: devices offered only when SerpApi is configured; otherwise mobile is refused cleanly', async () => {
+test('Google: devices offered when SerpApi or the browser route is configured; otherwise mobile is refused cleanly', async () => {
   const s = serpApi();
   assert.deepEqual(new GoogleSearch({ policy: policy(), serpapi: s.provider }).supportsDevices, ['desktop', 'mobile', 'tablet']);
   const noKey = new GoogleSearch({ policy: googleSearchPolicy({ RESEARCH_GOOGLE_PROVIDERS: 'browser,serpapi' }) });
@@ -64,7 +64,7 @@ test('registry: desktop, mobile and tablet SERPs parse into the same record, tag
     assert.equal(r.status, 'ok', device);
     assert.equal(r.request.device, device);
     for (const rec of r.results) {
-      assert.deepEqual(Object.keys(rec), ['url', 'url_key', 'title', 'snippet', 'published_date', 'ranks', 'engines_agreeing', 'fused_rank', 'score', 'segments', 'capture']);
+      assert.deepEqual(Object.keys(rec), ['url', 'url_key', 'title', 'snippet', 'published_date', 'ranks', 'engines_agreeing', 'independent_sources', 'fused_rank', 'score', 'segments', 'capture']);
       assert.equal(rec.capture.device, device);
     }
   }
@@ -72,4 +72,54 @@ test('registry: desktop, mobile and tablet SERPs parse into the same record, tag
   assert.deepEqual([guide('desktop').ranks.google, guide('mobile').ranks.google, guide('tablet').ranks.google], [1, 2, 1]);
   assert.equal(runs.mobile.results[0].url_key, 'store.example/running');
   assert.deepEqual(s.seen, ['desktop', 'mobile', 'tablet']);
+});
+
+// ---- rebuild S2 part 2: the free browser route (Camoufox /serp with device emulation) -----------------------------------
+import { GoogleDirectSearch } from '../src/google-direct.mjs';
+import { BrowserProvider } from '../src/google-search.mjs';
+import { readFileSync } from 'node:fs';
+const MOBILE_HTML = readFileSync(new URL('./fixtures/google/serp-mobile.html', import.meta.url), 'utf8');
+function camoufox({ supportsDevice = true } = {}) {
+  const bodies = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body); bodies.push(body);
+    const device = supportsDevice ? (body.device || 'desktop') : undefined;
+    return new Response(JSON.stringify({ status: 'ok', results: [], html: MOBILE_HTML, params_applied: true,
+      ...(supportsDevice ? { device, device_applied: true, device_method: device === 'desktop' ? 'native' : 'browser_emulation' } : {}) }), { status: 200 });
+  };
+  const direct = new GoogleDirectSearch({ policy: { endpoint: 'http://camoufox.test', minIntervalMs: 5000, dailyLimit: 10, cooldownMs: 60000 }, fetchImpl, now: (() => { let t = 1e12; return () => (t += 60000); })() });
+  return { bodies, browser: new BrowserProvider({ direct }) };
+}
+
+test('browser route: mobile goes to the browser service with device=mobile and parses the mobile layout', async () => {
+  const c = camoufox();
+  const google = new GoogleSearch({ policy: googleSearchPolicy({ RESEARCH_GOOGLE_PROVIDERS: 'browser', RESEARCH_GOOGLE_CACHE_TTL_S: '0' }), browser: c.browser });
+  assert.deepEqual(google.supportsDevices, ['desktop', 'mobile', 'tablet']);
+  const r = await google.search({ query: 'running shoes', device: 'mobile', prefer: 'free' });
+  assert.equal(r.status, 'ok'); assert.equal(r.provider, 'browser'); assert.equal(r.device, 'mobile'); assert.equal(r.device_method, 'browser_emulation');
+  assert.equal(c.bodies[0].device, 'mobile');
+  assert.deepEqual(r.results.map(x => x.url), ['https://store.example/running', 'https://shoes.example/guide', 'https://reviews.example/top']);
+  assert.equal(r.left_out.ai_overview, 1); assert.equal(r.left_out.ad, 1);
+});
+
+test('browser route: an older browser service that ignores device is refused, and SerpApi answers instead', async () => {
+  const c = camoufox({ supportsDevice: false }), s = serpApi();
+  const google = new GoogleSearch({ policy: policy({ RESEARCH_GOOGLE_CACHE_TTL_S: '0' }), browser: c.browser, serpapi: s.provider });
+  const r = await google.search({ query: 'running shoes', device: 'tablet' });
+  assert.equal(r.provider, 'serpapi'); assert.equal(r.device_method, 'api_setting');
+  assert.deepEqual(r.attempts.map(a => [a.provider, a.status]), [['browser', 'unsupported'], ['serpapi', 'ok']]);
+  const free = await new GoogleSearch({ policy: googleSearchPolicy({ RESEARCH_GOOGLE_PROVIDERS: 'browser', RESEARCH_GOOGLE_CACHE_TTL_S: '0' }), browser: camoufox({ supportsDevice: false }).browser })
+    .search({ query: 'running shoes', device: 'mobile', prefer: 'free' });
+  assert.equal(free.status, 'engine_unavailable'); assert.equal(free.attempts[0].reason, 'browser service predates device emulation');
+});
+
+test('registry: engines=free sends mobile to the browser route only and records route, state, device method and coverage', async () => {
+  const c = camoufox(), s = serpApi();
+  const google = new GoogleSearch({ policy: policy({ RESEARCH_GOOGLE_CACHE_TTL_S: '0' }), browser: c.browser, serpapi: s.provider });
+  const reg = new SearchRegistry({ providers: createProviders({ google }), now: FIXED });
+  const r = await reg.search({ query: 'running shoes', device: 'mobile' });
+  assert.deepEqual(r.engines.google, { status: 'ok', state: 'results', results: 3, route: 'browser', device_method: 'browser_emulation' });
+  assert.deepEqual(r.coverage, { asked: 1, results: 1, zero_results: 0, failed: 0, not_asked: 0 });
+  assert.deepEqual(s.seen, []);   // the paid route is never used for engines=free
+  assert.equal(r.results[0].capture.device, 'mobile');
 });

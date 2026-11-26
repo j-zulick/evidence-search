@@ -42,10 +42,14 @@ export class SearchRegistry {
     const settled = await Promise.all(runnable.map(p => Promise.resolve()
       .then(() => p.run(req, { signal, clientID, tags }))
       .then(r => ({ p, r }), e => ({ p, r: { status: e?.code || 'engine_failed', items: [] } }))));
+    // Every engine's outcome is kept, with one of the distinct states (SourceWatch handoff): results, zero_results (the engine
+    // answered and found nothing), failed, or not_asked (in left_out with the reason). One engine's answer never speaks for another.
     const engines = {};
     for (const { p, r } of settled) {
-      engines[p.name] = { status: r?.status || 'unknown', results: Array.isArray(r?.items) ? r.items.length : 0,
-        ...(r?.provider ? { provider: r.provider } : {}), ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) };
+      const n = Array.isArray(r?.items) ? r.items.length : 0, status = r?.status || 'unknown';
+      engines[p.name] = { status, state: n ? 'results' : (status === 'ok' || status === 'no_results') ? 'zero_results' : 'failed', results: n,
+        ...(r?.provider ? { route: r.provider } : {}), ...(r?.device_method ? { device_method: r.device_method } : {}),
+        ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}), ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) };
     }
     const num = req.num || 10;
     const results = mergeRecords(settled.map(x => ({ provider: x.p.name, items: Array.isArray(x.r?.items) ? x.r.items : [] })), { limit: num, tags });
@@ -53,8 +57,11 @@ export class SearchRegistry {
     const status = !settled.length ? 'no_engines'
       : results.length ? (answered === settled.length && !Object.keys(left_out).length ? 'ok' : 'partial')
       : (answered ? 'no_results' : 'failed');
+    const states = Object.values(engines).map(e => e.state);
+    const coverage = { asked: settled.length, results: states.filter(x => x === 'results').length, zero_results: states.filter(x => x === 'zero_results').length,
+      failed: states.filter(x => x === 'failed').length, not_asked: Object.keys(left_out).length };
     return {
-      status, query: req.query,
+      status, query: req.query, coverage,
       request: { engines: req.engines ?? 'free', device: tags.device, location: tags.location, language: tags.language, session: tags.session, num },
       results, engines, left_out, fetched_at: tags.fetched_at,
     };

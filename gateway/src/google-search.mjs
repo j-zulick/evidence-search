@@ -14,6 +14,7 @@ import { featuresFromSerpApi, featuresFromSerper, featuresFromLeftOut, domainVie
 
 const TBS = { day: 'qdr:d', week: 'qdr:w', month: 'qdr:m', year: 'qdr:y' };
 const PROVIDERS = ['browser', 'serper', 'serpapi'];
+const DEVICE_PROVIDERS = new Set(['browser', 'serpapi']);   // rebuild S2: providers that can return a mobile or tablet SERP
 const SKIP = new Set(['rate_limited', 'daily_limit', 'engine_cooldown', 'engine_blocked', 'engine_unavailable', 'unsupported', 'not_configured', 'provider_error', 'transport_error', 'quota_exhausted', 'auth_failed', 'busy', 'timeout', 'bad_response']);
 
 function readKey(env, name) {
@@ -151,8 +152,9 @@ export class GoogleSearch {
     return { enabled: true, order: this.policy.order, cache_entries: this.cache.size, link_cache_entries: this.links.size, counters: structuredClone(this.counters),
       providers: Object.fromEntries(this.policy.order.map(p => [p, { configured: this.providers[p].configured, used_today: this.usage.used(p), daily_limit: p === 'browser' ? (this.providers.browser.direct?.policy.dailyLimit ?? 0) : this.policy[p].dailyLimit, ...(p === 'browser' && this.providers.browser.direct ? { browser: this.providers.browser.direct.status() } : {}) }])) };
   }
-  // rebuild S2: the devices search() can return. Mobile and tablet SERPs need SerpApi (device=mobile|tablet).
-  get supportsDevices() { return this.policy.order.includes('serpapi') && this.providers.serpapi?.configured ? ['desktop', 'mobile', 'tablet'] : ['desktop']; }
+  // rebuild S2: the devices search() can return. Mobile and tablet come from the browser route (Firefox for Android user
+  // agent + viewport, free) or from SerpApi's device setting. Each answer says which (device_method).
+  get supportsDevices() { return this.policy.order.some(p => DEVICE_PROVIDERS.has(p) && this.providers[p]?.configured) ? ['desktop', 'mobile', 'tablet'] : ['desktop']; }
   // args: { query, num=10, language='en', country, page=1, time_range, safe='active', prefer='auto'|'free'|'api', fresh=false, device='desktop'|'mobile'|'tablet' }
   async search(input, { signal } = {}) {
     this.counters.calls++;
@@ -164,7 +166,7 @@ export class GoogleSearch {
     const hit = !input.fresh && this.policy.cacheTtlMs > 0 && this.cache.get(key);
     if (hit && this.now() - hit.at < this.policy.cacheTtlMs) { this.counters.cache_hits++; return { ...hit.value, cached: true, cache_age_s: Math.round((this.now() - hit.at) / 1000) }; }
     let order = this.policy.order.filter(p => this.providers[p].configured);
-    if (args.device) order = order.filter(p => p === 'serpapi');   // rebuild S2: only SerpApi returns a mobile or tablet SERP today
+    if (args.device) order = order.filter(p => DEVICE_PROVIDERS.has(p));   // rebuild S2: Serper has no device setting
     if (args.prefer === 'free') order = order.filter(p => p === 'browser');
     if (args.prefer === 'api') order = order.filter(p => p !== 'browser').concat(order.filter(p => p === 'browser'));
     // auto: don't make the caller wait for the browser's pacing when an API with budget left can answer now
@@ -184,7 +186,7 @@ export class GoogleSearch {
       this.counters.by_provider[p] = (this.counters.by_provider[p] || 0) + 1;
       if (r.status === 'ok' || r.status === 'no_results') {
         const results = (r.results || []).map((x, i) => ({ ...x, rank: (args.page - 1) * args.num + i + 1, url: cleanUrl(x.url) || x.url }));
-        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
+        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
           results, ...(r.left_out ? { left_out: r.left_out } : {}), attempts, cached: false,
           notes: ['Organic Google results only: the AI Overview, ads and answer boxes are left out.', p === 'browser' ? 'Fetched by a private browser (free, rate limited).' : `Fetched through the ${p} SERP API (counts against its daily cap).`] };
         this.counters[results.length ? 'ok' : 'no_results']++;

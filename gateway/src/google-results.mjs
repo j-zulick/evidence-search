@@ -118,8 +118,11 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
   // 2. Organic results: a title (h3) inside a link, one per result box, in page order.
   const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, answer_block: 0, google_internal: 0, duplicate: 0 };
   const seenBoxes = new Set(), seenUrls = new Set(), countedSkip = new Set();
-  for (const h3 of root.querySelectorAll('a[href] h3')) {
+  // rebuild S2: mobile and tablet layouts mark the title as role="heading" instead of an h3; one title per link.
+  const seenLinks = new Set();
+  for (const h3 of root.querySelectorAll('a[href] h3, a[href] [role="heading"]')) {
     const a = ancestors(h3).find(p => p.tagName === 'A' && p.getAttribute('href')); if (!a) continue;
+    if (seenLinks.has(a)) continue; seenLinks.add(a);
     const chain = [h3, ...ancestors(h3)];
     let reason = null;
     for (const p of chain) { if (p === doc) break; reason = excluded.get(p) || flagged(p); if (reason) break; }

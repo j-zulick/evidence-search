@@ -6,6 +6,12 @@ import { urlKey, cleanUrl } from '../google-results.mjs';
 export const DEVICES = Object.freeze(['desktop', 'mobile', 'tablet']);
 export const SESSIONS = Object.freeze(['signed_out', 'signed_in']);
 
+// Engines that answer from the same index count once as independent agreement (SourceWatch handoff, Nov 26):
+// several routes to Google are one source, and DuckDuckGo, Yahoo and Ecosia web results come largely from Bing's index.
+const INDEX_FAMILY = { google: 'google', google_direct: 'google', google_api: 'google', startpage: 'google',
+  bing: 'bing', duckduckgo: 'bing', duckduckgo_direct: 'bing', yahoo: 'bing', ecosia: 'bing' };
+export const indexFamily = engine => INDEX_FAMILY[String(engine).toLowerCase()] || String(engine).toLowerCase();
+
 export function captureTags({ device = 'desktop', location = null, language = 'en', session = 'signed_out' } = {}, fetchedAt = new Date().toISOString()) {
   if (!DEVICES.includes(device)) throw Object.assign(Error('invalid_device'), { code: 'invalid_device' });
   if (!SESSIONS.includes(session)) throw Object.assign(Error('invalid_session'), { code: 'invalid_session' });
@@ -50,7 +56,7 @@ export function mergeRecords(runs, { limit = 10, tags = captureTags(), k = 60 } 
     .slice(0, limit)
     .map((r, i) => ({
       url: r.url, url_key: r.url_key, title: r.title, snippet: r.snippet, published_date: r.published_date,
-      ranks: r.ranks, engines_agreeing: Object.keys(r.ranks).length, fused_rank: i + 1, score: Number(r.score.toFixed(6)),
-      segments: ['organic'], capture: tags,
+      ranks: r.ranks, engines_agreeing: Object.keys(r.ranks).length, independent_sources: new Set(Object.keys(r.ranks).map(indexFamily)).size,
+      fused_rank: i + 1, score: Number(r.score.toFixed(6)), segments: ['organic'], capture: tags,
     }));
 }

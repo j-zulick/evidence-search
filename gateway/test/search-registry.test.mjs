@@ -64,7 +64,7 @@ test('registry search: merged records, per-engine status, capture tags and reque
   const r = await reg.search({ query: 'guide', num: 5 });
   assert.equal(r.status, 'ok');
   assert.deepEqual(r.request, { engines: 'free', device: 'desktop', location: null, language: 'en', session: 'signed_out', num: 5 });
-  assert.deepEqual(r.engines, { google: { status: 'ok', results: 2 }, searxng: { status: 'ok', results: 2 } });
+  assert.deepEqual(r.engines, { google: { status: 'ok', state: 'results', results: 2 }, searxng: { status: 'ok', state: 'results', results: 2 } });
   assert.equal(r.results[0].capture.fetched_at, '2026-11-26T12:00:00.000Z');
   assert.deepEqual(r.left_out, {});
 });
@@ -110,7 +110,7 @@ test('providers: existing engine services are wrapped without changing their arg
   assert.deepEqual(seen.searx.a, { query: 'guide', language: 'de', safesearch: '2', pageno: 1, num_results: 8 });
   assert.equal(seen.google.prefer, 'free');
   assert.equal(seen.ddg.region, 'de-de');
-  assert.equal(r.engines.google.provider, 'browser');
+  assert.equal(r.engines.google.route, 'browser');
   assert.deepEqual(r.results[0].ranks, { google: 1, bing: 1, brave: 3, duckduckgo: 1 });
   const t = await providers[2].run({ query: 'x', time_range: 'day' }, {});
   assert.equal(t.status, 'time_range_not_supported');
