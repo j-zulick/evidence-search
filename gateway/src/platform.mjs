@@ -31,6 +31,7 @@ import { applyModelMode } from './model-mode.mjs';
 import { VERSION } from './version.mjs';
 import { createGrounding } from './gemini-grounding.mjs';
 import { GeoTracker, geoSetShape } from './geo-tracker.mjs';
+import { SerpStore } from './search/store.mjs';
 import { crawlToolSchemas, crawlToolDescriptions, CrawlClient, crawlPolicyFromEnv } from './crawl-tools.mjs';
 
 export const descriptions = {
@@ -90,7 +91,11 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   const firecrawl=createFirecrawl(env); const camoufox=createCamoufox(env); const planner=createPlanner(env); const clearance=createClearance(env); const googleDirect=createGoogleDirect(env, clearance); const google=createGoogleSearch(env, googleDirect); const ddgDirect=createDdgDirect(env); const router=createEngineRouter({ env, search, google, ddg: ddgDirect }); const tracer=new Tracer({ policy: telemetryPolicy(env) }); const profiles=env.RESEARCH_PROFILES_ENABLED === 'false' ? null : new ResearchProfiles({ policy: profilePolicy(env) }); const companyProfiles=profiles ? new CompanyProfiles({ policy: companyPolicy(env) }) : null;
   // v0.6: Crawlee crawl tools exist only when CRAWLEE_URL points at services/crawlee; otherwise they are not registered over MCP.
   const grounding = createGrounding(env, groundingFetch ? { fetchImpl: groundingFetch } : {});
-  const geo = env.RESEARCH_GEO_ENABLED === 'false' ? null : new GeoTracker({ root });
+  // rebuild S3: one SERP store (SQLite, opened on first use) for saved searches, GEO runs and comparisons.
+  let serpStore = null;
+  const serpStoreEnabled = env.RESEARCH_SERP_STORE_ENABLED !== 'false';
+  const storeFor = () => serpStoreEnabled ? (serpStore ||= new SerpStore({ file: join(root, 'serp', 'serp.sqlite') })) : null;
+  const geo = env.RESEARCH_GEO_ENABLED === 'false' ? null : new GeoTracker({ root, storeFor });
   const crawlPolicy = crawlPolicyFromEnv(env); const crawler = crawlPolicy && new CrawlClient({ policy: crawlPolicy });
   const jobs = env.RESEARCH_JOBS_ENABLED === 'false' ? null : createResearchJobs({ env, call: (c, n, a, s) => call(c, n, a, s), modelSummary });
   if (jobs && env.RESEARCH_STATE_DIR) { try { jobs.init(); } catch {} }   // run startup recovery when a state dir is configured
@@ -137,7 +142,10 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (name === 'geo_track_run') {
         if (!geo) return { status: 'geo_disabled', error: true };
         const page = pageFor(clientID);
-        const search = (a, s) => router.search(searchSchema.parse(a), clientID, s);
+        // rebuild S3: a device, session or market goes through the provider registry; the plain desktop path is unchanged.
+        const search = (a, s) => (a.device || a.session || a.location)
+          ? registry.search({ query: a.query, engines: a.engines, device: a.device || 'desktop', session: a.session || 'signed_out', location: a.location || null, language: args.set?.language || 'en', num: 10 }, { signal: s, clientID })
+          : router.search(searchSchema.parse(a), clientID, s);
         const read = async (url, s) => { if (!(await isPublicURL(url))) throw Object.assign(Error('blocked_url'), { code: 'blocked_url' }); return page.reader.read(url, s, { allowLargeText: true }); };
         const features = (a, s) => google.serpFeatures(a, { signal: s });
         return await geo.run(clientID, args, { search, read, features, signal });
@@ -150,7 +158,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (name === 'compare_search') return await compareSearch({ args, google, signal, searchOthers: (a, s) => a.engines ? router.search(searchSchema.parse(a), clientID, s) : search.search(searchSchema.parse(a), clientID, s) });
       if (name === 'research_profile_search') { if (!profiles) return { status: 'profiles_disabled', error: true }; if (args.profile === 'company') return await companyProfiles.company(args); if (args.profile === 'roles') return await companyProfiles.roles(args); return await profiles.search({ ...args, num_results: Math.min(args.num_results, 20) }); }
       if (name === 'research_search') return await router.search(args, clientID, signal);
-      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, google_grounded: grounding?.status() || { enabled: false }, geo_tracker: { enabled: Boolean(geo) }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken), company: true, sec_edgar: Boolean(companyProfiles.policy.secUserAgent), roles: ['greenhouse', 'lever', 'ashby'] } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
+      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, google_grounded: grounding?.status() || { enabled: false }, geo_tracker: { enabled: Boolean(geo) }, serp_store: serpStore ? serpStore.status() : { enabled: serpStoreEnabled, opened: false }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken), company: true, sec_edgar: Boolean(companyProfiles.policy.secUserAgent), roles: ['greenhouse', 'lever', 'ashby'] } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
       const page = pageFor(clientID);
       if (name === 'search_and_read') {
         const { num_read, max_chars, ...searchArgs } = args;

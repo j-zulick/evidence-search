@@ -59,6 +59,21 @@ For a **tracked set** (one target domain, up to 10 competitors, up to 50 queries
 
 Example set: [examples/geo/kettles.json](examples/geo/kettles.json) (fictional brands).
 
+## Devices, session and market
+
+A set can add `devices` (`desktop`, `mobile`, `tablet`; default `["desktop"]`), `session` (`signed_out` by default) and
+`location` (the market to ask for). Each query then runs once per device, and the report adds a **By device** table and
+a device column in the CSV. The headline numbers are for the first device listed.
+
+- **Mobile and tablet are emulated**, not physical phones: the free browser route sends the matching Firefox for Android
+  user agent and viewport, and the SerpApi route uses its `device` setting. Every engine outcome says which
+  (`device_method`: `browser_emulation` or `api_setting`).
+- **Every run is saved in the SERP store** (`state/serp/serp.sqlite`), with the conditions it ran under, so device and
+  session comparisons read from one place. `runs.jsonl` is still written next to the set, so a rollback to an older
+  release keeps its history. Runs from older releases are imported into the store once, the first time a set is used.
+- SERP features (AI Overview, People Also Ask) are looked up once per query, for the first device, because each look is
+  a billed API call.
+
 ## Using it
 ```bash
 # one query, three looks, from the target's point of view
