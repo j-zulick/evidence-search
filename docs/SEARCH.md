@@ -65,7 +65,8 @@ Google changes its results-page markup without notice. If results ever include a
 One `search` call takes `device` (`desktop`, `mobile`, `tablet`) and `session` (`signed_out`, `signed_in`). Every
 result carries the conditions it was captured under, and every engine says how it produced them.
 
-- **Mobile and tablet** come from the free browser route (Firefox for Android user agent and viewport) or from SerpApi's
+- **Mobile and tablet** come from the free browser route (Firefox for Android user agent and viewport; turn it on with
+  `RESEARCH_GOOGLE_DIRECT_DEVICES=desktop,mobile,tablet` after one live mobile and tablet search parse) or from SerpApi's
   `device` setting. Both are emulation. A physical phone, a signed-in profile and a different location are separate
   conditions, and one difference between two result lists cannot identify its cause.
 - **Signed-in** results are Google as a signed-in browser sees them, with personalisation on. They come only from the

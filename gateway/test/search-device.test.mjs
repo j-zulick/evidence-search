@@ -123,3 +123,19 @@ test('registry: engines=free sends mobile to the browser route only and records 
   assert.deepEqual(s.seen, []);   // the paid route is never used for engines=free
   assert.equal(r.results[0].capture.device, 'mobile');
 });
+
+test('browser route: mobile and tablet stay off until RESEARCH_GOOGLE_DIRECT_DEVICES turns them on', async () => {
+  const { googleDirectPolicy } = await import('../src/google-direct.mjs');
+  assert.deepEqual(googleDirectPolicy({}).devices, ['desktop']);
+  assert.deepEqual(googleDirectPolicy({ RESEARCH_GOOGLE_DIRECT_DEVICES: 'desktop,mobile,tablet' }).devices, ['desktop', 'mobile', 'tablet']);
+  assert.throws(() => googleDirectPolicy({ RESEARCH_GOOGLE_DIRECT_DEVICES: 'mobile' }), /invalid_google_direct_configuration/);
+  const c = camoufox();
+  c.browser.direct.policy.devices = ['desktop'];
+  const off = new GoogleSearch({ policy: googleSearchPolicy({ RESEARCH_GOOGLE_PROVIDERS: 'browser', RESEARCH_GOOGLE_CACHE_TTL_S: '0' }), browser: c.browser });
+  assert.deepEqual(off.supportsDevices, ['desktop']);
+  assert.equal((await off.search({ query: 'running shoes', device: 'mobile', prefer: 'free' })).status, 'engine_unavailable');
+  assert.equal(c.bodies.length, 0, 'the browser is never asked for a device that is off');
+  const s = serpApi();
+  const withApi = new GoogleSearch({ policy: policy({ RESEARCH_GOOGLE_CACHE_TTL_S: '0' }), browser: c.browser, serpapi: s.provider });
+  assert.equal((await withApi.search({ query: 'running shoes', device: 'tablet' })).provider, 'serpapi');
+});

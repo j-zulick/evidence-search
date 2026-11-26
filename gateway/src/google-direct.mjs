@@ -11,7 +11,11 @@ export function googleDirectPolicy(env = {}) {
   if (flag === 'false') return null;
   const int = (v, d, min, max) => { const n = v === undefined ? d : Number(v); if (!Number.isInteger(n) || n < min || n > max) throw Error('invalid_google_direct_configuration'); return n; };
   const u = new URL(env.RESEARCH_CAMOUFOX_URL || 'http://172.17.0.1:8790');
-  return { endpoint: u.href.replace(/\/+$/, ''), minIntervalMs: int(env.RESEARCH_GOOGLE_DIRECT_INTERVAL_MS, 20000, 5000, 3600000),
+  // Devices the browser route may emulate. Off (desktop only) until a live mobile and tablet search has been checked to
+  // parse, because fixtures can't prove how Google's live mobile layout parses.
+  const devices = String(env.RESEARCH_GOOGLE_DIRECT_DEVICES || 'desktop').split(',').map(x => x.trim()).filter(Boolean);
+  if (!devices.includes('desktop') || devices.some(d => !['desktop', 'mobile', 'tablet'].includes(d))) throw Error('invalid_google_direct_configuration');
+  return { devices, endpoint: u.href.replace(/\/+$/, ''), minIntervalMs: int(env.RESEARCH_GOOGLE_DIRECT_INTERVAL_MS, 20000, 5000, 3600000),
     dailyLimit: int(env.RESEARCH_GOOGLE_DIRECT_DAILY_LIMIT, 100, 1, 2000), cooldownMs: int(env.RESEARCH_GOOGLE_DIRECT_COOLDOWN_MS, 3600000, 60000, 86400000) };
 }
 

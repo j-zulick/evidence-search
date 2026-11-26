@@ -154,7 +154,13 @@ export class GoogleSearch {
   }
   // rebuild S2: the devices search() can return. Mobile and tablet come from the browser route (Firefox for Android user
   // agent + viewport, free) or from SerpApi's device setting. Each answer says which (device_method).
-  get supportsDevices() { return this.policy.order.some(p => DEVICE_PROVIDERS.has(p) && this.providers[p]?.configured) ? ['desktop', 'mobile', 'tablet'] : ['desktop']; }
+  get supportsDevices() {
+    const out = new Set(['desktop']);
+    if (this.policy.order.includes('serpapi') && this.providers.serpapi?.configured) ['mobile', 'tablet'].forEach(d => out.add(d));
+    if (this.policy.order.includes('browser') && this.providers.browser?.configured) (this.providers.browser.direct.policy?.devices || ['desktop', 'mobile', 'tablet']).forEach(d => out.add(d));
+    return ['desktop', 'mobile', 'tablet'].filter(d => out.has(d));
+  }
+  #browserDevice(d) { const list = this.providers.browser?.direct?.policy?.devices; return !d || !list || list.includes(d); }
   // rebuild S4: signed-in results come only from the browser route, with the dedicated account's session, when enabled.
   get supportsSessions() { return this.providers.browser?.direct?.signedIn && this.policy.order.includes('browser') ? ['signed_out', 'signed_in'] : ['signed_out']; }
   // args: { query, num=10, language='en', country, page=1, time_range, safe='active', prefer='auto'|'free'|'api', fresh=false, device='desktop'|'mobile'|'tablet', session='signed_out'|'signed_in' }
@@ -168,7 +174,7 @@ export class GoogleSearch {
     const hit = !input.fresh && this.policy.cacheTtlMs > 0 && this.cache.get(key);
     if (hit && this.now() - hit.at < this.policy.cacheTtlMs) { this.counters.cache_hits++; return { ...hit.value, cached: true, cache_age_s: Math.round((this.now() - hit.at) / 1000) }; }
     let order = this.policy.order.filter(p => this.providers[p].configured);
-    if (args.device) order = order.filter(p => DEVICE_PROVIDERS.has(p));   // rebuild S2: Serper has no device setting
+    if (args.device) order = order.filter(p => DEVICE_PROVIDERS.has(p) && (p !== 'browser' || this.#browserDevice(args.device)));   // rebuild S2: Serper has no device setting; browser devices are opt-in
     if (args.session === 'signed_in') order = order.filter(p => p === 'browser');   // rebuild S4: SERP APIs are always signed out
     if (args.prefer === 'free') order = order.filter(p => p === 'browser');
     if (args.prefer === 'api') order = order.filter(p => p !== 'browser').concat(order.filter(p => p === 'browser'));
