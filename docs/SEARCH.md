@@ -114,6 +114,20 @@ Keyword lists for tracked sets come in through `track` with `action: "keywords"`
 Ahrefs and Semrush exports. Metrics the file has are kept (volume, difficulty, CPC, parent topic, traffic potential,
 intent); missing ones stay empty, and the queries to run are deduplicated.
 
+## Kagi (optional, paid)
+
+With `RESEARCH_KAGI_API_KEY_FILE` (preferred) or `RESEARCH_KAGI_API_KEY` set, Kagi's Search API (v1, `POST
+https://kagi.com/api/v1/search`) is added as a paid engine named `kagi`. It runs only when `engines` is `"all"` or
+names `kagi`; `engines: "free"` (the default) never asks it. Without a key it is not registered at all.
+
+- **Cap:** `RESEARCH_KAGI_DAILY_LIMIT` (default 100, 0 to 10000) is persisted across restarts. Over the cap the
+  engine reports `daily_limit`.
+- **Errors:** a rejected key (401/403) reports `auth_failed` and stops further Kagi calls until the gateway restarts;
+  429 reports `rate_limited` (Kagi uses it for both rate and usage limits).
+- **Storage:** Kagi's terms on keeping API results are unconfirmed, so only each result's URL, title and rank are
+  kept; snippets, dates and Kagi's extra blocks (related questions, direct answers, news and so on) are dropped.
+- `research_status` shows `kagi: { enabled, used_today, daily_limit }`; the key never appears in any response.
+
 ## Sharing: per-client and per-user limits
 
 **Gateway (API and MCP clients).** Every client in `clients.json` has its own token and tool list, and can have daily limits:

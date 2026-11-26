@@ -38,6 +38,23 @@ Every look counts against the provider's daily cap (`RESEARCH_GOOGLE_*_DAILY_LIM
 SHA-256 of the exact API response (`raw_sha256`). These providers collect the data from Google themselves; read their
 terms. SerpApi is recommended when AI Overview citations matter.
 
+### Shopping blocks
+
+Product cards come back as `shopping: [{ position, title, price, extracted_price, source, url, rating, reviews,
+sponsored }]` (at most 20) and set `present.shopping`:
+
+- **SerpApi:** `shopping_results`, `inline_shopping_results` and `immersive_products`, merged in that order with
+  repeated cards dropped. **Serper:** its `shopping` array.
+- `price` is the text as shown; `extracted_price` is a number when the provider gives one or the text reads plainly
+  (`$1,249.99`), otherwise null. `source` is the merchant. `url` is the merchant's own page only; Google product pages
+  and unresolved redirects are null. `sponsored` is true only when the provider marks the card as paid.
+- The ads list stays a count (`ads.top`, `ads.bottom`), never records.
+- **Browser route:** presence only. A "Shopping" or "Products" heading inside the results marks the block as shown; its
+  cards are not read and are never counted as organic results.
+
+In a tracked set, each query records `shopping_shown`, the run summary counts `shopping_queries` and `shopping_share`,
+and the Markdown report mentions shopping only when at least one query showed it.
+
 ## Tracked sets
 For a **tracked set** (one target domain, up to 10 competitors, up to 50 queries, up to 20 target pages), each run:
 

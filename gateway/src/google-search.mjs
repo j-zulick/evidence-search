@@ -130,7 +130,7 @@ export class BrowserProvider {
   async search(args, opts) { if (!this.direct) return { status: 'not_configured' }; return this.direct.search(args, opts); }
 }
 
-class DailyUsage {
+export class DailyUsage {
   constructor({ file = null, now = Date.now }) { this.file = file; this.now = now; this.day = null; this.counts = {}; if (file) { try { const j = JSON.parse(readFileSync(file, 'utf8')); this.day = j.day; this.counts = j.counts || {}; } catch {} } }
   #roll() { const d = new Date(this.now()).toISOString().slice(0, 10); if (d !== this.day) { this.day = d; this.counts = {}; } }
   used(p) { this.#roll(); return this.counts[p] || 0; }

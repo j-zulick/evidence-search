@@ -89,3 +89,17 @@ test('parser is safe on empty, broken and huge input', () => {
   const big = '<div id="rso">' + '<div class="g"><a href="https://e.example/{i}"><h3>T</h3></a></div>'.repeat(3000).replace(/\{i\}/g, () => Math.random().toString(36).slice(2)) + '</div>';
   const t0 = performance.now(); const r = parseGoogleSerp(big, { num: 10 }); assert.equal(r.results.length, 10); assert.ok(performance.now() - t0 < 3000);
 });
+
+test('Google results page: a Shopping / Products block is counted as present and left out; the Shopping tab and a result titled "Products" are not', () => {
+  const html = `<html><body><div id="hdtb"><span>Shopping</span></div><div id="search"><div id="rso">
+    <div class="MjjYud" data-hveid="1"><a href="https://kettles.example/guide"><h3>Kettle guide</h3></a></div>
+    <div class="MjjYud" data-hveid="2"><h2 role="heading">Popular products</h2>
+      <div><a href="https://shop.example/pro"><h3>BrightKettle Pro</h3></a><span>$89.00</span></div>
+      <div><a href="/shopping/product/123"><span>SteamCo Pour</span></a></div></div>
+    <div class="MjjYud" data-hveid="3"><a href="https://maker.example/products"><h3>Products</h3></a></div>
+  </div></div></body></html>`;
+  const { results, left_out } = parseGoogleSerp(html);
+  assert.deepEqual(results.map(r => r.url), ['https://kettles.example/guide', 'https://maker.example/products']);
+  assert.equal(left_out.shopping, 1);
+  assert.equal(parseGoogleSerp(fixture).left_out.shopping, 0);
+});

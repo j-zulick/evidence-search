@@ -67,6 +67,7 @@ export function unwrapGoogleUrl(href, base = 'https://www.google.com/') {
 const LABEL_AI = /^(ai overview|ai overviews|ai mode|an ai overview is not available.*)$/i;
 const LABEL_AD = /^(sponsored|sponsored results?|ads?|ad ·.*|sponsored ·.*)$/i;
 const LABEL_PAA = /^(people also ask|people also search for|related searches|things to know|top stories|videos|short videos|discussions and forums|what people are saying|images|perspectives)$/i;
+const LABEL_SHOP = /^(shopping|shopping results|products|popular products|more products|shop products|product results)$/i;   // presence only
 const EXCLUDED_IDS = new Set(['tads', 'tadsb', 'bottomads', 'taw', 'm-x-content', 'botstuff', 'appbar', 'top_nav']);
 const RESULT_BOX = el => el.tagName === 'DIV' && (el.classList?.contains('g') || el.classList?.contains('MjjYud') || el.hasAttribute?.('data-hveid'));
 
@@ -115,6 +116,15 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     const box = reason === 'ad' ? (ancestors(el).find(RESULT_BOX) || sectionOf(el, root)) : sectionOf(el, root);
     if (box && !excluded.has(box)) excluded.set(box, reason);
   }
+  // Shopping / Products blocks: presence only (product cards are not organic results and are not read). Only headings
+  // inside the results container count, never the Shopping tab or a result title that happens to say "Products".
+  const shopSections = new Set();
+  if (root.id === 'search' || root.id === 'rso') for (const el of root.querySelectorAll('h2, h3, [role="heading"]')) {
+    if (!LABEL_SHOP.test(shortText(el)) || ancestors(el).some(a => a.tagName === 'A')) continue;
+    const box = sectionOf(el, root);
+    if (!box || box === root) continue;
+    shopSections.add(box); if (!excluded.has(box)) excluded.set(box, 'shopping');
+  }
   // AI Overview capture: the first AI Overview block's text and the links it cites (never mixed into organic results).
   let ai_overview = null;
   for (const el of doc.querySelectorAll('h1, h2, h3, [role="heading"], span, div')) {
@@ -135,7 +145,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     break;
   }
   // 2. Organic results: a title (h3) inside a link, one per result box, in page order.
-  const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, answer_block: 0, google_internal: 0, duplicate: 0 };
+  const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, answer_block: 0, shopping: 0, google_internal: 0, duplicate: 0 };
   const seenBoxes = new Set(), seenUrls = new Set(), countedSkip = new Set();
   // rebuild S2: mobile and tablet layouts mark the title as role="heading" instead of an h3; one title per link.
   const seenLinks = new Set();
@@ -146,7 +156,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     let reason = null;
     for (const p of chain) { if (p === doc) break; reason = excluded.get(p) || flagged(p); if (reason) break; }
     const box = chain.find(RESULT_BOX) || sectionOf(h3, root);
-    if (reason) { if (!countedSkip.has(box)) { countedSkip.add(box); left_out[reason] = (left_out[reason] || 0) + 1; } continue; }
+    if (reason) { if (reason !== 'shopping' && !countedSkip.has(box)) { countedSkip.add(box); left_out[reason] = (left_out[reason] || 0) + 1; } continue; }
     if (seenBoxes.has(box)) continue;   // sitelinks inside one result
     const link = unwrapGoogleUrl(a.getAttribute('href'), base);
     if (link.kind === 'ad') { if (!countedSkip.has(box)) { countedSkip.add(box); left_out.ad++; } continue; }
@@ -160,6 +170,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
       title: h3.text.trim().slice(0, 300) || null, snippet: (sn?.text || '').trim().replace(/\s+/g, ' ').slice(0, 600) || null });
     if (results.length >= num) break;
   }
+  left_out.shopping = shopSections.size;
   return { results, left_out, ...(ai_overview ? { ai_overview } : {}) };
 }
 

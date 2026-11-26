@@ -74,7 +74,8 @@ export function serpOf(r, set) {
     ai_overview_cited_domains: aio.cited_domains.slice(0, 8).map(d => d.domain),
     featured_snippet_owner: last.featured_snippet?.domain ?? null, target_owns_snippet: r.target?.featured_snippet_owner ?? null,
     paa_questions: last.people_also_ask.map(q => q.question).slice(0, 8), target_paa_answers: r.target?.paa_answers_owned ?? 0,
-    features: Object.entries(last.present).filter(([, v]) => v).map(([k]) => k), raw_sha256: last.raw_sha256 };
+    features: Object.entries(last.present).filter(([, v]) => v).map(([k]) => k),
+    shopping_shown: Boolean(last.present.shopping || r.summary.feature_rates?.shopping > 0), raw_sha256: last.raw_sha256 };
 }
 
 // Pure: AI Overview and SERP-feature totals for one run.
@@ -91,6 +92,7 @@ export function summarizeSerp(queries, set) {
     target_citation_share: rate(listed.filter(q => q.serp.target_cited_samples > 0).length, listed.length),
     competitors: Object.fromEntries(set.competitors.map(c => [c, { cited_queries: listed.filter(q => q.serp.competitors_cited[c]).length, citation_share: rate(listed.filter(q => q.serp.competitors_cited[c]).length, listed.length) }])),
     segments, snippets_owned: ok.filter(q => q.serp.target_owns_snippet).length, paa_answers_owned: ok.reduce((n, q) => n + (q.serp.target_paa_answers || 0), 0),
+    shopping_queries: ok.filter(q => q.serp.shopping_shown).length, shopping_share: rate(ok.filter(q => q.serp.shopping_shown).length, ok.length),
   };
 }
 
@@ -206,7 +208,8 @@ export class GeoTracker {
       lines.push('', '## AI Overviews and SERP features', '',
         `AI Overview shown for ${sp.ai_overview_queries} of ${sp.queries_checked} queries (${pct(sp.ai_overview_share)}). ${set.target_domain} cited in ${sp.target_cited_queries} of the AI Overviews that listed sources (${pct(sp.target_citation_share)}).` +
         (set.competitors.length ? ' ' + set.competitors.map(c => `${c}: ${pct(sp.competitors[c]?.citation_share)}`).join(', ') + '.' : ''),
-        `Featured snippets owned: ${sp.snippets_owned}. People Also Ask answers owned: ${sp.paa_answers_owned}.`, '',
+        `Featured snippets owned: ${sp.snippets_owned}. People Also Ask answers owned: ${sp.paa_answers_owned}.` +
+        (sp.shopping_queries > 0 ? ` Shopping results shown for ${sp.shopping_queries} of ${sp.queries_checked} queries (${pct(sp.shopping_share)}).` : ''), '',
         '| Run | AI Overview share | Target citation share |', '|---|---|---|',
         ...recent.filter(r => r.summary.serp).map(r => `| ${r.run_at.slice(0, 16).replace('T', ' ')} | ${pct(r.summary.serp.ai_overview_share)} | ${pct(r.summary.serp.target_citation_share)} |`),
         '', '| Query | Segment | AI Overview cites | Snippet | PAA answers owned | Features |', '|---|---|---|---|---|---|',

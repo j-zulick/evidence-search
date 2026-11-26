@@ -1,0 +1,8 @@
+{
+  "searchParameters": { "q": "gooseneck kettle", "type": "search" },
+  "shopping": [
+    { "title": "BrightKettle Pro 1L", "source": "BrightKettle Store", "link": "https://www.brightkettle.example/pro?gclid=xyz", "price": "$89.00", "rating": 4.6, "ratingCount": 1280, "position": 1 },
+    { "title": "SteamCo Pour 900", "source": "SteamCo", "link": "https://www.google.com/shopping/product/222", "price": "$1,249.99", "position": 2 }
+  ],
+  "organic": [ { "title": "Best gooseneck kettles", "link": "https://reviews.example/kettles" } ]
+}
