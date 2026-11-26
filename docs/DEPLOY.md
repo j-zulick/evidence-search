@@ -53,6 +53,14 @@ Back it up with `scripts/deploy.sh`, which saves a copy before every upgrade.
    `-rc.N` pre-releases), and creates the GitHub release titled `vX.Y.Z` with the CHANGELOG section as its notes.
 4. Deploy with `bash scripts/deploy.sh --check --version X.Y.Z`, then `--go` (below).
 
+## Deploying from GitHub Actions
+
+The `deploy` workflow runs `scripts/deploy.sh` on the server over SSH: automatically when a release is published, or
+by hand (Actions › deploy › Run workflow, with `check` or `go`). It needs five repository secrets (`DEPLOY_HOST`,
+`DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_DIR`) and an environment named `production`; add
+required reviewers there to approve each deploy with one click. Use a limited user in the `docker` group with its own
+key, never root. Without the secrets the job stops and names what's missing.
+
 ## Deploying a version on the server
 
 `scripts/deploy.sh` runs on the server, next to `deploy/`:

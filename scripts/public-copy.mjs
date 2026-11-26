@@ -75,7 +75,12 @@ edit('.github/workflows/release.yml', [
   ['            type=raw,value=latest\n', "            type=raw,value=latest,enable=${{ !contains(github.event.inputs.tag || github.ref_name, '-rc.') }}\n"],
   ['e.g. v1.0.0', 'e.g. v0.1.0'],
 ]);
-ok('workflows: no crawler job or image; images for v0.x tags; latest only for non-rc tags');
+// The deploy workflow is kept outside .github/ in the private repo (so pushing it needs no Workflows permission).
+if (existsSync(join(out, 'ops/github/deploy.yml'))) {
+  writeFileSync(join(out, '.github/workflows/deploy.yml'), readFileSync(join(out, 'ops/github/deploy.yml'), 'utf8'));
+  rmSync(join(out, 'ops/github'), { recursive: true, force: true });
+}
+ok('workflows: no crawler job or image; images for v0.x tags; latest only for non-rc tags; deploy workflow added');
 
 // 4. Strip earlier version numbers and build-slice labels.
 const TEXT = /\.(md|mjs|js|cjs|py|ya?ml|sh|toml|txt|conf|example|html|css)$|(^|\/)(Dockerfile|\.env\.example|\.env\.lite\.example)$/;
