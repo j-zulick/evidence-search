@@ -57,7 +57,7 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | 530 / 530 |
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | 557 / 557 |
 | SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | 0 content leaks, 0 blind hits |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | 97.9 % accuracy, 0 false "supported" |
 | Tavily-compatible API with the official `tavily-python` and `langchain-tavily` clients | round-trips unchanged |

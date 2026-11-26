@@ -13,6 +13,16 @@ All notable changes to this project are documented here. The format follows
 - **Search refinements:** lenses, per-client domain rules (block, lower, raise, pin, host rewrites), listicle grouping,
   small-web tagging, Wayback archive links, and Marginalia Search as an opt-in engine.
 - **Keyword-list import** (`track` action `keywords`): plain, CSV or TSV lists, including Ahrefs and Semrush exports.
+- **AI Overview audit page** in the web app, and an "AI Overview audits" section in tracked-set reports.
+- **Ad/tracker-heavy site penalty** (`search` with `penalize_trackers`), from the gateway's own page reads, with a
+  homegrown host list; `RESEARCH_TRACKER_SIGNALS=false` turns recording off. `ops/fetch-smallweb.sh` builds the
+  small-web host list.
+- **Kagi** as an optional paid engine (off without a key; daily cap; only URL, title and rank kept).
+- **Google Shopping blocks** in SERP features (SerpApi and Serper; presence on the browser route), and shopping share in
+  tracked-set reports.
+- **PageVet guard:** with `RESEARCH_PAGEVET_URL` set, every page a model reads (research synthesis, live re-checks,
+  `analyze_page`, `ask_saved_page`, the audit's scorer and judge) is cleaned by PageVet first; blocked pages stay out of
+  the model's context, and each capture keeps the guard record and receipt.
 
 ## [0.1.0] - 2026-11-26
 
