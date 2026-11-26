@@ -57,8 +57,11 @@ export function auditPolicy(env = {}) {
 export class AiOverviewAudit {
   // store: SerpStore. read(url, signal) -> { text }. search(query, { exclude_domains }, signal) -> { results: [{url}] }.
   // score({ claim, passage }) -> { verdict, score, method } (NLI; optional). judge: same shape (blind LLM; optional).
-  constructor({ store, read, search = null, score = null, judge = null, policy = auditPolicy(), now = () => new Date() }) {
-    this.store = store; this.read = read; this.search = search; this.score = score; this.judge = judge; this.policy = policy; this.now = now;
+  // guard(url, page, signal) -> { keep, text, record } (PageVet; optional). When set, the scorer and the judge only see
+  // passages from the guard's cleaned text, and nothing from a page it keeps out; exact and overlap matching still use
+  // the page as read.
+  constructor({ store, read, search = null, score = null, judge = null, guard = null, policy = auditPolicy(), now = () => new Date() }) {
+    this.store = store; this.read = read; this.search = search; this.score = score; this.judge = judge; this.guard = guard; this.policy = policy; this.now = now;
     this.day = null; this.used = 0;
   }
   status() { return { enabled: true, daily_limit: this.policy.dailyLimit, used_today: this.day === this.now().toISOString().slice(0, 10) ? this.used : 0, nli: Boolean(this.score), blind_judge: Boolean(this.judge) }; }
@@ -73,24 +76,37 @@ export class AiOverviewAudit {
       references: snap.ai_overview.references.length };
   }
 
-  async #judgeOne(claim, passage) {
+  // passage: from the page as read (mechanical verdict). mp: the passage a model may see (same, or from guarded text).
+  async #judgeOne(claim, passage, mp = passage) {
     let r = lexical(passage);
     let method = passage.exact ? 'exact' : 'overlap';
-    if (this.score && passage.passage) {
-      try { const s = await this.score({ claim, passage: passage.passage }); if (s?.verdict && s.verdict !== 'unreviewed') { r = s.verdict; method = s.method || 'nli'; }
-        if (s?.borderline && this.judge) { const j = await this.judge({ claim, passage: passage.passage }); if (j?.verdict && j.verdict !== 'unreviewed') { r = j.verdict; method += '->' + (j.method || 'judge'); } } }
+    if (this.score && mp?.passage) {
+      try { const s = await this.score({ claim, passage: mp.passage }); if (s?.verdict && s.verdict !== 'unreviewed') { r = s.verdict; method = s.method || 'nli'; }
+        if (s?.borderline && this.judge) { const j = await this.judge({ claim, passage: mp.passage }); if (j?.verdict && j.verdict !== 'unreviewed') { r = j.verdict; method += '->' + (j.method || 'judge'); } } }
       catch { /* keep the mechanical verdict */ }
-    } else if (this.judge && passage.passage && r === 'partial') {
-      try { const j = await this.judge({ claim, passage: passage.passage }); if (j?.verdict && j.verdict !== 'unreviewed') { r = j.verdict; method += '->' + (j.method || 'judge'); } } catch {}
+    } else if (this.judge && mp?.passage && r === 'partial') {
+      try { const j = await this.judge({ claim, passage: mp.passage }); if (j?.verdict && j.verdict !== 'unreviewed') { r = j.verdict; method += '->' + (j.method || 'judge'); } } catch {}
     }
     return { verdict: r, method };
+  }
+  // Read one page and, with a guard, attach the text a model may see (null when the guard keeps the page out).
+  async #readPage(url, signal, counts) {
+    const p = await this.read(url, signal);
+    const out = { url, text: p?.text || '' };
+    if (this.guard && out.text) {
+      let g; try { g = await this.guard(url, p, signal); } catch { g = { keep: false, text: null, record: { status: 'unavailable' } }; }
+      out.model_text = g.keep ? (g.text || '') : null;
+      if (counts) counts[g.record?.status === 'ok' ? 'pages_guarded' : g.keep ? 'pages_unguarded' : 'pages_kept_out']++;
+    }
+    return out;
   }
   async #check(claim, pages) {
     let best = null, contra = null;
     for (const p of pages) {
       if (!p.text) continue;
       const passage = bestPassage(claim, p.text);
-      const j = await this.#judgeOne(claim, passage);
+      const mp = this.guard ? (p.model_text ? bestPassage(claim, p.model_text) : null) : passage;
+      const j = await this.#judgeOne(claim, passage, mp);
       const row = { url: p.url, verdict: j.verdict, method: j.method, overlap: passage.overlap, quote: passage.passage ? passage.passage.slice(0, 300) : null };
       if (j.verdict === 'supported') return { support: row };
       if (j.verdict === 'contradicted' && !contra) contra = row;
@@ -106,11 +122,12 @@ export class AiOverviewAudit {
     const o = view.get(overviewId);
     if (!o) return { status: 'not_found', error: true };
     this.used++;
+    const guardCounts = this.guard ? { pages_guarded: 0, pages_unguarded: 0, pages_kept_out: 0 } : null;
     const claims = splitClaims(o.text, { max: this.policy.maxClaims });
     const cited = [];
     for (const r of o.references.slice(0, this.policy.maxCitedPages)) {
       if (signal?.aborted) break;
-      try { const p = await this.read(r.url, signal); cited.push({ url: r.url, text: p?.text || '', status: p?.text ? 'read' : 'empty' }); }
+      try { const p = await this.#readPage(r.url, signal, guardCounts); cited.push({ ...p, status: p.text ? 'read' : 'empty' }); }
       catch (e) { cited.push({ url: r.url, text: '', status: e?.code || 'read_failed' }); }
     }
     const citedDomains = [...new Set(o.references.map(r => r.domain || hostOf(r.url)).filter(Boolean))];
@@ -124,7 +141,7 @@ export class AiOverviewAudit {
           const s = await this.search(claim, { exclude_domains: citedDomains }, signal);
           const urls = (s?.results || []).map(x => x.url).filter(u => u && !citedDomains.some(d => (hostOf(u) || '').endsWith(d))).slice(0, this.policy.independentReads);
           const pages = [];
-          for (const u of urls) { try { const p = await this.read(u, signal); pages.push({ url: u, text: p?.text || '' }); } catch { pages.push({ url: u, text: '' }); } }
+          for (const u of urls) { try { pages.push(await this.#readPage(u, signal, guardCounts)); } catch { pages.push({ url: u, text: '' }); } }
           const e = await this.#check(claim, pages);
           elsewhere = e.support || e.contradiction || e.partial || null;
           if (e.support) verdict = 'supported_elsewhere_only';
@@ -140,8 +157,8 @@ export class AiOverviewAudit {
     const summary = { claims: rows.length, checked, supported_by_citation: count('supported_by_citation'), supported_elsewhere_only: count('supported_elsewhere_only'),
       unsupported: count('unsupported'), contradicted: count('contradicted'), unchecked: count('unchecked'),
       citation_fidelity: rate(count('supported_by_citation'), checked), support_rate: rate(count('supported_by_citation') + count('supported_elsewhere_only'), checked),
-      cited_pages_read: cited.filter(p => p.text).length, cited_pages: cited.length, cited_domains: citedDomains };
-    const method = ['split:sentences', 'match:exact+overlap', this.score ? 'nli' : null, this.judge ? 'blind_judge:tiebreak' : null, independent && this.search ? 'independent:search_excluding_google_and_cited' : null].filter(Boolean).join(' ');
+      cited_pages_read: cited.filter(p => p.text).length, cited_pages: cited.length, cited_domains: citedDomains, ...(guardCounts ? { guard: guardCounts } : {}) };
+    const method = ['split:sentences', 'match:exact+overlap', this.score ? 'nli' : null, this.judge ? 'blind_judge:tiebreak' : null, this.guard && (this.score || this.judge) ? 'model_input:pagevet_guarded' : null, independent && this.search ? 'independent:search_excluding_google_and_cited' : null].filter(Boolean).join(' ');
     const evaluation_id = this.store.saveEvaluation(client, overviewId, { method, claims: rows, summary, evaluated_at: this.now().toISOString() });
     return { status: 'ok', evaluation_id, overview_id: overviewId, query: o.query, captured_at: o.captured_at, provider: o.provider, method, summary, claims: rows,
       notes: ['Verdicts judge each claim against the cited pages first, then against independent sources found without Google.',

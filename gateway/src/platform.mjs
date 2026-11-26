@@ -41,6 +41,7 @@ import { AiOverviewAudit, auditPolicy } from './serp/ai-overview-audit.mjs';
 import { createSupportScorer } from './citations/nli-service.mjs';
 import { llmSupportScorer } from './citations/support.mjs';
 import { crawlToolSchemas, crawlToolDescriptions, CrawlClient, crawlPolicyFromEnv } from './crawl-tools.mjs';
+import { guardPolicy, guardStatus, createPageGuard, guardForModel, guardSummary, guardReason, GuardedReader } from './read/pagevet-guard.mjs';
 
 export const descriptions = {
   ...simpleDescriptions,
@@ -87,7 +88,7 @@ export const toolSchemas = {
 // Tools reachable only through /v1/call, never registered on MCP (v1.4: grounded answers must reach the asker verbatim).
 export const HTTP_ONLY_TOOLS = new Set(['grounded_answer']);
 
-export function createPlatform(env = process.env, { searchService, pageFactory, groundingFetch } = {}) {
+export function createPlatform(env = process.env, { searchService, pageFactory, groundingFetch, guardFetch } = {}) {
   // MODEL_MODE applies only when set, so an unset deployment behaves exactly as before (provider.env as configured).
   const modelMode = env.MODEL_MODE ? applyModelMode(env) : null;
   if (modelMode) env = modelMode.env;
@@ -105,7 +106,10 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   const storeFor = () => serpStoreEnabled ? (serpStore ||= new SerpStore({ file: join(root, 'serp', 'serp.sqlite') })) : null;
   const geo = env.RESEARCH_GEO_ENABLED === 'false' ? null : new GeoTracker({ root, storeFor });
   const crawlPolicy = crawlPolicyFromEnv(env); const crawler = crawlPolicy && new CrawlClient({ policy: crawlPolicy });
-  const jobs = env.RESEARCH_JOBS_ENABLED === 'false' ? null : createResearchJobs({ env, call: (c, n, a, s) => call(c, n, a, s), modelSummary });
+  // PageVet guard (off unless RESEARCH_PAGEVET_URL is set): every path that hands page text to a model uses its cleaned text.
+  const pagevet = guardPolicy(env);
+  const pageGuard = createPageGuard(pagevet, guardFetch ? { fetchImpl: guardFetch } : {});
+  const jobs = env.RESEARCH_JOBS_ENABLED === 'false' ? null : createResearchJobs({ env, call: (c, n, a, s) => call(c, n, a, s), modelSummary, pageGuard });
   if (jobs && env.RESEARCH_STATE_DIR) { try { jobs.init(); } catch {} }   // run startup recovery when a state dir is configured
   const pages = new Map();
   const maxActiveClients = Math.min(500, Math.max(1, Number(env.RESEARCH_MAX_ACTIVE_CLIENTS) || 64));   // v1.1: was a fixed 16
@@ -115,11 +119,13 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (pages.size >= maxActiveClients) throw Error('client_limit');
       const config = loadConfig({ ...env, PAGE_ANALYSIS_NAMESPACE: clientID, PAGE_ANALYSIS_DATA_DIR: join(root, 'clients', clientID) });
       const store = new Store(config), baseReader = extraction ? new ExtendedReader(config,extraction) : new PublicReader(config), ladder = (firecrawl || camoufox) ? new FirecrawlFallbackReader(baseReader, firecrawl, { camoufox, urlCheck: isPublicURL }) : baseReader, cleared = clearance ? new ClearanceReader(ladder, clearance, { urlCheck: isPublicURL }) : ladder;
-      const service = pageFactory ? pageFactory(config, store, cleared) : new AnalysisService({ config, store, reader: cleared, provider: new Provider(config) });
+      // The analysis service (a model) reads through the PageVet guard when it is on; read_page and the other readers keep the raw ladder.
+      const modelReader = pageGuard ? new GuardedReader(cleared, pageGuard) : cleared;
+      const service = pageFactory ? pageFactory(config, store, modelReader) : new AnalysisService({ config, store, reader: modelReader, provider: new Provider(config) });
       // Direct reads (read_page, search_and_read, audits, GEO page checks) also record the domain's ad/tracker signal in
       // the SERP store when the page HTML is at hand; the read's answer is unchanged and recording never fails it.
       const reader = serpStoreEnabled && env.RESEARCH_TRACKER_SIGNALS !== 'false' ? new TrackerSignalReader(cleared, { record: (domain, hosts) => storeFor()?.saveDomainSignal(domain, hosts) }) : cleared;
-      pages.set(clientID, { config, store, reader, service });
+      pages.set(clientID, { config, store, reader, modelReader, service });
     }
     return pages.get(clientID);
   }
@@ -142,7 +148,9 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   const auditFor = clientID => {
     const st = storeFor(); if (!st) return null;
     if (!audits.has(clientID)) audits.set(clientID, new AiOverviewAudit({ store: st, policy: aioPolicy, score: aioScore, judge: aioJudge,
-      read: async (url, s) => { if (!(await isPublicURL(url))) throw Object.assign(Error('blocked_url'), { code: 'blocked_url' }); return pageFor(clientID).reader.read(url, s, { allowLargeText: true }); },
+      // Only the NLI scorer and the blind judge read through the guard; exact and word-overlap matching use the page as read.
+      guard: pageGuard ? (url, page, s) => guardForModel(pageGuard, { url, page, fetchedAt: new Date().toISOString() }, s) : null,
+      read: async (url, s) => { if (!(await isPublicURL(url))) throw Object.assign(Error('blocked_url'), { code: 'blocked_url' }); return pageFor(clientID).reader.read(url, s, { allowLargeText: true, ...(pageGuard ? { includeRaw: true } : {}) }); },
       search: (claim, { exclude_domains = [] } = {}, s) => registry.search({ query: [claim.slice(0, 250), ...exclude_domains.slice(0, 4).map(d => `-site:${d}`)].join(' '), engines: ['searxng', 'duckduckgo'], num: 5 }, { signal: s, clientID }) }));
     return audits.get(clientID);
   };
@@ -189,7 +197,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (name === 'compare_search') return await compareSearch({ args, google, signal, searchOthers: (a, s) => a.engines ? router.search(searchSchema.parse(a), clientID, s) : search.search(searchSchema.parse(a), clientID, s) });
       if (name === 'research_profile_search') { if (!profiles) return { status: 'profiles_disabled', error: true }; if (args.profile === 'company') return await companyProfiles.company(args); if (args.profile === 'roles') return await companyProfiles.roles(args); return await profiles.search({ ...args, num_results: Math.min(args.num_results, 20) }); }
       if (name === 'research_search') return await router.search(args, clientID, signal);
-      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, google_grounded: grounding?.status() || { enabled: false }, geo_tracker: { enabled: Boolean(geo) }, serp_store: serpStore ? serpStore.status() : { enabled: serpStoreEnabled, opened: false }, ai_overview_audit: { enabled: serpStoreEnabled, daily_limit: aioPolicy.dailyLimit, nli: Boolean(aioScore), blind_judge: Boolean(aioJudge) }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, kagi: kagi ? kagi.status() : { enabled: false, used_today: 0, daily_limit: kagiLimit }, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken), company: true, sec_edgar: Boolean(companyProfiles.policy.secUserAgent), roles: ['greenhouse', 'lever', 'ashby'] } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
+      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, google_grounded: grounding?.status() || { enabled: false }, pagevet: guardStatus(pagevet), geo_tracker: { enabled: Boolean(geo) }, serp_store: serpStore ? serpStore.status() : { enabled: serpStoreEnabled, opened: false }, ai_overview_audit: { enabled: serpStoreEnabled, daily_limit: aioPolicy.dailyLimit, nli: Boolean(aioScore), blind_judge: Boolean(aioJudge) }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, kagi: kagi ? kagi.status() : { enabled: false, used_today: 0, daily_limit: kagiLimit }, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken), company: true, sec_edgar: Boolean(companyProfiles.policy.secUserAgent), roles: ['greenhouse', 'lever', 'ashby'] } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
       const page = pageFor(clientID);
       if (name === 'search_and_read') {
         const { num_read, max_chars, ...searchArgs } = args;
@@ -209,7 +217,21 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
         const raw = args.include_raw && result.raw && Buffer.isBuffer(result.raw.body) && result.raw.body.length <= 2 * 1024 * 1024 ? { http_status: result.raw.http_status, headers: result.raw.headers, body_base64: result.raw.body.toString('base64') } : undefined;
         return { status: 'ok', ...(raw ? { raw } : {}), source_url: result.source_url, final_url: result.final_url, title: result.title, coverage:result.coverage, content_hash: result.content_hash, fetched_at: new Date().toISOString(), text: result.text.slice(args.start_char, args.start_char + args.max_chars), start_char: args.start_char, next_char: args.start_char + args.max_chars < result.text.length ? args.start_char + args.max_chars : null, limitations: result.limitations };
       }
-      return await page.service.call(name, args, signal);
+      if (!pageGuard) return await page.service.call(name, args, signal);
+      // Guard on: a snapshot saved before the guard was enabled has no guard record; with required=true it is not sent.
+      if (name === 'ask_saved_page' && pagevet.required) {
+        let saved = null; try { saved = page.store.getPage(args.page_id); } catch { /* the service reports not_found / expired */ }
+        if (saved && saved.guard?.status !== 'ok') return { status: 'guard_unavailable', error: true, page_id: args.page_id, message: 'This snapshot was not checked by the page guard, which is required. Analyze the URL again.' };
+      }
+      const r = await page.service.call(name, args, signal);
+      if (name === 'analyze_page' && ['guard_blocked', 'guard_unavailable'].includes(r?.status) && page.modelReader.last) {
+        const why = guardReason(page.modelReader.last);
+        return { ...r, guard: guardSummary(page.modelReader.last), guard_findings: why.findings };
+      }
+      if (r?.page_id && !r.error && name !== 'read_evidence') {
+        try { const g = page.store.getPage(r.page_id).guard; return { ...r, guard: g ? guardSummary(g) : { status: 'not_checked' } }; } catch { return r; }
+      }
+      return r;
     } catch (e) {
       const codes = ['query_too_short', 'unknown_profile', 'engine_not_allowed', 'engine_unavailable', 'time_range_not_supported', 'category_not_supported', 'unsupported_site_operator', 'client_limit', 'backpressure', 'daily_job_limit', 'idempotency_conflict', 'report_tampered'];
       return { status: e instanceof z.ZodError ? 'invalid_arguments' : codes.includes(e.message) ? e.message : ['extraction_failed','worker_busy','blocked_url','page_too_large','page_http_error','unsupported_content','empty_page','read_error','dns_error','redirect_limit'].includes(e.code) ? e.code : e.name === 'TimeoutError' ? 'read_timeout' : 'operation_failed', ...(Number.isInteger(e?.http_status) ? { http_status: e.http_status } : {}), error: true, message: 'Request could not be completed. Check arguments and service availability; no raw upstream error or credential is included.' };
