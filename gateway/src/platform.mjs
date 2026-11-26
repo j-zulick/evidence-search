@@ -35,6 +35,7 @@ import { createGrounding } from './gemini-grounding.mjs';
 import { GeoTracker, geoSetShape } from './geo-tracker.mjs';
 import { SerpStore } from './search/store.mjs';
 import { marginaliaProvider, smallWebHosts } from './search/refine.mjs';
+import { TrackerSignalReader } from './search/trackers.mjs';
 import { AiOverviewAudit, auditPolicy } from './serp/ai-overview-audit.mjs';
 import { createSupportScorer } from './citations/nli-service.mjs';
 import { llmSupportScorer } from './citations/support.mjs';
@@ -112,8 +113,11 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
     if (!pages.has(clientID)) {
       if (pages.size >= maxActiveClients) throw Error('client_limit');
       const config = loadConfig({ ...env, PAGE_ANALYSIS_NAMESPACE: clientID, PAGE_ANALYSIS_DATA_DIR: join(root, 'clients', clientID) });
-      const store = new Store(config), baseReader = extraction ? new ExtendedReader(config,extraction) : new PublicReader(config), ladder = (firecrawl || camoufox) ? new FirecrawlFallbackReader(baseReader, firecrawl, { camoufox, urlCheck: isPublicURL }) : baseReader, reader = clearance ? new ClearanceReader(ladder, clearance, { urlCheck: isPublicURL }) : ladder;
-      const service = pageFactory ? pageFactory(config, store, reader) : new AnalysisService({ config, store, reader, provider: new Provider(config) });
+      const store = new Store(config), baseReader = extraction ? new ExtendedReader(config,extraction) : new PublicReader(config), ladder = (firecrawl || camoufox) ? new FirecrawlFallbackReader(baseReader, firecrawl, { camoufox, urlCheck: isPublicURL }) : baseReader, cleared = clearance ? new ClearanceReader(ladder, clearance, { urlCheck: isPublicURL }) : ladder;
+      const service = pageFactory ? pageFactory(config, store, cleared) : new AnalysisService({ config, store, reader: cleared, provider: new Provider(config) });
+      // Direct reads (read_page, search_and_read, audits, GEO page checks) also record the domain's ad/tracker signal in
+      // the SERP store when the page HTML is at hand; the read's answer is unchanged and recording never fails it.
+      const reader = serpStoreEnabled ? new TrackerSignalReader(cleared, { record: (domain, hosts) => storeFor()?.saveDomainSignal(domain, hosts) }) : cleared;
       pages.set(clientID, { config, store, reader, service });
     }
     return pages.get(clientID);
@@ -124,7 +128,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   const extraProviders = env.RESEARCH_MARGINALIA_ENABLED === 'true' ? [marginaliaProvider({ key: env.RESEARCH_MARGINALIA_KEY || 'public' })] : [];
   let smallWeb = null;
   if (env.RESEARCH_SMALLWEB_FILE) { try { smallWeb = smallWebHosts(readFileSync(env.RESEARCH_SMALLWEB_FILE, 'utf8')); } catch { smallWeb = null; } }
-  const registry = new SearchRegistry({ providers: [...createProviders({ searchService: search, google, ddg: ddgDirect }), ...extraProviders], smallWeb });   // rebuild S1
+  const registry = new SearchRegistry({ providers: [...createProviders({ searchService: search, google, ddg: ddgDirect }), ...extraProviders], smallWeb, domainSignals: hosts => storeFor()?.domainSignals(hosts) ?? null });   // rebuild S1
   // AI Overview audit: captures go to the SERP store; the evaluator reads them read-only, reads cited pages with the
   // client's own reader, and searches independently without Google. NLI when configured; a blind LLM judge (any
   // OpenAI-compatible endpoint, e.g. OpenRouter with a non-Google model) only when RESEARCH_AIO_JUDGE_URL and _MODEL are set.

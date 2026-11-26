@@ -40,6 +40,7 @@ export function simpleSchemas(z) {
       save_rules: z.boolean().default(false).describe('Save rules as this client\'s default; they then apply to every search with engines set.'),
       listicles: z.enum(['keep', 'group', 'hide']).optional().describe('group = move "Top 10 ..." pages into their own block; hide = drop them.'),
       archive: z.boolean().default(false).describe('Add a Wayback Machine link to each result.'),
+      penalize_trackers: z.boolean().default(false).describe('Move results from sites that loaded 5 or more known ad/tracker hosts when last read to the end (penalty: trackers).'),
     }).strict(),
     read: z.object({ url: z.string().min(1).max(4096), max_chars: z.number().int().min(500).max(12000).default(6000), start_char: z.number().int().min(0).max(2097152).default(0) }).strict(),
     research: z.object({
@@ -101,7 +102,7 @@ export function simpleSchemas(z) {
 }
 
 export const simpleDescriptions = {
-  search: 'Search Google and the open web together (default) or either one alone. Returns links, titles and snippets only: no AI Overview, no ads. Each result shows its Google rank and its rank on the other engines. Filters: time_range, site, exclude_sites, filetype, language, safe. Optional engines, device, location and session return each page once with its rank on every engine and the capture tags; lens, rules (block, lower, raise, pin, rewrite), listicles and archive refine the list.',
+  search: 'Search Google and the open web together (default) or either one alone. Returns links, titles and snippets only: no AI Overview, no ads. Each result shows its Google rank and its rank on the other engines. Filters: time_range, site, exclude_sites, filetype, language, safe. Optional engines, device, location and session return each page once with its rank on every engine and the capture tags; lens, rules (block, lower, raise, pin, rewrite), listicles, archive and penalize_trackers refine the list.',
   read: 'Read one web page, PDF or image and return its clean text (saved as evidence). Use start_char to continue a long page.',
   research: 'Answer a question with cited sources: searches, reads the best pages and returns findings where every claim quotes a saved page. Waits up to wait_seconds; if not finished, returns job_id - call research again with that job_id to collect the answer.',
   verify: 'Re-check one citation from a research answer: is the quote still in the saved copy and on the live page, and does it support the claim?',
@@ -144,13 +145,13 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
     try {
       r = await registry.search({ query: withOperators(a), engines: a.engines, device: a.device, location: a.location, language: a.language,
         session: a.session, num: a.num, page: a.page, safe: a.safe, ...(a.time_range ? { time_range: a.time_range } : {}),
-        ...(lens ? { lens } : {}), ...(rules ? { rules } : {}), ...(a.listicles ? { listicles: a.listicles } : {}), ...(a.archive ? { archive: true } : {}) }, { signal, clientID: id });
+        ...(lens ? { lens } : {}), ...(rules ? { rules } : {}), ...(a.listicles ? { listicles: a.listicles } : {}), ...(a.archive ? { archive: true } : {}), ...(a.penalize_trackers ? { penalizeTrackers: true } : {}) }, { signal, clientID: id });
     } catch (e) { return { status: e?.code || 'search_failed', error: true }; }
     const results = r.results.filter(x => ok(x.url)).map((x, i) => ({ ...x, fused_rank: (a.page - 1) * a.num + i + 1 }));
     return { ...r, query: a.query, page: a.page, status: results.length ? r.status : (r.status === 'ok' || r.status === 'partial' ? 'no_results' : r.status), results };
   }
   async function search(id, a, signal) {
-    if (a.engines !== undefined || a.device !== undefined || a.location !== undefined || a.session !== undefined || a.lens !== undefined || a.rules !== undefined || a.listicles !== undefined || a.archive) return unified(id, a, signal);
+    if (a.engines !== undefined || a.device !== undefined || a.location !== undefined || a.session !== undefined || a.lens !== undefined || a.rules !== undefined || a.listicles !== undefined || a.archive || a.penalize_trackers) return unified(id, a, signal);
     const query = withOperators(a), ok = keep(a);
     if (a.sources === 'google') {
       const r = await call(id, 'google_search', { query, num: a.num, page: a.page, language: a.language, safe: a.safe === 'off' ? 'off' : 'active', ...(a.time_range ? { time_range: a.time_range } : {}) }, signal);

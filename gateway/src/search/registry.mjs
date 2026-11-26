@@ -5,12 +5,14 @@
 import { captureTags, mergeRecords } from './record.mjs';
 import { refine, lensQuery } from './refine.mjs';
 
+const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
 const DEFAULT_SUPPORTS = Object.freeze({ devices: ['desktop'], sessions: ['signed_out'], location: false });
 
 export class SearchRegistry {
-  constructor({ providers = [], now = () => new Date(), smallWeb = null } = {}) {
+  // domainSignals(hosts) -> Map host -> { tracker_count, ... } (the SERP store's domainSignals), used by penalizeTrackers.
+  constructor({ providers = [], now = () => new Date(), smallWeb = null, domainSignals = null } = {}) {
     this.providers = new Map();
-    this.now = now; this.smallWeb = smallWeb;
+    this.now = now; this.smallWeb = smallWeb; this.domainSignals = domainSignals;
     for (const p of providers) this.add(p);
   }
   add(p) {
@@ -54,13 +56,24 @@ export class SearchRegistry {
         ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}), ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) };
     }
     const num = req.num || 10;
-    const refining = Boolean(req.lens || req.rules || (req.listicles && req.listicles !== 'keep') || req.archive || this.smallWeb?.size);
+    const refining = Boolean(req.lens || req.rules || (req.listicles && req.listicles !== 'keep') || req.archive || req.penalizeTrackers || this.smallWeb?.size);
     let results = mergeRecords(settled.map(x => ({ provider: x.p.name, items: Array.isArray(x.r?.items) ? x.r.items : [] })), { limit: refining ? num * 2 : num, tags });
     let extra = {};
     if (refining) {
-      const r = refine(results, { lens: req.lens, rules: req.rules, listicles: req.listicles || 'keep', smallWeb: this.smallWeb, archive: req.archive });
+      let trackerCounts = null;
+      if (req.penalizeTrackers) {
+        try {
+          const rw = new Map((req.rules?.rewrite || []).map(x => [x.from_host, x.to_host]));   // look up rewritten hosts too
+          const hosts = results.map(x => hostOf(x.url)).filter(Boolean).flatMap(h => rw.has(h) ? [h, rw.get(h)] : [h]);
+          const signals = await this.domainSignals?.(hosts);
+          if (signals) trackerCounts = new Map([...signals].map(([d, v]) => [d, Number(v?.tracker_count) || 0]));
+        } catch { trackerCounts = null; }
+      }
+      const r = refine(results, { lens: req.lens, rules: req.rules, listicles: req.listicles || 'keep', smallWeb: this.smallWeb, archive: req.archive,
+        penalizeTrackers: req.penalizeTrackers || false, trackerCounts });
       results = r.results.slice(0, num);
-      extra = { refined: r.removed, ...(req.listicles === 'group' ? { listicles: r.listicles.slice(0, 5) } : {}) };
+      extra = { refined: r.removed, ...(req.listicles === 'group' ? { listicles: r.listicles.slice(0, 5) } : {}),
+        ...(req.penalizeTrackers ? { tracker_signals: trackerCounts ? 'store' : 'unavailable' } : {}) };
     }
     const answered = Object.values(engines).filter(e => e.status === 'ok' || e.status === 'no_results').length;
     const status = !settled.length ? 'no_engines'

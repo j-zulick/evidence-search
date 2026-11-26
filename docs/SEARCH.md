@@ -94,6 +94,17 @@ Free versions of the refinements paid search engines offer, applied by `search` 
   into their own block and `"hide"` drops them.
 - **Small web:** with `RESEARCH_SMALLWEB_FILE` pointing at a list of feed or site URLs (for example the MIT-licensed
   `smallweb.txt` from github.com/kagisearch/smallweb), pages from those hosts get the `small_web` segment.
+  `bash ops/fetch-smallweb.sh [SOURCE_URL] [OUT_FILE]` fetches that list (or another one), keeps one lowercase host per
+  line and replaces `OUT_FILE` (default `deploy/smallweb.txt`) atomically; it refuses an empty list. Restart the gateway
+  after pointing `RESEARCH_SMALLWEB_FILE` at the new file.
+- **Ad/tracker-heavy sites:** `penalize_trackers: true` moves results from sites that loaded 5 or more distinct known
+  ad/tracker hosts (a short built-in list: ad servers, analytics, tag managers, social pixels) to the end of the list,
+  marked `penalty: "trackers"`; pinned and raised sites are exempt. The signal comes from the gateway's own reads: when
+  `read`, `search_and_read`, an AI Overview audit or a tracked-page check reads a page over plain HTTP, the third-party
+  hosts in its `<script>`, `<iframe>`, `<img>` and preload/prefetch links are matched against the list and the count is
+  kept per domain in the SERP store (latest reading only; no client, URL or query is stored). Sites never read are not
+  penalised, and scripts added at run time are not seen. `tracker_signals` in the answer says whether the store was
+  available.
 - **Archive links:** `archive: true` adds a Wayback Machine link to each result (a link; the copy may not exist).
 - **Marginalia:** `RESEARCH_MARGINALIA_ENABLED=true` adds the Marginalia Search index as an engine (the shared
   `public` key is rate-limited; set `RESEARCH_MARGINALIA_KEY` for your own). Its data is CC-BY-NC-SA 4.0 unless agreed

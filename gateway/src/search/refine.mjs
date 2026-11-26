@@ -7,6 +7,10 @@
 //   small web - pages from hosts on a small-web list (for example the MIT-licensed kagisearch/smallweb feed list) get
 //               the small_web segment.
 //   archive   - each result gets a Wayback Machine link to its latest archived copy (a link; the copy may not exist).
+//   trackers  - opt-in: results whose host loaded at least `threshold` distinct listed ad/tracker hosts when last read
+//               move after the others (like lower) and get penalty 'trackers'. Pinned and raised results are exempt.
+import { DEFAULT_TRACKER_THRESHOLD } from './trackers.mjs';
+
 const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
 const inDomain = (h, d) => Boolean(h && d) && (h === d || h.endsWith('.' + d));
 const DOMAIN = /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -43,8 +47,9 @@ const LISTICLE = [/^\s*(?:the\s+)?(?:top|best)\s+\d{1,3}\b/i, /^\s*\d{1,3}\s+(?:
 export const isListicle = title => LISTICLE.some(re => re.test(String(title || '')));
 
 // records: the registry's merged records (already ranked). Returns { results, listicles, removed }.
-export function refine(records, { lens = null, rules = null, listicles = 'keep', smallWeb = null, archive = false } = {}) {
-  const removed = { lens: 0, blocked: 0, listicles: 0 };
+// penalizeTrackers: false, true (default threshold) or a threshold; trackerCounts: Map host -> distinct tracker hosts.
+export function refine(records, { lens = null, rules = null, listicles = 'keep', smallWeb = null, archive = false, penalizeTrackers = false, trackerCounts = null } = {}) {
+  const removed = { lens: 0, blocked: 0, listicles: 0, ...(penalizeTrackers ? { penalized: 0 } : {}) };
   const rw = new Map((rules?.rewrite || []).map(r => [r.from_host, r.to_host]));
   let rows = records.map(r => {
     let url = r.url;
@@ -68,6 +73,13 @@ export function refine(records, { lens = null, rules = null, listicles = 'keep',
     rows = rows.filter(r => { const b = (rules.block || []).some(d => inDomain(hostOf(r.url), d)); if (b) removed.blocked++; return !b; });
     const weight = r => { const h = hostOf(r.url); return (rules.pin || []).some(d => inDomain(h, d)) ? -2 : (rules.raise || []).some(d => inDomain(h, d)) ? -1 : (rules.lower || []).some(d => inDomain(h, d)) ? 1 : 0; };
     rows = rows.map((r, i) => ({ r, i, w: weight(r) })).sort((a, b) => a.w - b.w || a.i - b.i).map(x => ({ ...x.r, ...(x.w ? { rule: { '-2': 'pinned', '-1': 'raised', 1: 'lowered' }[x.w] } : {}) }));
+  }
+  if (penalizeTrackers) {
+    const threshold = typeof penalizeTrackers === 'number' ? penalizeTrackers : DEFAULT_TRACKER_THRESHOLD;
+    const heavy = r => r.rule !== 'pinned' && r.rule !== 'raised' && (trackerCounts?.get(hostOf(r.url)) ?? 0) >= threshold;
+    const marked = rows.map(r => heavy(r) ? { ...r, penalty: 'trackers' } : r);
+    rows = [...marked.filter(r => !r.penalty), ...marked.filter(r => r.penalty)];
+    removed.penalized = rows.filter(r => r.penalty).length;
   }
   let block = [];
   if (listicles === 'group' || listicles === 'hide') {

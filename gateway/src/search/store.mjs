@@ -49,6 +49,7 @@ export class SerpStore {
       CREATE TABLE IF NOT EXISTS keyword_lists (client TEXT NOT NULL, name TEXT NOT NULL, imported_at TEXT NOT NULL, rows TEXT NOT NULL, PRIMARY KEY (client, name));
       CREATE TABLE IF NOT EXISTS geo_runs (
         client TEXT NOT NULL, set_name TEXT NOT NULL, run_at TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY (client, set_name, run_at));
+      CREATE TABLE IF NOT EXISTS domain_signals (domain TEXT PRIMARY KEY, tracker_hosts TEXT NOT NULL, tracker_count INTEGER NOT NULL, checked_at TEXT NOT NULL);
     `);
     this.db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)').run('schema_version', String(SCHEMA_VERSION));
   }
@@ -202,6 +203,25 @@ export class SerpStore {
     if (!CLIENT.test(client)) throw bad('invalid_client');
     const r = this.db.prepare('SELECT imported_at, rows FROM keyword_lists WHERE client = ? AND name = ?').get(client, name);
     return r ? { name, imported_at: r.imported_at, rows: parse(r.rows) } : null;
+  }
+
+  // Per-domain page signals (ad/tracker hosts seen the last time one of the domain's pages was read). A property of the
+  // domain, not of a client: no client id, URL or query is kept. Each read replaces the domain's row with the latest.
+  saveDomainSignal(domain, trackerHosts, checkedAt = this.now().toISOString()) {
+    const d = String(domain || '').toLowerCase().replace(/^www\./, '');
+    if (!/^(?=.{1,253}$)[a-z0-9.-]+$/.test(d) || !Array.isArray(trackerHosts)) throw bad('invalid_arguments');
+    const hosts = [...new Set(trackerHosts.map(String))].slice(0, 100);
+    this.db.prepare(`INSERT INTO domain_signals (domain, tracker_hosts, tracker_count, checked_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(domain) DO UPDATE SET tracker_hosts = excluded.tracker_hosts, tracker_count = excluded.tracker_count, checked_at = excluded.checked_at`)
+      .run(d, JSON.stringify(hosts), hosts.length, checkedAt);
+  }
+  // Signals for these domains: Map domain -> { tracker_hosts, tracker_count, checked_at } (domains never read are absent).
+  domainSignals(domains) {
+    const list = [...new Set([...(domains || [])].map(d => String(d || '').toLowerCase().replace(/^www\./, '')).filter(Boolean))].slice(0, 500);
+    const out = new Map();
+    const get = this.db.prepare('SELECT domain, tracker_hosts, tracker_count, checked_at FROM domain_signals WHERE domain = ?');
+    for (const d of list) { const r = get.get(d); if (r) out.set(d, { tracker_hosts: parse(r.tracker_hosts) || [], tracker_count: r.tracker_count, checked_at: r.checked_at }); }
+    return out;
   }
 
   // GEO tracker runs.
