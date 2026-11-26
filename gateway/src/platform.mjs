@@ -182,7 +182,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       return await page.service.call(name, args, signal);
     } catch (e) {
       const codes = ['query_too_short', 'unknown_profile', 'engine_not_allowed', 'engine_unavailable', 'time_range_not_supported', 'category_not_supported', 'unsupported_site_operator', 'client_limit', 'backpressure', 'daily_job_limit', 'idempotency_conflict', 'report_tampered'];
-      return { status: e instanceof z.ZodError ? 'invalid_arguments' : codes.includes(e.message) ? e.message : ['extraction_failed','worker_busy','blocked_url','page_too_large','page_http_error','unsupported_content','empty_page','read_error','dns_error','redirect_limit'].includes(e.code) ? e.code : e.name === 'TimeoutError' ? 'read_timeout' : 'operation_failed', error: true, message: 'Request could not be completed. Check arguments and service availability; no raw upstream error or credential is included.' };
+      return { status: e instanceof z.ZodError ? 'invalid_arguments' : codes.includes(e.message) ? e.message : ['extraction_failed','worker_busy','blocked_url','page_too_large','page_http_error','unsupported_content','empty_page','read_error','dns_error','redirect_limit'].includes(e.code) ? e.code : e.name === 'TimeoutError' ? 'read_timeout' : 'operation_failed', ...(Number.isInteger(e?.http_status) ? { http_status: e.http_status } : {}), error: true, message: 'Request could not be completed. Check arguments and service availability; no raw upstream error or credential is included.' };
     }
   }
   // rebuild S5: RESEARCH_MCP_TOOLS=core lists only the nine core tools on MCP; the older names stay callable over HTTP as

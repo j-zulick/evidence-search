@@ -66,7 +66,7 @@ export function pinnedRequest(url, address, signal, {maxBytes=MAX_BYTES}={}) {
 const RAW_HEADERS = ['content-type', 'content-length', 'content-language', 'last-modified', 'etag', 'date', 'cache-control', 'expires', 'server'];
 function rawHeaders(h = {}) { const o = {}; for (const k of RAW_HEADERS) if (h[k] != null) o[k] = String(h[k]).slice(0, 500); return o; }
 export function extractPage(response, finalURL, { allowLargeText = false, includeRaw = false } = {}) {
-  if (response.status < 200 || response.status >= 300) fail('page_http_error', `Page request returned HTTP ${response.status}.`);
+  if (response.status < 200 || response.status >= 300) throw Object.assign(new ToolError('page_http_error', `Page request returned HTTP ${response.status}.`), { http_status: response.status });
   const type = String(response.headers['content-type'] || '').toLowerCase();
   if (!/^(text\/html|application\/xhtml\+xml|text\/plain|text\/markdown)(;|$)/.test(type)) fail('unsupported_content', 'MVP supports HTML, Markdown and plain text only; PDF/OCR and other formats are not supported.');
   const encoding = String(response.headers['content-encoding'] || 'identity').toLowerCase();

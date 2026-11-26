@@ -47,6 +47,20 @@ test('page_changes: unchanged, changed, gone, and per-client isolation', async (
   assert.equal(blocked.r.change, 'blocked_now');
 });
 
+test('page_changes: only 404/410 count as gone; a refused or failing source is not a removed page', async () => {
+  const gone410 = await check(() => ({ status: 'page_http_error', error: true, http_status: 410 }));
+  assert.deepEqual([gone410.r.change, gone410.r.http_status], ['page_gone', 410]);
+  const refused = await check(() => ({ status: 'page_http_error', error: true, http_status: 403 }));
+  assert.deepEqual([refused.r.change, refused.r.http_status], ['blocked_now', 403]);
+  const limited = await check(() => ({ status: 'page_http_error', error: true, http_status: 429 }));
+  assert.equal(limited.r.change, 'blocked_now');
+  const down = await check(() => ({ status: 'page_http_error', error: true, http_status: 503 }));
+  assert.deepEqual([down.r.change, down.r.http_status], ['unreachable_now', 503]);
+  const unknown = await check(() => ({ status: 'page_http_error', error: true }));
+  assert.equal(unknown.r.change, 'unreachable_now', 'no status code means no evidence the page is gone');
+  assert.equal('http_status' in unknown.r, false);
+});
+
 test('page_changes on a truncated snapshot compares only the saved window', async () => {
   const first = 'Intro.\n\nThe limit is 8 characters in the current rules.\n\nPartial tail para';
   const r = await check(() => 'Intro.\n\nThe limit is 8 characters in the current rules.\n\nPartial tail paragraph now continues.\n\nNew later section.', first, 5000);

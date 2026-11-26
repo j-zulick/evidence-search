@@ -392,7 +392,7 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
       const base = { status: 'ok', job_id: job.id, source_id: ev.source_id, url, captured_at: ev.times.captured_at, checked_at: new Date(now()).toISOString(), saved_sha256: ev.hashes.cleaned_utf8_sha256 };
       if (r?.status !== 'ok') {
         const http = r?.coverage?.http_status ?? r?.http_status ?? null;
-        return { ...base, change: http === 404 || http === 410 || r?.status === 'page_http_error' ? 'page_gone' : /block/.test(String(r?.status)) ? 'blocked_now' : 'unreachable_now', live_status: r?.status || 'error' };
+        return { ...base, change: http === 404 || http === 410 ? 'page_gone' : [401, 403, 429, 451].includes(http) || /block/.test(String(r?.status)) ? 'blocked_now' : 'unreachable_now', live_status: r?.status || 'error', ...(Number.isInteger(http) ? { http_status: http } : {}) };
       }
       // Compare like with like. A complete snapshot is compared with the whole live text; a truncated one only with
       // the same leading window, dropping the last (possibly cut) paragraph on both sides.

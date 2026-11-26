@@ -18,6 +18,9 @@ First public release.
   (`signed_out`, `signed_in`) and time. Every engine reports its state (`results`, `zero_results`, `failed`), its route,
   how the device was produced (`browser_emulation` or `api_setting`) and cache age; engines that cannot honour a request
   are listed in `left_out` with the reason, and the answer counts coverage.
+- **Source status kept apart from the error code.** A failed `read` / `read_page` returns the source's `http_status`
+  beside `page_http_error`. `page_changes` reports `page_gone` only for 404 or 410, `blocked_now` for 401, 403, 429 or
+  451, and `unreachable_now` otherwise, so a page that is briefly down is never reported as removed.
 - **Mobile and tablet Google results** from the free browser route (Firefox for Android user agent and viewport) or a
   SerpApi key. The Google parser reads mobile layouts.
 - **Signed-in vs signed-out Google results,** off by default: a dedicated account's cookies on the browser route, a

@@ -67,3 +67,15 @@ test('platform wires the DNS-backed public-URL check into every browser tier', a
   assert.ok(captured.inner instanceof FirecrawlFallbackReader); assert.equal(captured.inner.urlCheck, isPublicURL);
   p.close();
 });
+test('read_page reports the source HTTP status beside the error code', async () => {
+  let captured; const p = createPlatform({ RESEARCH_STATE_DIR: mkdtempSync('/tmp/w-'), RESEARCH_PLANNER_ENABLED: 'false', RESEARCH_GOOGLE_DIRECT_ENABLED: 'false' },
+    { searchService: { search: async () => ({}), status: () => ({}), close() {} }, pageFactory: (c, s, reader) => { captured = reader; return { call: async () => ({ status: 'ok' }) }; } });
+  await p.call('http-status', 'read_evidence', { analysis_id: 'analysis_' + '0'.repeat(32), evidence_id: 'e1' });
+  captured.read = async () => { throw Object.assign(new Error('Source returned a failed response.'), { code: 'page_http_error', http_status: 404 }); };
+  const gone = await p.call('http-status', 'read_page', { url: 'https://pub.example/listing' });
+  assert.deepEqual([gone.status, gone.http_status, gone.error], ['page_http_error', 404, true]);
+  captured.read = async () => { throw Object.assign(new Error('x'), { code: 'blocked_url' }); };
+  const blocked = await p.call('http-status', 'read_page', { url: 'https://pub.example/listing' });
+  assert.equal(blocked.status, 'blocked_url'); assert.equal('http_status' in blocked, false);
+  p.close();
+});

@@ -40,3 +40,11 @@ test('independent discovery survives a complete primary capability outage and re
 test('explicit rendering rejects a private initial address before starting a browser job',async()=>{
  let calls=0;const r=new ExtendedReader({}, {extract:async()=>{calls++}});await assert.rejects(r.read('http://169.254.169.254/metadata',undefined,{render:true}));assert.equal(calls,0);
 });
+
+test('safeFetch: a failed source response keeps its HTTP status apart from the error code', async () => {
+ const resolver=async()=>[{address:'93.184.216.34',family:4}];
+ for (const status of [404,503]) {
+  const e=await safeFetch('https://fixture.example.org/listing',null,{resolver,transport:async()=>({status,headers:{'content-type':'text/html'},body:Buffer.from('x')})}).catch(x=>x);
+  assert.equal(e.code,'page_http_error');assert.equal(e.http_status,status);
+ }
+});

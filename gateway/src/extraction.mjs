@@ -2,7 +2,7 @@ import http from 'node:http';
 import{randomBytes}from'node:crypto';
 import{chmodSync,existsSync,unlinkSync}from'node:fs';
 import{pageURL,resolvePublic,pinnedRequest,extractPage}from'../vendor/page-analysis/src/reader.js';
-import{hash,fail}from'../vendor/page-analysis/src/common.js';
+import{hash,fail,ToolError}from'../vendor/page-analysis/src/common.js';
 
 export async function safeFetch(value,parent,{resolver,transport=pinnedRequest,allowRedirects=true}={}){
  const signal=AbortSignal.any([AbortSignal.timeout(15000),...(parent?[parent]:[])]);let url=pageURL(value);
@@ -12,7 +12,7 @@ export async function safeFetch(value,parent,{resolver,transport=pinnedRequest,a
    if(!allowRedirects)fail('read_error','Redirects are disabled for this provider.');
    if(hop===5)fail('redirect_limit','Too many redirects.');if(!r.headers.location)fail('read_error','Redirect has no destination.');url=pageURL(new URL(r.headers.location,url).href);continue;
   }
-  if(r.status<200||r.status>=300)fail('page_http_error','Source returned a failed response.');
+  if(r.status<200||r.status>=300)throw Object.assign(new ToolError('page_http_error','Source returned a failed response.'),{http_status:r.status});
   if(String(r.headers['content-encoding']||'identity')!=='identity')fail('unsupported_content','Compressed representations are unsupported.');
   return{...r,final_url:url.href};
  }

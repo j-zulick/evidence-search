@@ -55,3 +55,18 @@ test('compareSearch: both sides failing -> failed; thrown errors are contained',
   const r = await compareSearch({ args: compareSchema(z).parse({ query: 'x y' }), google: { async search() { throw Error('boom'); } }, searchOthers: async () => { throw Error('engine_unavailable'); } });
   assert.equal(r.status, 'failed'); assert.equal(r.results.length, 0);
 });
+
+test('compareSearch: stable output contract for saved-response importers (fields, time zone, per-engine attempts)', async () => {
+  const google = { async search() { return { status: 'ok', provider: 'fixture', cached: false, results: [{ rank: 1, url: 'https://inventory.example/vehicle/123', title: 'Demonstration listing' }] }; } };
+  const searchOthers = async () => ({ status: 'partial', attempts: [{ engine: 'bing', status: 'ok', extra: 'dropped' }, { engine: 'brave', status: 'engine_unavailable' }], results: [{ url: 'https://inventory.example/vehicle/123', engines: ['bing'], ranking: { observations: [{ engine: 'bing', rank: 2 }] } }] });
+  const args = compareSchema(z).parse({ query: 'example truck for sale', language: 'en', country: 'us', num: 3, engines: ['bing', 'brave'] });
+  const r = await compareSearch({ args, google, searchOthers });
+  assert.deepEqual([r.status, r.query, r.google.status, r.google.provider, r.google.cached, r.others.status], ['ok', 'example truck for sale', 'ok', 'fixture', false, 'partial']);
+  assert.match(r.fetched_at, /Z$/, 'timestamp carries a time zone');
+  assert.deepEqual(r.others.attempts, [{ engine: 'bing', status: 'ok' }, { engine: 'brave', status: 'engine_unavailable' }]);
+  const [row] = r.results;
+  assert.deepEqual([row.url, row.title, row.rank, row.google_rank, row.ranks], ['https://inventory.example/vehicle/123', 'Demonstration listing', 1, 1, { bing: 2 }]);
+  const empty = await compareSearch({ args, google: { async search() { return { status: 'no_results', results: [] }; } }, searchOthers: async () => ({ status: 'no_results', results: [] }) });
+  const failed = await compareSearch({ args, google: { async search() { throw Error('down'); } }, searchOthers: async () => { throw Error('timeout'); } });
+  assert.deepEqual([empty.status, failed.status, failed.google.status, failed.others.status], ['no_results', 'failed', 'engine_unavailable', 'timeout'], 'empty and failed stay distinct');
+});
