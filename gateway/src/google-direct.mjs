@@ -130,7 +130,7 @@ export class GoogleDirectSearch {
       return await this.#ok(r, q, null, signal);
     } finally { this.busy = false; }
   }
-  async #ok(r, q, clearance, signal) { this.counters.ok++;
+  async #ok(r, q, clearance, signal) { this.counters.ok++; this.aiOverview = null;
     if (r.params_applied) this.supportsPaging = true;
     // Prefer the tested parser on the page HTML (organic only); fill opaque /goto links from the browser's own resolution.
     let raw = r.results, left_out;
@@ -141,13 +141,13 @@ export class GoogleDirectSearch {
         raw = parsed.results.map(x => x.url ? { url: x.url, google_url: x.google_url, link_kind: x.link_kind, title: x.title, snippet: x.snippet }
           : { url: (byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? byTitle.get(x.title) : x.google_url), google_url: x.google_url, link_kind: byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? 'resolved' : x.link_kind, title: x.title, snippet: x.snippet });
         for (const x of raw) if (x.link_kind === 'resolved' && x.google_url && x.url) this.links?.set(x.google_url, x.url);
-        left_out = parsed.left_out;
+        left_out = parsed.left_out; if (parsed.ai_overview) this.aiOverview = parsed.ai_overview;
       }
     }
     const { results: resolved, stats } = await resolveGoogleLinks(raw, { fetchImpl: this.fetch, signal, links: this.links });
     this.counters.links_resolved += stats.resolved + stats.decoded; this.counters.links_unresolved += stats.unresolved;
     const results = cleanResults(resolved, 10);
-    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}) }; }
+    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}), ...(this.aiOverview ? { ai_overview: this.aiOverview } : {}) }; }
   async #serp(query, num, hl, jar, signal) {
     try {
       const s = AbortSignal.any([AbortSignal.timeout(70000), ...(signal ? [signal] : [])]);

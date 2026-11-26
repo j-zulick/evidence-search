@@ -13,7 +13,8 @@
   on each engine, how many independent indexes agree, and the conditions it was captured under: device (desktop,
   mobile, tablet), location, language, and signed-in or signed-out.
 - **SERPs as data:** capture the same query on several devices and sessions, save every capture, and compare them
-  side by side; read the AI Overview, its cited sources and People Also Ask; track a site's visibility over time.
+  side by side; read the AI Overview, its cited sources and People Also Ask, and grade every AI Overview claim against
+  the pages it cites and against independent sources; track a site's visibility over time.
 - **Research with proof:** ask a question; every claim quotes a saved, SHA-256-hashed WARC copy of its source, and
   `verify` re-checks the quote against the saved and live page, even weeks later.
 - **For other projects:** one token per project, nine tools over MCP or HTTP, and a Tavily-compatible `/search`
@@ -29,7 +30,7 @@
 | Tool | What it does |
 |---|---|
 | `search` | Google and the open web in one list. Filters for time, site, excluded sites and file type. |
-| `serp` | Capture, compare and look back at results pages by device and session; AI Overview and SERP features. |
+| `serp` | Capture, compare and look back at results pages by device and session; AI Overview and SERP features; AI Overview audit. |
 | `read` | Clean text of any page, PDF or image, saved as evidence. |
 | `research` | A cited answer: every claim quotes a saved page. |
 | `export` | The answer as Markdown, JSON, Word, or a signed evidence package anyone can verify offline. |
@@ -56,7 +57,7 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | 510 / 510 |
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | 509 / 509 |
 | SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | 0 content leaks, 0 blind hits |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | 97.9 % accuracy, 0 false "supported" |
 | Tavily-compatible API with the official `tavily-python` and `langchain-tavily` clients | round-trips unchanged |

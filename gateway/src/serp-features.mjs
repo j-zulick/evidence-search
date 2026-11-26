@@ -89,9 +89,13 @@ export function featuresFromSerper(j) {
 }
 
 // Browser route: the organic parser's left_out counts say which blocks were on the page, not what they contained.
-export function featuresFromLeftOut(leftOut = {}, results = []) {
-  const s = empty('browser', 'presence_only');
-  if (leftOut.ai_overview > 0) s.ai_overview = { references: [], cited_domains: [], text: null, citations: 'not_available_on_this_route' };
+export function featuresFromLeftOut(leftOut = {}, results = [], aiOverview = null) {
+  // The browser route parses the AI Overview's text and links from the page it read, when the page shows one.
+  const s = empty('browser', aiOverview ? 'browser_parsed' : 'presence_only');
+  if (aiOverview) {
+    const refs = arr(aiOverview.references).map((r, i) => ({ index: i, title: str(r.title), url: r.url, domain: hostOf(r.url), source: null })).filter(r => r.url).slice(0, 40);
+    s.ai_overview = { references: refs, cited_domains: [...new Set(refs.map(r => r.domain).filter(Boolean))], text: str(aiOverview.text, 8000), citations: refs.length ? 'listed' : 'none_shown' };
+  } else if (leftOut.ai_overview > 0) s.ai_overview = { references: [], cited_domains: [], text: null, citations: 'not_available_on_this_route' };
   if (leftOut.people_also_ask > 0) s.present.people_also_ask = true;
   if (leftOut.answer_block > 0) s.featured_snippet = { type: 'answer', url: null, domain: null, title: null, text: null };
   s.ads = { top: leftOut.ad || 0, bottom: 0, total: leftOut.ad || 0 };

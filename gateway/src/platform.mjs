@@ -33,6 +33,9 @@ import { VERSION } from './version.mjs';
 import { createGrounding } from './gemini-grounding.mjs';
 import { GeoTracker, geoSetShape } from './geo-tracker.mjs';
 import { SerpStore } from './search/store.mjs';
+import { AiOverviewAudit, auditPolicy } from './serp/ai-overview-audit.mjs';
+import { createSupportScorer } from './citations/nli-service.mjs';
+import { llmSupportScorer } from './citations/support.mjs';
 import { crawlToolSchemas, crawlToolDescriptions, CrawlClient, crawlPolicyFromEnv } from './crawl-tools.mjs';
 
 export const descriptions = {
@@ -116,7 +119,21 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   // telemetry-20261110: one metadata-only span per tool call (incl. research-job agent calls); no-op unless RESEARCH_OTLP_ENDPOINT is set.
   const simpleTools = simpleSchemas(z);
   const registry = new SearchRegistry({ providers: createProviders({ searchService: search, google, ddg: ddgDirect }) });   // rebuild S1
-  const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s), registry, store: storeFor });
+  // AI Overview audit: captures go to the SERP store; the evaluator reads them read-only, reads cited pages with the
+  // client's own reader, and searches independently without Google. NLI when configured; a blind LLM judge (any
+  // OpenAI-compatible endpoint, e.g. OpenRouter with a non-Google model) only when RESEARCH_AIO_JUDGE_URL and _MODEL are set.
+  const aioPolicy = auditPolicy(env);
+  const aioScore = createSupportScorer(env)?.scorer || null;
+  const aioJudge = env.RESEARCH_AIO_JUDGE_URL && env.RESEARCH_AIO_JUDGE_MODEL ? llmSupportScorer({ baseUrl: env.RESEARCH_AIO_JUDGE_URL, model: env.RESEARCH_AIO_JUDGE_MODEL, apiKey: env.RESEARCH_AIO_JUDGE_KEY || null }) : null;
+  const audits = new Map();
+  const auditFor = clientID => {
+    const st = storeFor(); if (!st) return null;
+    if (!audits.has(clientID)) audits.set(clientID, new AiOverviewAudit({ store: st, policy: aioPolicy, score: aioScore, judge: aioJudge,
+      read: async (url, s) => { if (!(await isPublicURL(url))) throw Object.assign(Error('blocked_url'), { code: 'blocked_url' }); return pageFor(clientID).reader.read(url, s, { allowLargeText: true }); },
+      search: (claim, { exclude_domains = [] } = {}, s) => registry.search({ query: [claim.slice(0, 250), ...exclude_domains.slice(0, 4).map(d => `-site:${d}`)].join(' '), engines: ['searxng', 'duckduckgo'], num: 5 }, { signal: s, clientID }) }));
+    return audits.get(clientID);
+  };
+  const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s), registry, store: storeFor, audit: auditFor });
   async function call(clientID, name, input, signal) {
     return tracer.span('tool.' + String(name).slice(0, 40), { tool: String(name).slice(0, 40), client: tracer.hashClient(clientID) }, () => callInner(clientID, name, input, signal), r => resultMeta(String(name), input, r));
   }
@@ -159,7 +176,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (name === 'compare_search') return await compareSearch({ args, google, signal, searchOthers: (a, s) => a.engines ? router.search(searchSchema.parse(a), clientID, s) : search.search(searchSchema.parse(a), clientID, s) });
       if (name === 'research_profile_search') { if (!profiles) return { status: 'profiles_disabled', error: true }; if (args.profile === 'company') return await companyProfiles.company(args); if (args.profile === 'roles') return await companyProfiles.roles(args); return await profiles.search({ ...args, num_results: Math.min(args.num_results, 20) }); }
       if (name === 'research_search') return await router.search(args, clientID, signal);
-      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, google_grounded: grounding?.status() || { enabled: false }, geo_tracker: { enabled: Boolean(geo) }, serp_store: serpStore ? serpStore.status() : { enabled: serpStoreEnabled, opened: false }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken), company: true, sec_edgar: Boolean(companyProfiles.policy.secUserAgent), roles: ['greenhouse', 'lever', 'ashby'] } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
+      if (name === 'research_status') return { status: 'ok', service: 'personal-research-platform', version: VERSION, search: router.status(), page_formats: extraction ? ['html','utf8_text','pdf','png_ocr','jpeg_ocr'] : ['html','utf8_text'], browser: extraction ? 'isolated_network_none' : 'none', extraction:extraction?.status() || {enabled:false}, firecrawl:firecrawl?.status() || {enabled:false}, camoufox:camoufox?.status() || {enabled:false}, planner:planner?.status() || {enabled:false}, byparr:clearance?.status() || {enabled:false}, google:google.status(), google_direct:googleDirect?.status() || {enabled:false}, crawler: crawler ? { enabled: true } : { enabled: false }, google_grounded: grounding?.status() || { enabled: false }, geo_tracker: { enabled: Boolean(geo) }, serp_store: serpStore ? serpStore.status() : { enabled: serpStoreEnabled, opened: false }, ai_overview_audit: { enabled: serpStoreEnabled, daily_limit: aioPolicy.dailyLimit, nli: Boolean(aioScore), blind_judge: Boolean(aioJudge) }, duckduckgo_direct:ddgDirect?.status() || {enabled:false}, research_jobs:jobs?.status() || {enabled:false}, telemetry: tracer.status(), profiles: profiles ? { enabled: true, openalex: Boolean(profiles.policy.openalexKey), semantic_scholar_key: Boolean(profiles.policy.s2Key), github_token: Boolean(profiles.policy.githubToken), company: true, sec_edgar: Boolean(companyProfiles.policy.secUserAgent), roles: ['greenhouse', 'lever', 'ashby'] } : { enabled: false }, model_mode: modelSummary, deployment: env.RESEARCH_DEPLOYMENT || 'local', model: env.PAGE_ANALYSIS_MODEL || null };
       const page = pageFor(clientID);
       if (name === 'search_and_read') {
         const { num_read, max_chars, ...searchArgs } = args;

@@ -115,6 +115,25 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     const box = reason === 'ad' ? (ancestors(el).find(RESULT_BOX) || sectionOf(el, root)) : sectionOf(el, root);
     if (box && !excluded.has(box)) excluded.set(box, reason);
   }
+  // AI Overview capture: the first AI Overview block's text and the links it cites (never mixed into organic results).
+  let ai_overview = null;
+  for (const el of doc.querySelectorAll('h1, h2, h3, [role="heading"], span, div')) {
+    if (!LABEL_AI.test(shortText(el)) || /not available/i.test(shortText(el))) continue;
+    const box = ancestors(el).find(a => /aioverview/i.test(a.getAttribute?.('data-attrid') || '')) || ancestors(el).find(RESULT_BOX) || sectionOf(el, root);
+    if (!box) break;
+    const label = el.text.trim();
+    const text = box.text.replace(/\s+/g, ' ').trim().replace(new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*', 'i'), '').slice(0, 8000);
+    const refs = [], seen = new Set();
+    for (const a of box.querySelectorAll('a[href]')) {
+      const l = unwrapGoogleUrl(a.getAttribute('href'), base);
+      if (l.kind !== 'direct' && l.kind !== 'decoded') continue;
+      const k = urlKey(l.url); if (!k || seen.has(k)) continue; seen.add(k);
+      refs.push({ index: refs.length, url: l.url, title: a.text.trim().replace(/\s+/g, ' ').slice(0, 300) || null });
+      if (refs.length >= 40) break;
+    }
+    ai_overview = { text: text || null, references: refs };
+    break;
+  }
   // 2. Organic results: a title (h3) inside a link, one per result box, in page order.
   const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, answer_block: 0, google_internal: 0, duplicate: 0 };
   const seenBoxes = new Set(), seenUrls = new Set(), countedSkip = new Set();
@@ -141,7 +160,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
       title: h3.text.trim().slice(0, 300) || null, snippet: (sn?.text || '').trim().replace(/\s+/g, ' ').slice(0, 600) || null });
     if (results.length >= num) break;
   }
-  return { results, left_out };
+  return { results, left_out, ...(ai_overview ? { ai_overview } : {}) };
 }
 
 // ---- token -> destination cache ------------------------------------------------------------------------------------

@@ -74,6 +74,32 @@ a device column in the CSV. The headline numbers are for the first device listed
 - SERP features (AI Overview, People Also Ask) are looked up once per query, for the first device, because each look is
   a billed API call.
 
+## AI Overview audit
+
+`serp` with `action: "audit"` captures the AI Overview for a query now (or grades a saved one with `overview_id`) and
+checks every claim in it:
+
+1. **Capture.** The text, the cited links, the provider, the device and session, and the response hash go into the
+   SERP store, kept private to the client. The free browser route reads them from the page it already fetched; a
+   SerpApi key adds the references Google lists separately.
+2. **Claims.** The text is split into sentences (deterministic; no model).
+3. **Citation check.** Each cited page is read with the client's own reader, and the best-matching passage is found:
+   an exact match, or the 1-3 sentence window with the most of the claim's words. With the NLI scorer configured
+   (`RESEARCH_SUPPORT_NLI_URL`), its verdict replaces the word-overlap one.
+4. **Independent check.** A claim the cited pages don't support is searched again with Google and the cited sites left
+   out, and the top results are read and scored the same way.
+5. **Blind judge (optional).** With `RESEARCH_AIO_JUDGE_URL` and `RESEARCH_AIO_JUDGE_MODEL` (any OpenAI-compatible
+   endpoint, for example a non-Google model on OpenRouter), a model breaks borderline ties. It sees the claim and the
+   passage only, never that the claim came from Google.
+6. **Verdicts.** `supported_by_citation`, `supported_elsewhere_only`, `unsupported`, `contradicted` or `unchecked`, with
+   the passage that decided it. Per overview: citation fidelity (claims supported by a page it cites, out of claims
+   checked) and support rate (also counting independent support).
+
+The evaluator reads captures through a read-only view, so it cannot change what it grades. `action: "audit_report"`
+shows every evaluation for a query over time. Audits are capped (`RESEARCH_AIO_AUDIT_DAILY_LIMIT`, default 30 a day)
+because each one reads pages and searches. Word overlap and NLI are signals: read any claim marked contradicted or
+unsupported before quoting the audit.
+
 ## Using it
 ```bash
 # one query, three looks, from the target's point of view

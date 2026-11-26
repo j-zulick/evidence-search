@@ -47,7 +47,10 @@ export function simpleSchemas(z) {
     status: z.object({}).strict(),
     serp: z.object({
       query: z.string().trim().min(1).max(300).describe('The query, exactly as a person would type it.'),
-      action: z.enum(['capture', 'compare', 'history', 'features']).default('capture').describe('capture = search now under each condition, save and compare; compare = compare the latest saved searches; history = saved searches for this query; features = AI Overview, People Also Ask and other SERP blocks (one billed SERP API call per look).'),
+      action: z.enum(['capture', 'compare', 'history', 'features', 'audit', 'audit_report']).default('capture').describe('capture = search now under each condition, save and compare; compare = compare the latest saved searches; history = saved searches for this query; features = AI Overview, People Also Ask and other SERP blocks; audit = capture the AI Overview now (or take overview_id) and grade every claim against its cited pages and independent sources; audit_report = audit results over time.'),
+      overview_id: z.number().int().positive().optional().describe('audit only: grade a saved AI Overview instead of capturing a new one.'),
+      independent: z.boolean().default(true).describe('audit only: also search each claim without Google and the cited sites.'),
+      format: z.enum(['markdown', 'json']).default('markdown').describe('audit_report only.'),
       devices: z.array(z.enum(['desktop', 'mobile', 'tablet'])).min(1).max(3).default(['desktop']),
       sessions: z.array(z.enum(['signed_out', 'signed_in'])).min(1).max(2).default(['signed_out']),
       engines: z.union([z.enum(['free', 'all']), z.array(z.string().trim().min(1).max(40)).min(1).max(8)]).default(['google']),
@@ -93,7 +96,7 @@ export const simpleDescriptions = {
   research: 'Answer a question with cited sources: searches, reads the best pages and returns findings where every claim quotes a saved page. Waits up to wait_seconds; if not finished, returns job_id - call research again with that job_id to collect the answer.',
   verify: 'Re-check one citation from a research answer: is the quote still in the saved copy and on the live page, and does it support the claim?',
   status: 'What is working right now: search engines, Google, reading and research, in one short summary.',
-  serp: 'Google results pages as data, by device (desktop, mobile, tablet) and session (signed out, signed in). capture searches now under every condition, saves each and returns them side by side; compare and history read saved searches; features returns the AI Overview, its cited sources, People Also Ask and other blocks.',
+  serp: 'Google results pages as data, by device (desktop, mobile, tablet) and session (signed out, signed in). capture searches now under every condition, saves each and returns them side by side; compare and history read saved searches; features returns the AI Overview, its cited sources, People Also Ask and other blocks; audit grades every AI Overview claim against the pages it cites and against independent sources found without Google.',
   export: 'Export a finished research answer as Markdown, JSON, Word or a signed evidence package that anyone can verify offline.',
   crawl: 'Crawl one public site and return page records, map its pages without reading them, or read its vehicle listings as normalised records.',
   track: 'Track search visibility over time: run a tracked set (target domain, competitors, queries, devices), report its trend, or check whether a cited page changed since it was read.',
@@ -115,7 +118,7 @@ function keep(a) {   // post-filter: engines that ignore operators still honour 
 }
 const SAFE = { moderate: '1', strict: '2', off: '0' };
 
-export function createSimpleTools({ call, registry = null, store = () => null, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
+export function createSimpleTools({ call, registry = null, store = () => null, audit = () => null, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
   // Rebuild S1: engines / device / location / session switch search to the provider registry (one record per page).
   async function unified(id, a, signal) {
     if (!registry) return { status: 'engines_unavailable', error: true };
@@ -199,6 +202,19 @@ export function createSimpleTools({ call, registry = null, store = () => null, s
       ...(a.country ? { country: a.country } : {}), ...(a.target_domain ? { target_domain: a.target_domain } : {}) }, signal);
     const st = store();
     if (!st) return { status: 'serp_store_disabled', error: true };
+    if (a.action === 'audit' || a.action === 'audit_report') {
+      const au = audit(id); if (!au) return { status: 'serp_store_disabled', error: true };
+      if (a.action === 'audit_report') return au.report(id, { query: a.query, format: a.format });
+      let overviewId = a.overview_id;
+      if (!overviewId) {
+        const f = await call(id, 'serp_features', { query: a.query, language: a.language, device: a.devices[0], samples: 1, ...(a.country ? { country: a.country } : {}) }, signal);
+        if (f?.error) return f;
+        const c = au.capture(id, f, { device: a.devices[0], session: 'signed_out', location: a.location ?? null, language: a.language });
+        if (c.status !== 'ok') return { ...c, provider: f.provider, coverage: f.coverage };
+        overviewId = c.overview_id;
+      }
+      return au.evaluate(id, overviewId, { independent: a.independent, signal });
+    }
     if (a.action === 'history') return { status: 'ok', query: a.query, searches: st.history(id, { query: a.query, limit: a.limit }) };
     const conditions = a.devices.flatMap(device => a.sessions.map(session => ({ device, session, location: a.location ?? null, language: a.language })));
     if (a.action === 'compare') return conditions.length < 2 ? { status: 'invalid_arguments', error: true, reason: 'compare needs at least two devices or sessions' } : st.compare(id, { query: a.query, conditions });

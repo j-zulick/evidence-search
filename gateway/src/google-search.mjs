@@ -196,7 +196,7 @@ export class GoogleSearch {
       if (r.status === 'ok' || r.status === 'no_results') {
         const results = (r.results || []).map((x, i) => ({ ...x, rank: (args.page - 1) * args.num + i + 1, url: cleanUrl(x.url) || x.url }));
         const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), ...(args.session === 'signed_in' ? { session: 'signed_in' } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
-          results, ...(r.left_out ? { left_out: r.left_out } : {}), attempts, cached: false,
+          results, ...(r.left_out ? { left_out: r.left_out } : {}), ...(r.ai_overview ? { ai_overview: r.ai_overview } : {}), attempts, cached: false,
           notes: ['Organic Google results only: the AI Overview, ads and answer boxes are left out.', p === 'browser' ? 'Fetched by a private browser (free, rate limited).' : `Fetched through the ${p} SERP API (counts against its daily cap).`] };
         this.counters[results.length ? 'ok' : 'no_results']++;
         if (results.length && this.policy.cacheTtlMs > 0) { this.cache.delete(key); this.cache.set(key, { at: this.now(), value }); while (this.cache.size > 1000) this.cache.delete(this.cache.keys().next().value); }
@@ -215,7 +215,7 @@ export class GoogleSearch {
 
   // v1.5: SERP features for one query (AI Overview with citations, PAA, featured snippet and the rest), optionally
   // sampled up to 3 times. SERP API providers only, in order serpapi → serper (every look is a billed query against the
-  // same daily caps as search()); with prefer='free' or no API budget, the browser route gives presence only.
+  // same daily caps as search()); with prefer='free' or no API budget, the browser route gives presence plus, when its page shows one, the AI Overview text and cited links.
   // args: { query, language='en', country, device='desktop'|'mobile', samples=1, target_domain, prefer='auto'|'free' }
   async serpFeatures(input, { signal } = {}) {
     const args = { query: String(input.query || '').trim().slice(0, 300), language: /^[a-z]{2}$/.test(input.language || '') ? input.language : 'en',
@@ -249,7 +249,7 @@ export class GoogleSearch {
         if (i > 0) break;   // the browser route is paced; one presence-only look is enough
         const r = await this.search({ query: args.query, language: args.language, country: args.country, prefer: 'free', fresh: true }, { signal });
         attempts.push({ provider: 'browser', status: r.status });
-        if (r.status === 'ok' || r.status === 'no_results') snap = featuresFromLeftOut(r.left_out || {}, r.results || []);
+        if (r.status === 'ok' || r.status === 'no_results') snap = featuresFromLeftOut(r.left_out || {}, r.results || [], r.ai_overview || null);
       }
       if (!snap) break;
       snap.captured_at = new Date(this.now()).toISOString();
