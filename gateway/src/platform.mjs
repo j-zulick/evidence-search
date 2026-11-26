@@ -20,6 +20,8 @@ import { compareSchema, compareSearch } from './compare-search.mjs';
 import { simpleSchemas, simpleDescriptions, createSimpleTools } from './simple-tools.mjs';
 import { createDdgDirect } from './ddg-direct.mjs';
 import { createEngineRouter } from './engine-router.mjs';
+import { SearchRegistry } from './search/registry.mjs';
+import { createProviders } from './search/providers.mjs';
 import { Tracer, telemetryPolicy, resultMeta } from './trace.mjs';
 import { ResearchProfiles, profilePolicy } from './research-profiles.mjs';
 import { CompanyProfiles, companyPolicy } from './company-profiles.mjs';
@@ -107,7 +109,8 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   }
   // telemetry-20261110: one metadata-only span per tool call (incl. research-job agent calls); no-op unless RESEARCH_OTLP_ENDPOINT is set.
   const simpleTools = simpleSchemas(z);
-  const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s) });
+  const registry = new SearchRegistry({ providers: createProviders({ searchService: search, google, ddg: ddgDirect }) });   // rebuild S1
+  const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s), registry });
   async function call(clientID, name, input, signal) {
     return tracer.span('tool.' + String(name).slice(0, 40), { tool: String(name).slice(0, 40), client: tracer.hashClient(clientID) }, () => callInner(clientID, name, input, signal), r => resultMeta(String(name), input, r));
   }

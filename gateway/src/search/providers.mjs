@@ -1,0 +1,37 @@
+// Rebuild S1: the existing engine code, wrapped as registry providers. The engines themselves are unchanged.
+// Device and signed-in support arrive in later slices; until then every provider declares desktop + signed-out only.
+import { ddgRegion } from '../engine-router.mjs';
+
+const SAFE = { moderate: '1', strict: '2', off: '0' };
+
+export function createProviders({ searchService = null, google = null, ddg = null } = {}) {
+  const list = [];
+  if (searchService) list.push({
+    name: 'searxng', kind: 'free',
+    async run(req, { signal, clientID }) {
+      const r = await searchService.search({ query: req.query, language: req.language || 'en', safesearch: SAFE[req.safe || 'moderate'],
+        pageno: req.page || 1, num_results: Math.min(20, (req.num || 10) * 2),
+        ...(req.time_range ? { time_range: req.time_range === 'week' ? 'month' : req.time_range } : {}) }, clientID, signal);
+      return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [] };
+    },
+  });
+  if (google) list.push({
+    name: 'google', kind: 'free',
+    async run(req, { signal }) {
+      const r = await google.search({ query: req.query, num: req.num || 10, page: req.page || 1, language: req.language || 'en',
+        safe: req.safe === 'off' ? 'off' : 'active', ...(req.time_range ? { time_range: req.time_range } : {}),
+        prefer: req.engines === 'all' ? 'auto' : 'free' }, { signal });
+      return { status: r?.status || 'unknown', provider: r?.provider || null, items: r?.status === 'ok' && Array.isArray(r.results) ? r.results : [] };
+    },
+  });
+  if (ddg) list.push({
+    name: 'duckduckgo', kind: 'free',
+    async run(req, { signal }) {
+      if (req.time_range) return { status: 'time_range_not_supported', items: [] };
+      if ((req.page || 1) > 1) return { status: 'page_not_supported', items: [] };
+      const r = await ddg.search({ query: String(req.query).slice(0, 300), num: Math.min(10, req.num || 10), region: ddgRegion(req.language) }, { signal });
+      return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [], ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) };
+    },
+  });
+  return list;
+}

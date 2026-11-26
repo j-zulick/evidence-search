@@ -43,7 +43,7 @@ export function fuseRRF(lists, limit, k = 60) {
   return [...acc.values()].sort((a, b) => b.score - a.score || a.first - b.first).slice(0, limit).map(x => x.item);
 }
 
-const ddgRegion = lang => { const l = String(lang || 'en').toLowerCase(); return l === 'en' || l.startsWith('en-') ? 'us-en' : /^[a-z]{2}$/.test(l) ? `${l}-${l}` : 'wt-wt'; };
+export const ddgRegion = lang => { const l = String(lang || 'en').toLowerCase(); return l === 'en' || l.startsWith('en-') ? 'us-en' : /^[a-z]{2}$/.test(l) ? `${l}-${l}` : 'wt-wt'; };
 const twoLetter = lang => (String(lang || 'en').toLowerCase().match(/^[a-z]{2}/) || ['en'])[0];
 
 export class EngineRouter {

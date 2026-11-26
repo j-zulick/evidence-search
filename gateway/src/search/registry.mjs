@@ -1,0 +1,62 @@
+// Rebuild S1: the provider registry behind the one search call.
+// Every engine plugs in the same way: a name, whether it is free, what it can emulate (devices, sessions, location),
+// whether it is available, and run(request) -> { status, items }. An engine that cannot honour the request is never
+// asked; it is listed in left_out with the reason. One engine failing never fails the search.
+import { captureTags, mergeRecords } from './record.mjs';
+
+const DEFAULT_SUPPORTS = Object.freeze({ devices: ['desktop'], sessions: ['signed_out'], location: false });
+
+export class SearchRegistry {
+  constructor({ providers = [], now = () => new Date() } = {}) {
+    this.providers = new Map();
+    this.now = now;
+    for (const p of providers) this.add(p);
+  }
+  add(p) {
+    if (!p?.name || typeof p.run !== 'function') throw Error('invalid_provider');
+    this.providers.set(p.name, { kind: 'free', available: () => true, ...p, supports: { ...DEFAULT_SUPPORTS, ...(p.supports || {}) } });
+    return this;
+  }
+  list() {
+    return [...this.providers.values()].map(p => ({ name: p.name, kind: p.kind, available: Boolean(p.available()), supports: p.supports }));
+  }
+  select(engines = 'free') {
+    const all = [...this.providers.values()];
+    if (engines === 'all') return { chosen: all, unknown: [] };
+    if (engines == null || engines === 'free') return { chosen: all.filter(p => p.kind === 'free'), unknown: [] };
+    const names = [...new Set(engines)];
+    return { chosen: names.map(n => this.providers.get(n)).filter(Boolean), unknown: names.filter(n => !this.providers.has(n)) };
+  }
+  async search(req, { signal, clientID } = {}) {
+    const tags = captureTags(req, this.now().toISOString());
+    const { chosen, unknown } = this.select(req.engines);
+    const left_out = Object.fromEntries(unknown.map(n => [n, 'unknown_engine']));
+    const runnable = [];
+    for (const p of chosen) {
+      if (!p.available()) left_out[p.name] = 'engine_unavailable';
+      else if (!p.supports.devices.includes(tags.device)) left_out[p.name] = 'device_not_supported';
+      else if (!p.supports.sessions.includes(tags.session)) left_out[p.name] = 'session_not_supported';
+      else if (tags.location && !p.supports.location) left_out[p.name] = 'location_not_supported';
+      else runnable.push(p);
+    }
+    const settled = await Promise.all(runnable.map(p => Promise.resolve()
+      .then(() => p.run(req, { signal, clientID, tags }))
+      .then(r => ({ p, r }), e => ({ p, r: { status: e?.code || 'engine_failed', items: [] } }))));
+    const engines = {};
+    for (const { p, r } of settled) {
+      engines[p.name] = { status: r?.status || 'unknown', results: Array.isArray(r?.items) ? r.items.length : 0,
+        ...(r?.provider ? { provider: r.provider } : {}), ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) };
+    }
+    const num = req.num || 10;
+    const results = mergeRecords(settled.map(x => ({ provider: x.p.name, items: Array.isArray(x.r?.items) ? x.r.items : [] })), { limit: num, tags });
+    const answered = Object.values(engines).filter(e => e.status === 'ok' || e.status === 'no_results').length;
+    const status = !settled.length ? 'no_engines'
+      : results.length ? (answered === settled.length && !Object.keys(left_out).length ? 'ok' : 'partial')
+      : (answered ? 'no_results' : 'failed');
+    return {
+      status, query: req.query,
+      request: { engines: req.engines ?? 'free', device: tags.device, location: tags.location, language: tags.language, session: tags.session, num },
+      results, engines, left_out, fetched_at: tags.fetched_at,
+    };
+  }
+}

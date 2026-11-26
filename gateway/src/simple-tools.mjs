@@ -23,6 +23,10 @@ export function simpleSchemas(z) {
       filetype: z.enum(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt']).optional(),
       language: z.string().regex(/^[a-z]{2}$/).default('en'),
       safe: z.enum(['moderate', 'strict', 'off']).default('moderate'),
+      engines: z.union([z.enum(['free', 'all']), z.array(z.string().trim().min(1).max(40)).min(1).max(8)]).optional().describe('Merge these engines into one record per page: free, all (adds paid fallbacks) or a list of engine names. Setting engines, device, location or session returns each page once with its rank on every engine and the capture tags.'),
+      device: z.enum(['desktop', 'mobile', 'tablet']).optional().describe('Search as this device sees it. Engines that cannot do that are listed in left_out.'),
+      location: z.string().trim().min(2).max(80).optional().describe('Search as seen from this place (only engines that support it).'),
+      session: z.enum(['signed_out', 'signed_in']).optional().describe('signed_out (default) or signed_in (only engines with a signed-in profile).'),
     }).strict(),
     read: z.object({ url: z.string().min(1).max(4096), max_chars: z.number().int().min(500).max(12000).default(6000), start_char: z.number().int().min(0).max(2097152).default(0) }).strict(),
     research: z.object({
@@ -40,7 +44,7 @@ export function simpleSchemas(z) {
 }
 
 export const simpleDescriptions = {
-  search: 'Search Google and the open web together (default) or either one alone. Returns links, titles and snippets only: no AI Overview, no ads. Each result shows its Google rank and its rank on the other engines. Filters: time_range, site, exclude_sites, filetype, language, safe.',
+  search: 'Search Google and the open web together (default) or either one alone. Returns links, titles and snippets only: no AI Overview, no ads. Each result shows its Google rank and its rank on the other engines. Filters: time_range, site, exclude_sites, filetype, language, safe. Optional engines, device, location and session return each page once with its rank on every engine and the capture tags.',
   read: 'Read one web page, PDF or image and return its clean text (saved as evidence). Use start_char to continue a long page.',
   research: 'Answer a question with cited sources: searches, reads the best pages and returns findings where every claim quotes a saved page. Waits up to wait_seconds; if not finished, returns job_id - call research again with that job_id to collect the answer.',
   verify: 'Re-check one citation from a research answer: is the quote still in the saved copy and on the live page, and does it support the claim?',
@@ -61,8 +65,21 @@ function keep(a) {   // post-filter: engines that ignore operators still honour 
 }
 const SAFE = { moderate: '1', strict: '2', off: '0' };
 
-export function createSimpleTools({ call, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
+export function createSimpleTools({ call, registry = null, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
+  // Rebuild S1: engines / device / location / session switch search to the provider registry (one record per page).
+  async function unified(id, a, signal) {
+    if (!registry) return { status: 'engines_unavailable', error: true };
+    const ok = keep(a);
+    let r;
+    try {
+      r = await registry.search({ query: withOperators(a), engines: a.engines, device: a.device, location: a.location, language: a.language,
+        session: a.session, num: a.num, page: a.page, safe: a.safe, ...(a.time_range ? { time_range: a.time_range } : {}) }, { signal, clientID: id });
+    } catch (e) { return { status: e?.code || 'search_failed', error: true }; }
+    const results = r.results.filter(x => ok(x.url)).map((x, i) => ({ ...x, fused_rank: (a.page - 1) * a.num + i + 1 }));
+    return { ...r, query: a.query, page: a.page, status: results.length ? r.status : (r.status === 'ok' || r.status === 'partial' ? 'no_results' : r.status), results };
+  }
   async function search(id, a, signal) {
+    if (a.engines !== undefined || a.device !== undefined || a.location !== undefined || a.session !== undefined) return unified(id, a, signal);
     const query = withOperators(a), ok = keep(a);
     if (a.sources === 'google') {
       const r = await call(id, 'google_search', { query, num: a.num, page: a.page, language: a.language, safe: a.safe === 'off' ? 'off' : 'active', ...(a.time_range ? { time_range: a.time_range } : {}) }, signal);
