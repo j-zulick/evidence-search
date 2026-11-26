@@ -11,6 +11,8 @@
 // The detailed tools from earlier releases stay callable under their old names (aliases) for clients granted them.
 import { urlKey } from './google-results.mjs';
 import { geoSetShape } from './geo-tracker.mjs';
+import { lensShape, rulesShape } from './search/refine.mjs';
+import { parseKeywords } from './serp/keywords.mjs';
 
 const host = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
 const domain = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/i;
@@ -32,6 +34,12 @@ export function simpleSchemas(z) {
       device: z.enum(['desktop', 'mobile', 'tablet']).optional().describe('Search as this device sees it. Engines that cannot do that are listed in left_out.'),
       location: z.string().trim().min(2).max(80).optional().describe('Search as seen from this place (only engines that support it).'),
       session: z.enum(['signed_out', 'signed_in']).optional().describe('signed_out (default) or signed_in (only engines with a signed-in profile).'),
+      lens: z.union([z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/), lensShape(z)]).optional().describe('A saved lens by name, or one inline: sites_in, sites_out, keywords_in, keywords_out, filetype.'),
+      save_lens: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/).optional().describe('Save the inline lens under this name.'),
+      rules: rulesShape(z).optional().describe('Domain rules for this search: block, lower, raise, pin, rewrite (from_host -> to_host).'),
+      save_rules: z.boolean().default(false).describe('Save rules as this client\'s default; they then apply to every search with engines set.'),
+      listicles: z.enum(['keep', 'group', 'hide']).optional().describe('group = move "Top 10 ..." pages into their own block; hide = drop them.'),
+      archive: z.boolean().default(false).describe('Add a Wayback Machine link to each result.'),
     }).strict(),
     read: z.object({ url: z.string().min(1).max(4096), max_chars: z.number().int().min(500).max(12000).default(6000), start_char: z.number().int().min(0).max(2097152).default(0) }).strict(),
     research: z.object({
@@ -79,7 +87,9 @@ export function simpleSchemas(z) {
       limit: z.number().int().min(1).max(500).default(100).describe('map only.'),
     }).strict(),
     track: z.object({
-      action: z.enum(['run', 'report', 'page_changes']).default('run').describe('run = run a tracked set now; report = trend report; page_changes = has a cited page changed since it was read?'),
+      action: z.enum(['run', 'report', 'page_changes', 'keywords']).default('run').describe('run = run a tracked set now; report = trend report; page_changes = has a cited page changed since it was read?; keywords = import a keyword list (TXT, CSV, TSV, Ahrefs or Semrush export) and get queries for a set.'),
+      content: z.string().max(2_000_000).optional().describe('keywords: the file content.'),
+      list: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/).optional().describe('keywords: save the list under this name.'),
       set: geoSetShape(z).optional().describe('run: create or update a tracked set (target domain, competitors, queries, devices).'),
       name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/).optional().describe('run or report: a saved set.'),
       format: z.enum(['markdown', 'csv']).default('markdown'),
@@ -91,7 +101,7 @@ export function simpleSchemas(z) {
 }
 
 export const simpleDescriptions = {
-  search: 'Search Google and the open web together (default) or either one alone. Returns links, titles and snippets only: no AI Overview, no ads. Each result shows its Google rank and its rank on the other engines. Filters: time_range, site, exclude_sites, filetype, language, safe. Optional engines, device, location and session return each page once with its rank on every engine and the capture tags.',
+  search: 'Search Google and the open web together (default) or either one alone. Returns links, titles and snippets only: no AI Overview, no ads. Each result shows its Google rank and its rank on the other engines. Filters: time_range, site, exclude_sites, filetype, language, safe. Optional engines, device, location and session return each page once with its rank on every engine and the capture tags; lens, rules (block, lower, raise, pin, rewrite), listicles and archive refine the list.',
   read: 'Read one web page, PDF or image and return its clean text (saved as evidence). Use start_char to continue a long page.',
   research: 'Answer a question with cited sources: searches, reads the best pages and returns findings where every claim quotes a saved page. Waits up to wait_seconds; if not finished, returns job_id - call research again with that job_id to collect the answer.',
   verify: 'Re-check one citation from a research answer: is the quote still in the saved copy and on the live page, and does it support the claim?',
@@ -99,7 +109,7 @@ export const simpleDescriptions = {
   serp: 'Google results pages as data, by device (desktop, mobile, tablet) and session (signed out, signed in). capture searches now under every condition, saves each and returns them side by side; compare and history read saved searches; features returns the AI Overview, its cited sources, People Also Ask and other blocks; audit grades every AI Overview claim against the pages it cites and against independent sources found without Google.',
   export: 'Export a finished research answer as Markdown, JSON, Word or a signed evidence package that anyone can verify offline.',
   crawl: 'Crawl one public site and return page records, map its pages without reading them, or read its vehicle listings as normalised records.',
-  track: 'Track search visibility over time: run a tracked set (target domain, competitors, queries, devices), report its trend, or check whether a cited page changed since it was read.',
+  track: 'Track search visibility over time: run a tracked set (target domain, competitors, queries, devices), report its trend, import a keyword list (TXT, CSV, TSV, Ahrefs or Semrush export) as its queries, or check whether a cited page changed since it was read.',
 };
 
 export const CORE_TOOLS = Object.freeze(['search', 'serp', 'read', 'research', 'export', 'verify', 'crawl', 'track', 'status']);
@@ -123,16 +133,24 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
   async function unified(id, a, signal) {
     if (!registry) return { status: 'engines_unavailable', error: true };
     const ok = keep(a);
+    // Lenses and domain rules: inline, saved by name, or the client's saved default rules.
+    const st = store();
+    let lens = a.lens;
+    if (typeof lens === 'string') { lens = st?.pref(id, 'lens', lens); if (!lens) return { status: 'lens_not_found', error: true }; }
+    if (a.save_lens) { if (!st || typeof a.lens !== 'object') return { status: 'invalid_arguments', error: true, reason: 'save_lens needs an inline lens and the SERP store' }; st.setPref(id, 'lens', a.save_lens, a.lens); }
+    if (a.save_rules) { if (!st || !a.rules) return { status: 'invalid_arguments', error: true, reason: 'save_rules needs rules and the SERP store' }; st.setPref(id, 'rules', 'default', a.rules); }
+    const rules = a.rules || st?.pref(id, 'rules', 'default') || null;
     let r;
     try {
       r = await registry.search({ query: withOperators(a), engines: a.engines, device: a.device, location: a.location, language: a.language,
-        session: a.session, num: a.num, page: a.page, safe: a.safe, ...(a.time_range ? { time_range: a.time_range } : {}) }, { signal, clientID: id });
+        session: a.session, num: a.num, page: a.page, safe: a.safe, ...(a.time_range ? { time_range: a.time_range } : {}),
+        ...(lens ? { lens } : {}), ...(rules ? { rules } : {}), ...(a.listicles ? { listicles: a.listicles } : {}), ...(a.archive ? { archive: true } : {}) }, { signal, clientID: id });
     } catch (e) { return { status: e?.code || 'search_failed', error: true }; }
     const results = r.results.filter(x => ok(x.url)).map((x, i) => ({ ...x, fused_rank: (a.page - 1) * a.num + i + 1 }));
     return { ...r, query: a.query, page: a.page, status: results.length ? r.status : (r.status === 'ok' || r.status === 'partial' ? 'no_results' : r.status), results };
   }
   async function search(id, a, signal) {
-    if (a.engines !== undefined || a.device !== undefined || a.location !== undefined || a.session !== undefined) return unified(id, a, signal);
+    if (a.engines !== undefined || a.device !== undefined || a.location !== undefined || a.session !== undefined || a.lens !== undefined || a.rules !== undefined || a.listicles !== undefined || a.archive) return unified(id, a, signal);
     const query = withOperators(a), ok = keep(a);
     if (a.sources === 'google') {
       const r = await call(id, 'google_search', { query, num: a.num, page: a.page, language: a.language, safe: a.safe === 'off' ? 'off' : 'active', ...(a.time_range ? { time_range: a.time_range } : {}) }, signal);
@@ -238,6 +256,15 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
     return call(id, a.action === 'listings' ? 'crawl_inventory' : 'crawl_site', shared, signal);
   }
   async function track(id, a, signal) {
+    if (a.action === 'keywords') {
+      if (!a.content) return { status: 'invalid_arguments', error: true, reason: 'keywords needs content' };
+      const k = parseKeywords(a.content);
+      if (!k.rows.length) return { status: 'no_keywords', error: true, format: k.format };
+      if (a.list) { const st = store(); if (!st) return { status: 'serp_store_disabled', error: true }; st.saveKeywords(id, a.list, k.rows); }
+      return { status: 'ok', format: k.format, provider: k.provider, rows: k.rows.length, queries: k.queries.length, ...(a.list ? { saved_as: a.list } : {}),
+        set_queries: k.queries.slice(0, 50).map(query => ({ query })), sample: k.rows.slice(0, 10),
+        next: 'pass set_queries as the queries of a tracked set: track { set: { name, target_domain, queries } }' };
+    }
     if (a.action === 'page_changes') return a.job_id && a.source_id ? call(id, 'page_changes', { job_id: a.job_id, source_id: a.source_id }, signal) : { status: 'invalid_arguments', error: true, reason: 'page_changes needs job_id and source_id' };
     if (a.action === 'report') return a.name ? call(id, 'geo_report', { name: a.name, format: a.format, runs: a.runs }, signal) : { status: 'invalid_arguments', error: true, reason: 'report needs name' };
     if (Boolean(a.set) === Boolean(a.name)) return { status: 'invalid_arguments', error: true, reason: 'run needs exactly one of set or name' };

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
@@ -33,6 +34,7 @@ import { VERSION } from './version.mjs';
 import { createGrounding } from './gemini-grounding.mjs';
 import { GeoTracker, geoSetShape } from './geo-tracker.mjs';
 import { SerpStore } from './search/store.mjs';
+import { marginaliaProvider, smallWebHosts } from './search/refine.mjs';
 import { AiOverviewAudit, auditPolicy } from './serp/ai-overview-audit.mjs';
 import { createSupportScorer } from './citations/nli-service.mjs';
 import { llmSupportScorer } from './citations/support.mjs';
@@ -118,7 +120,11 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   }
   // telemetry-20261110: one metadata-only span per tool call (incl. research-job agent calls); no-op unless RESEARCH_OTLP_ENDPOINT is set.
   const simpleTools = simpleSchemas(z);
-  const registry = new SearchRegistry({ providers: createProviders({ searchService: search, google, ddg: ddgDirect }) });   // rebuild S1
+  // Free Kagi-style options: Marginalia (independent index; CC-BY-NC-SA data, so opt-in) and a small-web host list.
+  const extraProviders = env.RESEARCH_MARGINALIA_ENABLED === 'true' ? [marginaliaProvider({ key: env.RESEARCH_MARGINALIA_KEY || 'public' })] : [];
+  let smallWeb = null;
+  if (env.RESEARCH_SMALLWEB_FILE) { try { smallWeb = smallWebHosts(readFileSync(env.RESEARCH_SMALLWEB_FILE, 'utf8')); } catch { smallWeb = null; } }
+  const registry = new SearchRegistry({ providers: [...createProviders({ searchService: search, google, ddg: ddgDirect }), ...extraProviders], smallWeb });   // rebuild S1
   // AI Overview audit: captures go to the SERP store; the evaluator reads them read-only, reads cited pages with the
   // client's own reader, and searches independently without Google. NLI when configured; a blind LLM judge (any
   // OpenAI-compatible endpoint, e.g. OpenRouter with a non-Google model) only when RESEARCH_AIO_JUDGE_URL and _MODEL are set.

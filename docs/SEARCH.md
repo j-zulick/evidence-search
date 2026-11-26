@@ -80,6 +80,29 @@ result carries the conditions it was captured under, and every engine says how i
 - **Comparing:** saved searches live in the SERP store, so the latest desktop, mobile, signed-in and signed-out results
   for a query can be put side by side (rank per page, spread, overlap).
 
+## Lenses, domain rules and other refinements
+
+Free versions of the refinements paid search engines offer, applied by `search` after the engines' lists are merged:
+
+- **Lenses:** `lens: { sites_in, sites_out, keywords_in, keywords_out, filetype }` becomes query operators for engines
+  that honour them and is enforced on every result afterwards. Save one with `save_lens: "name"` and reuse it with
+  `lens: "name"`.
+- **Domain rules:** `rules: { block, lower, raise, pin, rewrite }`, where `rewrite` maps one host to another (for
+  example a mobile host to the main one). `save_rules: true` makes them the client's default for every search with
+  `engines` set.
+- **Listicles:** pages whose titles read like "Top 10 ..." get the `listicle` segment; `listicles: "group"` moves them
+  into their own block and `"hide"` drops them.
+- **Small web:** with `RESEARCH_SMALLWEB_FILE` pointing at a list of feed or site URLs (for example the MIT-licensed
+  `smallweb.txt` from github.com/kagisearch/smallweb), pages from those hosts get the `small_web` segment.
+- **Archive links:** `archive: true` adds a Wayback Machine link to each result (a link; the copy may not exist).
+- **Marginalia:** `RESEARCH_MARGINALIA_ENABLED=true` adds the Marginalia Search index as an engine (the shared
+  `public` key is rate-limited; set `RESEARCH_MARGINALIA_KEY` for your own). Its data is CC-BY-NC-SA 4.0 unless agreed
+  otherwise, which is why it is off by default.
+
+Keyword lists for tracked sets come in through `track` with `action: "keywords"`: plain text, CSV or TSV, including
+Ahrefs and Semrush exports. Metrics the file has are kept (volume, difficulty, CPC, parent topic, traffic potential,
+intent); missing ones stay empty, and the queries to run are deduplicated.
+
 ## Sharing: per-client and per-user limits
 
 **Gateway (API and MCP clients).** Every client in `clients.json` has its own token and tool list, and can have daily limits:

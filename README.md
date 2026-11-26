@@ -29,14 +29,14 @@
 
 | Tool | What it does |
 |---|---|
-| `search` | Google and the open web in one list. Filters for time, site, excluded sites and file type. |
+| `search` | Google and the open web in one list. Filters for time, site, excluded sites and file type; lenses, domain rules, listicle grouping and archive links. |
 | `serp` | Capture, compare and look back at results pages by device and session; AI Overview and SERP features; AI Overview audit. |
 | `read` | Clean text of any page, PDF or image, saved as evidence. |
 | `research` | A cited answer: every claim quotes a saved page. |
 | `export` | The answer as Markdown, JSON, Word, or a signed evidence package anyone can verify offline. |
 | `verify` | Is the quote still on the saved and live page, and does it support the claim? |
 | `crawl` | Crawl a site, map its pages, or read its listings. |
-| `track` | Search visibility over time for a site and its competitors; page-change checks. |
+| `track` | Search visibility over time for a site and its competitors; keyword-list import; page-change checks. |
 | `status` | What's working right now. |
 
 Claude, ChatGPT, Cursor, n8n or any MCP client can call the same 9 tools. The 26 older tool names from earlier
@@ -57,7 +57,7 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 | Check | Result |
 |---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | 509 / 509 |
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | 516 / 516 |
 | SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | 0 content leaks, 0 blind hits |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | 97.9 % accuracy, 0 false "supported" |
 | Tavily-compatible API with the official `tavily-python` and `langchain-tavily` clients | round-trips unchanged |

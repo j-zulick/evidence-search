@@ -45,6 +45,8 @@ export class SerpStore {
       CREATE TABLE IF NOT EXISTS ai_overview_evaluations (
         id INTEGER PRIMARY KEY, overview_id INTEGER NOT NULL REFERENCES ai_overviews(id) ON DELETE CASCADE, client TEXT NOT NULL,
         evaluated_at TEXT NOT NULL, method TEXT NOT NULL, claims TEXT NOT NULL, summary TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS prefs (client TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (client, kind, name));
+      CREATE TABLE IF NOT EXISTS keyword_lists (client TEXT NOT NULL, name TEXT NOT NULL, imported_at TEXT NOT NULL, rows TEXT NOT NULL, PRIMARY KEY (client, name));
       CREATE TABLE IF NOT EXISTS geo_runs (
         client TEXT NOT NULL, set_name TEXT NOT NULL, run_at TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY (client, set_name, run_at));
     `);
@@ -180,6 +182,27 @@ export class SerpStore {
   }
   // What an evaluator may see: AI Overview captures, read-only. It cannot change what it grades.
   readOnlyCaptures(client) { return Object.freeze({ get: id => this.aiOverview(client, id) }); }
+
+  // Per-client saved lenses and domain rules (kind 'lens' or 'rules').
+  setPref(client, kind, name, value) {
+    if (!CLIENT.test(client) || !['lens', 'rules'].includes(kind) || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw bad('invalid_arguments');
+    this.db.prepare('INSERT OR REPLACE INTO prefs (client, kind, name, value, updated_at) VALUES (?, ?, ?, ?, ?)').run(client, kind, name, JSON.stringify(value), this.now().toISOString());
+  }
+  pref(client, kind, name) {
+    if (!CLIENT.test(client)) throw bad('invalid_client');
+    const r = this.db.prepare('SELECT value FROM prefs WHERE client = ? AND kind = ? AND name = ?').get(client, kind, name);
+    return r ? parse(r.value) : null;
+  }
+  // Imported keyword lists (rows as imported, missing metrics kept as null).
+  saveKeywords(client, name, rows) {
+    if (!CLIENT.test(client) || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw bad('invalid_arguments');
+    this.db.prepare('INSERT OR REPLACE INTO keyword_lists (client, name, imported_at, rows) VALUES (?, ?, ?, ?)').run(client, name, this.now().toISOString(), JSON.stringify(rows));
+  }
+  keywords(client, name) {
+    if (!CLIENT.test(client)) throw bad('invalid_client');
+    const r = this.db.prepare('SELECT imported_at, rows FROM keyword_lists WHERE client = ? AND name = ?').get(client, name);
+    return r ? { name, imported_at: r.imported_at, rows: parse(r.rows) } : null;
+  }
 
   // GEO tracker runs.
   saveGeoRun(client, setName, record) {
