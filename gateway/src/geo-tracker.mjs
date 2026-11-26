@@ -27,7 +27,7 @@ export const geoSetShape = z => z.object({
   language: z.string().regex(/^[a-z]{2}$/).default('en'),
   // rebuild S3: each query runs once per device, under one session and an optional market.
   devices: z.array(z.enum(['desktop', 'mobile', 'tablet'])).min(1).max(3).default(['desktop']),
-  session: z.enum(['signed_out', 'signed_in']).default('signed_out'),
+  session: z.enum(['signed_out', 'signed_in', 'signed_in_unpersonalized']).default('signed_out'),
   location: z.string().trim().min(2).max(80).optional(),
 }).strict();
 

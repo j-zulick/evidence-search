@@ -4,7 +4,9 @@
 import { urlKey, cleanUrl } from '../google-results.mjs';
 
 export const DEVICES = Object.freeze(['desktop', 'mobile', 'tablet']);
-export const SESSIONS = Object.freeze(['signed_out', 'signed_in']);
+// signed_in_unpersonalized: the signed-in account with Google's personalisation switched off for that search.
+export const SESSIONS = Object.freeze(['signed_out', 'signed_in', 'signed_in_unpersonalized']);
+export const isSignedIn = session => session === 'signed_in' || session === 'signed_in_unpersonalized';
 
 // Engines that answer from the same index count once as independent agreement:
 // several routes to Google are one source, and DuckDuckGo, Yahoo and Ecosia web results come largely from Bing's index.

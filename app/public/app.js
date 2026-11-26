@@ -218,6 +218,7 @@
     e?.preventDefault?.();
     const st = searchState(), err = $('search-error'); err.hidden = true;
     if (st.q.length < 2) { err.textContent = 'Type at least 2 characters.'; err.hidden = false; $('q').focus(); return; }
+    if (/^https?:\/\/\S+$/i.test(st.q)) { runRead(st.q); return; }   // a pasted page address is read, not searched
     const params = new URLSearchParams({ q: st.q, mode: st.mode, page: String(page), lang: st.lang, safe: st.safe, ...(st.time ? { time: st.time } : {}), ...(st.filetype ? { filetype: st.filetype } : {}), ...(st.site ? { site: st.site } : {}), ...(st.exclude ? { exclude: st.exclude } : {}) });
     const h = '#search?' + params;
     if (location.hash !== h) location.hash = h; else runSearch(params);
@@ -237,6 +238,35 @@
         : x.body?.hint || ('Search failed (' + x.message + ').');
       err.hidden = false;
     } finally { $('search-btn').disabled = false; }
+  }
+  async function runRead(address) {
+    const box = $('search-results'), list = $('results'), meta = $('search-meta'), err = $('search-error');
+    err.hidden = true; $('search-btn').disabled = true; meta.textContent = 'Reading the page…'; box.hidden = false; list.replaceChildren();
+    try {
+      const r = await api('api/read', { method: 'POST', body: JSON.stringify({ url: address }) });
+      renderRead(r, address);
+    } catch (x) {
+      meta.textContent = 'This looked like a page address, so it was read instead of searched.';
+      const code = x.body?.http_status;
+      err.textContent = x.message === 'invalid_url' ? 'That is not a web address this tool can read.'
+        : x.message === 'page_http_error' ? 'The site answered with an error' + (code ? ' (HTTP ' + code + ')' : '') + (code === 404 || code === 410 ? '. The page is gone.' : '. The page may only be down or blocked; it was not read.')
+        : x.message === 'blocked_url' ? 'That address is not allowed (private or non-web address).'
+        : x.message === 'rate_limited' || x.message === 'user_quota_exceeded' ? 'Read limit reached. Try again later.'
+        : 'The page could not be read (' + x.message + ').';
+      err.hidden = false;
+    } finally { $('search-btn').disabled = false; }
+  }
+  function renderRead(r, address) {
+    const list = $('results'), meta = $('search-meta');
+    const href = safeHref(r.final_url || address);
+    meta.textContent = 'This looked like a page address, so it was read instead of searched.';
+    const a = el('a', { href: href || '#', rel: 'noopener noreferrer nofollow', target: '_blank', text: r.title || href || address });
+    const facts = el('div', { class: 'ranks' }, badge('ok', 'Read and saved'), badge('muted', 'Checked ' + String(r.fetched_at || '').replace('T', ' ').slice(0, 16) + ' UTC'));
+    if (r.final_url && r.final_url !== address) facts.append(badge('info', 'Redirected', 'The address you pasted led to a different final address'));
+    if (r.next_char != null) facts.append(badge('warn', 'First part only', 'The page is longer than this excerpt'));
+    const text = String(r.text || '').trim();
+    list.append(el('li', { class: 'result' }, el('h3', {}, a), el('div', { class: 'where', text: href || address }), facts,
+      el('p', { text: text.length > 700 ? text.slice(0, 700) + '…' : text || 'The page has no readable text.' })));
   }
   function rankBadges(r) {
     const wrap = el('div', { class: 'ranks' });

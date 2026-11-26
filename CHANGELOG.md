@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Signed in with personalisation off** (`session: signed_in_unpersonalized`): the dedicated account's results with
+  Google's personalisation switched off for that search, saved and compared apart from `signed_in` and `signed_out`.
+  It shares the signed-in daily cap. Signed-out captures already use a fresh browser context each time, which is what a
+  private window gives.
+- **Paste a page address into the search box** in the web app to read and check that page instead of searching: final
+  address, time checked, an excerpt, and the source's HTTP status when the page cannot be read.
 - **AI Overview audit** (`serp` actions `audit` and `audit_report`): the AI Overview captured as shown (from the browser
   page or a SerpApi answer) and every claim graded against the pages it cites, then independently without Google;
   verdicts, citation fidelity and support rate, with an optional blind LLM judge for borderline claims.

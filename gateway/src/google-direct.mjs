@@ -85,7 +85,7 @@ export class GoogleDirectSearch {
   }
   async search({ query, num = 10, language = 'en', page = 1, time_range = null, country = null, safe = 'active', device = null, session = 'signed_out' }, { signal, maxWaitMs = 0, links = null } = {}) {
     // rebuild S4: signed-in searches need the dedicated account's session and its own cap; checked before any pacing wait.
-    const signedIn = session === 'signed_in';
+    const signedIn = session === 'signed_in' || session === 'signed_in_unpersonalized';
     if (signedIn && !this.signedIn) return { status: 'session_not_supported', engine: 'google_direct', results: [] };
     // v1.1: wait for the pacing slot (up to maxWaitMs) instead of failing straight away; one waiter at a time.
     const wait = this.waitMs();
@@ -108,7 +108,7 @@ export class GoogleDirectSearch {
     if (this.busy || this.now() - this.last < this.policy.minIntervalMs) { this.counters.rate_limited++; return fail('rate_limited', { retry_after_s: Math.max(1, Math.ceil((this.policy.minIntervalMs - (this.now() - this.last)) / 1000)) }); }
     let sessionJar = null;
     if (signedIn) { const t = this.signedIn.take(); if (!t.ok) return fail(t.status, t.retry_after_s ? { retry_after_s: t.retry_after_s } : {}); sessionJar = { cookies: t.cookies, userAgent: null }; }
-    this.session = signedIn ? 'signed_in' : null;
+    this.session = signedIn ? session : null;
     this.busy = true; this.last = this.now(); this.used++;
     try {
       const jar = sessionJar || this.clearance?.cached('google.com');
@@ -125,7 +125,7 @@ export class GoogleDirectSearch {
       if (this.needsParams && !r.params_applied) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates paging/time filters' }); }
       // rebuild S2: an older browser service ignores device; never pass its desktop page off as mobile or tablet.
       if (this.device && !(r.device_applied && r.device === this.device)) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates device emulation' }); }
-      if (signedIn && !(r.session_applied && r.session === 'signed_in')) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates signed-in capture' }); }
+      if (signedIn && !(r.session_applied && r.session === session)) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates signed-in capture' }); }
       if (signedIn) this.signedIn.result('signed_in');
       return await this.#ok(r, q, null, signal);
     } finally { this.busy = false; }

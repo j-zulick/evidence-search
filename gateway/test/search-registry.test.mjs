@@ -19,7 +19,7 @@ const provider = (name, items, extra = {}) => ({ name, kind: 'free', run: async 
 test('capture tags: defaults are desktop + signed_out; unknown device or session is rejected', () => {
   assert.deepEqual(captureTags({}, 't'), { device: 'desktop', location: null, language: 'en', session: 'signed_out', fetched_at: 't' });
   assert.deepEqual(DEVICES, ['desktop', 'mobile', 'tablet']);
-  assert.deepEqual(SESSIONS, ['signed_out', 'signed_in']);
+  assert.deepEqual(SESSIONS, ['signed_out', 'signed_in', 'signed_in_unpersonalized']);
   assert.throws(() => captureTags({ device: 'watch' }), /invalid_device/);
   assert.throws(() => captureTags({ session: 'guest' }), /invalid_session/);
 });

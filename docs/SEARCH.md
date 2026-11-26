@@ -62,7 +62,7 @@ Google changes its results-page markup without notice. If results ever include a
 
 ## Devices and signed-in results
 
-One `search` call takes `device` (`desktop`, `mobile`, `tablet`) and `session` (`signed_out`, `signed_in`). Every
+One `search` call takes `device` (`desktop`, `mobile`, `tablet`) and `session` (`signed_out`, `signed_in`, or `signed_in_unpersonalized`: the signed-in account with Google's personalisation switched off for that search). Every
 result carries the conditions it was captured under, and every engine says how it produced them.
 
 - **Mobile and tablet** come from the free browser route (Firefox for Android user agent and viewport; turn it on with

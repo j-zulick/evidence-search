@@ -199,9 +199,10 @@ async def serp(req):
     if not q: return web.json_response({"status":"bad_query"}, status=400)
     # v1.1: paging, time filter, country and SafeSearch (validated), plus the page HTML for the gateway's parser.
     # rebuild S4: session=signed_in uses the dedicated account's cookies (sent by the gateway) and keeps Google's
-    # personalisation on (no pws=0); the page is then checked for a signed-in state before anything is returned.
+    # personalisation on (no pws=0); signed_in_unpersonalized uses the same cookies with pws=0. Either way the page
+    # is checked for a signed-in state before anything is returned.
     session = str(body.get("session") or "signed_out")
-    if session not in ("signed_out", "signed_in"): return web.json_response({"status":"bad_session"}, status=400)
+    if session not in ("signed_out", "signed_in", "signed_in_unpersonalized"): return web.json_response({"status":"bad_session"}, status=400)
     params = {"q": q, "hl": hl, "num": n, **({} if session == "signed_in" else {"pws": 0})}
     try: start = int(body.get("start", 0))
     except Exception: start = 0
@@ -217,7 +218,7 @@ async def serp(req):
     url = "https://www.google.com/search?" + urllib.parse.urlencode(params)
     if LOCK.locked(): return web.json_response({"status":"busy"}, status=429)
     ck, ua = jar(body, url)
-    if session == "signed_in" and not ck: return web.json_response({"status":"no_session_cookies"}, status=400)
+    if session != "signed_out" and not ck: return web.json_response({"status":"no_session_cookies"}, status=400)
     async with LOCK:
         try: return await asyncio.wait_for(_serp(url, n, ck, ua, want_html, device, session), timeout=60)
         except asyncio.TimeoutError:
@@ -242,7 +243,7 @@ async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="sign
         cur = page.url; body = (await page.evaluate("document.body ? document.body.innerText.slice(0,3000) : ''")).lower()
         if "/sorry/" in cur or "consent.google" in cur or "unusual traffic" in body or await page.query_selector("#captcha-form, #recaptcha"):
             return web.json_response({"status":"captcha","renderer":VERSION})
-        if session == "signed_in" and await page.evaluate(SIGNED_OUT_JS):
+        if session != "signed_out" and await page.evaluate(SIGNED_OUT_JS):
             return web.json_response({"status":"not_signed_in","renderer":VERSION})
         res = await page.evaluate(SERP_JS, n)
         await ctx.route("**/*", guard)   # covers the click-fallback tab; this page keeps its own page.route(guard)

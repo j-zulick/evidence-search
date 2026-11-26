@@ -59,6 +59,14 @@ export class UserLimits {
 
 const SEARCH_MODES = { compare: 'both', both: 'both', google: 'google', others: 'open', open: 'open' };
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
+// A pasted page address (search box): http(s) only, no embedded credentials, bounded length; null when invalid.
+export function readArgs(input) {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (raw.length < 10 || raw.length > 2000 || /\s/.test(raw)) return null;
+  let u; try { u = new URL(raw); } catch { return null; }
+  if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || !u.hostname.includes('.')) return null;
+  return { tool: 'read', args: { url: u.href, max_chars: 4000 } };
+}
 // Validate /api/search query parameters into arguments for the gateway's `search` tool (v1.2); null when invalid.
 export function searchArgs(params) {
   const q = String(params.get('q') || '').trim();
@@ -187,6 +195,14 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
         if (!s) return send(res, 400, { status: 'invalid_query' });
         const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
         return fromGateway(res, await gateway.call(s.tool, s.args));
+      }
+      if (path === '/api/read') {   // a pasted page address: read and check that page instead of searching
+        if (req.method !== 'POST') return send(res, 405, { status: 'method_not_allowed' });
+        if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+        const r = readArgs((await readJSON(req)).url);
+        if (!r) return send(res, 400, { status: 'invalid_url' });
+        const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
+        return fromGateway(res, await gateway.call(r.tool, r.args));
       }
       if (path === '/api/plan') {   // plan preview: the queries the planner would run, before starting a job
         if (req.method !== 'POST') return send(res, 405, { status: 'method_not_allowed' });

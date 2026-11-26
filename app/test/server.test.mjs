@@ -126,7 +126,7 @@ test('GatewayClient sends the bearer token only to the gateway and maps 401 to g
 });
 
 // ---- v1.1 search page and per-user limits ----
-import { UserLimits, searchArgs } from '../server.mjs';
+import { UserLimits, searchArgs, readArgs } from '../server.mjs';
 function searchGateway() {
   const calls = [];
   return { calls, async call(tool, args) { calls.push({ tool, args }); return { status: 'ok', tool, results: [{ url: 'https://a.example/', title: 'A' }] }; } };
@@ -335,4 +335,22 @@ test('audit page: hostile claim, quote, query and URL text pass through as data;
   assert.match(audit, /el\('td', \{ text: c\.claim \}\)/); assert.match(audit, /el\('q', \{ class: 'quote', text: clip\(d\.quote/);
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   for (const id of ['tab-audit', 'audit-view', 'audit-form', 'audit-q', 'audit-claims', 'audit-history']) assert.match(html, new RegExp(`id="${id}"`));
+});
+
+test('POST /api/read: a pasted page address is validated and read; a failed source keeps its HTTP status', async t => {
+  assert.deepEqual(readArgs(' https://docs.example.org/guide?x=1 '), { tool: 'read', args: { url: 'https://docs.example.org/guide?x=1', max_chars: 4000 } });
+  for (const bad of ['', 'free threaded python', 'ftp://files.example.org/a', 'javascript:alert(1)', 'https://user:pw@site.example/', 'http://localhost/', 'https://a.example/ b', 'https://a.example/' + 'x'.repeat(2000)])
+    assert.equal(readArgs(bad), null, bad.slice(0, 40));
+  const calls = [];
+  const gw = { async call(tool, args) { calls.push({ tool, args }); return args.url.includes('gone') ? { status: 'page_http_error', error: true, http_status: 404 } : { status: 'ok', final_url: args.url, title: 'Guide', text: 'Hello', fetched_at: '2026-11-26T10:00:00.000Z', next_char: null }; } };
+  const { base } = await serveWith(t, gw);
+  const post = (body, h = {}) => fetch(base + '/api/read', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'evidence-search', ...h }, body: JSON.stringify(body) });
+  assert.equal((await fetch(base + '/api/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 403);
+  assert.equal((await fetch(base + '/api/read', { headers: { 'x-requested-with': 'evidence-search' } })).status, 405);
+  assert.equal((await post({ url: 'not a url' })).status, 400);
+  const ok = await post({ url: 'https://docs.example.org/guide' });
+  assert.equal(ok.status, 200); assert.equal((await ok.json()).title, 'Guide');
+  assert.deepEqual(calls[0], { tool: 'read', args: { url: 'https://docs.example.org/guide', max_chars: 4000 } });
+  const gone = await post({ url: 'https://docs.example.org/gone' });
+  assert.equal(gone.ok, false); assert.equal((await gone.json()).http_status, 404);
 });
