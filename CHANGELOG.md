@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **AI Overview audit** (`serp` actions `audit` and `audit_report`): the AI Overview captured as shown (from the browser
+  page or a SerpApi answer) and every claim graded against the pages it cites, then independently without Google;
+  verdicts, citation fidelity and support rate, with an optional blind LLM judge for borderline claims.
+- **Search refinements:** lenses, per-client domain rules (block, lower, raise, pin, host rewrites), listicle grouping,
+  small-web tagging, Wayback archive links, and Marginalia Search as an opt-in engine.
+- **Keyword-list import** (`track` action `keywords`): plain, CSV or TSV lists, including Ahrefs and Semrush exports.
+
 ## [0.1.0] - 2026-11-26
 
 First public release.
