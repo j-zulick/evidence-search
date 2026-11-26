@@ -104,7 +104,7 @@ Free versions of the refinements paid search engines offer, applied by `search` 
   hosts in its `<script>`, `<iframe>`, `<img>` and preload/prefetch links are matched against the list and the count is
   kept per domain in the SERP store (latest reading only; no client, URL or query is stored). Sites never read are not
   penalised, and scripts added at run time are not seen. `tracker_signals` in the answer says whether the store was
-  available.
+  available. The signals are shared by all clients on a server (no client, URL or query is kept); `RESEARCH_TRACKER_SIGNALS=false` turns recording off.
 - **Archive links:** `archive: true` adds a Wayback Machine link to each result (a link; the copy may not exist).
 - **Marginalia:** `RESEARCH_MARGINALIA_ENABLED=true` adds the Marginalia Search index as an engine (the shared
   `public` key is rate-limited; set `RESEARCH_MARGINALIA_KEY` for your own). Its data is CC-BY-NC-SA 4.0 unless agreed

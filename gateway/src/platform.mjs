@@ -117,7 +117,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       const service = pageFactory ? pageFactory(config, store, cleared) : new AnalysisService({ config, store, reader: cleared, provider: new Provider(config) });
       // Direct reads (read_page, search_and_read, audits, GEO page checks) also record the domain's ad/tracker signal in
       // the SERP store when the page HTML is at hand; the read's answer is unchanged and recording never fails it.
-      const reader = serpStoreEnabled ? new TrackerSignalReader(cleared, { record: (domain, hosts) => storeFor()?.saveDomainSignal(domain, hosts) }) : cleared;
+      const reader = serpStoreEnabled && env.RESEARCH_TRACKER_SIGNALS !== 'false' ? new TrackerSignalReader(cleared, { record: (domain, hosts) => storeFor()?.saveDomainSignal(domain, hosts) }) : cleared;
       pages.set(clientID, { config, store, reader, service });
     }
     return pages.get(clientID);
