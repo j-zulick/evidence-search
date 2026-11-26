@@ -68,7 +68,8 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
 
 [Quickstart for other projects](docs/QUICKSTART.md) · [Search, SERPs, devices and signed-in results](docs/SEARCH.md) ·
 [Search visibility tracking](docs/GEO.md) · [Evidence format](docs/EVIDENCE.md) · [Deploy, remote MCP and models](docs/DEPLOY.md) ·
-[Architecture and design decisions](docs/ARCHITECTURE.md) · [Evaluations](docs/EVALS.md) · [Case study](docs/CASE-STUDY.md)
+[Architecture and design decisions](docs/ARCHITECTURE.md) · [Evaluations](docs/EVALS.md) · [Case study](docs/CASE-STUDY.md) ·
+[Example: advance one account, hold another](docs/examples/account-signals/)
 
 ## Limitations
 
