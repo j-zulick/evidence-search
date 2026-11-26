@@ -7,12 +7,13 @@
 import { createHash, createPublicKey, verify as cryptoVerify, constants } from 'node:crypto';
 
 export const SCOPE_TOOLS = Object.freeze({
-  'research:search': ['research_search', 'research_status', 'google_search', 'duckduckgo_search', 'research_profile_search', 'plan_research'],
-  'research:read': ['read_page', 'search_and_read', 'analyze_page', 'ask_saved_page', 'read_evidence', 'map_site'],
-  'research:jobs': ['research_start', 'research_progress', 'research_cancel', 'research_report', 'research_export'],
-  'research:evidence': ['verify_citation', 'page_changes', 'research_archive'],
-  'research:crawl': ['crawl_site', 'crawl_inventory'],
-  'research:geo': ['geo_track_run', 'geo_report', 'serp_features'],
+  // rebuild S5: each scope also grants the core tool(s) for its area.
+  'research:search': ['search', 'status', 'research_search', 'research_status', 'google_search', 'duckduckgo_search', 'research_profile_search', 'plan_research'],
+  'research:read': ['read', 'read_page', 'search_and_read', 'analyze_page', 'ask_saved_page', 'read_evidence', 'map_site'],
+  'research:jobs': ['research', 'export', 'research_start', 'research_progress', 'research_cancel', 'research_report', 'research_export'],
+  'research:evidence': ['verify', 'verify_citation', 'page_changes', 'research_archive'],
+  'research:crawl': ['crawl', 'crawl_site', 'crawl_inventory'],
+  'research:geo': ['serp', 'track', 'geo_track_run', 'geo_report', 'serp_features'],
 });
 
 export class OAuthError extends Error { constructor(code, description) { super(code); this.code = code; this.description = description || code; } }

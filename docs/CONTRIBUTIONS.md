@@ -5,7 +5,7 @@
 **Joseph Zulick** owns this project end to end:
 
 - the problem, scope and priorities of every release;
-- the architecture and the design decisions recorded in [DESIGN-DECISIONS.md](DESIGN-DECISIONS.md);
+- the architecture and the design decisions recorded in [ARCHITECTURE.md](ARCHITECTURE.md#design-decisions);
 - running the stack in production on his own servers, including the incidents and fixes described in the
   [case study](CASE-STUDY.md);
 - the acceptance criteria for each release, and the review and approval of every change before it is merged,

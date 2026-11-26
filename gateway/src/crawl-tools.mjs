@@ -1,4 +1,4 @@
-// `crawl_site` and `crawl_inventory` MCP tools backed by services/crawlee.
+// `crawl_site` and `crawl_inventory` MCP tools backed by crawlee-server (POST /v1/crawl).
 // No new dependencies: zod is passed in from the gateway's own import so versions match.
 // Failures become structured results, never thrown errors.
 // Registered only when CRAWLEE_URL is set (see platform.mjs).

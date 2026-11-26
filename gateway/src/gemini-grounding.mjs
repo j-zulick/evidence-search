@@ -4,7 +4,7 @@
 // answer exactly as received — text, sources, the text-to-source links and the Search Suggestions HTML — so the
 // web app can show it to the person who asked, next to (never mixed into) Evidence Search's own report.
 //
-// What it deliberately does NOT do, because the Gemini API terms for grounding forbid it (docs/GROUNDING.md):
+// What it deliberately does NOT do, because the Gemini API terms for grounding forbid it (docs/SEARCH.md#google-grounded-answers):
 // it does not crawl, resolve, archive or re-check the grounded links; it does not store grounded results; it does
 // not feed them into search ranking, research jobs or analysis; it does not modify or intersperse the answer; and it
 // is not exposed to MCP/LLM clients (which would rewrite it). It is reachable only through /v1/call by clients the

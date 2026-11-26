@@ -17,7 +17,8 @@ import { createClearance, ClearanceReader } from './byparr-clearance.mjs';
 import { createGoogleDirect } from './google-direct.mjs';
 import { createGoogleSearch } from './google-search.mjs';
 import { compareSchema, compareSearch } from './compare-search.mjs';
-import { simpleSchemas, simpleDescriptions, createSimpleTools } from './simple-tools.mjs';
+import { simpleSchemas, simpleDescriptions, createSimpleTools, CORE_TOOLS } from './simple-tools.mjs';
+export { CORE_TOOLS };
 import { createDdgDirect } from './ddg-direct.mjs';
 import { createEngineRouter } from './engine-router.mjs';
 import { SearchRegistry } from './search/registry.mjs';
@@ -71,7 +72,7 @@ export const toolSchemas = {
   ...Object.fromEntries(Object.entries(crawlToolSchemas(z)).map(([k, shape]) => [k, z.object(shape).strict()])),
   grounded_answer: z.object({ question: z.string().trim().min(3).max(4000) }).strict(),
   geo_track_run: z.object({ set: geoSetShape(z).optional(), name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/).optional() }).strict().refine(v => Boolean(v.set) !== Boolean(v.name), 'pass exactly one of set or name'),
-  serp_features: z.object({ query: z.string().trim().min(1).max(300), language: z.string().regex(/^[a-z]{2}$/).default('en'), country: z.string().regex(/^[a-z]{2}$/).optional(), device: z.enum(['desktop', 'mobile']).default('desktop'), samples: z.number().int().min(1).max(3).default(1), target_domain: z.string().toLowerCase().regex(/^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/).optional(), prefer: z.enum(['auto', 'free']).default('auto') }).strict(),
+  serp_features: z.object({ query: z.string().trim().min(1).max(300), language: z.string().regex(/^[a-z]{2}$/).default('en'), country: z.string().regex(/^[a-z]{2}$/).optional(), device: z.enum(['desktop', 'mobile', 'tablet']).default('desktop'), samples: z.number().int().min(1).max(3).default(1), target_domain: z.string().toLowerCase().regex(/^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/).optional(), prefer: z.enum(['auto', 'free']).default('auto') }).strict(),
   geo_report: z.object({ name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/), format: z.enum(['markdown', 'csv']).default('markdown'), runs: z.number().int().min(1).max(100).default(10) }).strict(),
   map_site: z.object({ url: z.string().url().max(2048), search: z.string().min(2).max(200).optional(), limit: z.number().int().min(1).max(500).default(100) }).strict(),
   read_page: z.object({ url: z.string().min(1).max(4096), start_char: z.number().int().min(0).max(2097152).default(0), max_chars: z.number().int().min(100).max(12000).default(6000), render:z.boolean().default(false), include_raw: z.boolean().default(false).describe('Also return the exact response bytes (base64, ≤ 2 MB; plain HTTP reads only). Used for WARC capture.') }).strict(),
@@ -89,7 +90,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   const extraction=env.RESEARCH_WORKER_SOCKET ? new ExtractionController({workerSocket:env.RESEARCH_WORKER_SOCKET,brokerSocket:env.RESEARCH_BROKER_SOCKET}) : null;
   const extractionReady=extraction?.start();extractionReady?.catch(()=>{});
   const firecrawl=createFirecrawl(env); const camoufox=createCamoufox(env); const planner=createPlanner(env); const clearance=createClearance(env); const googleDirect=createGoogleDirect(env, clearance); const google=createGoogleSearch(env, googleDirect); const ddgDirect=createDdgDirect(env); const router=createEngineRouter({ env, search, google, ddg: ddgDirect }); const tracer=new Tracer({ policy: telemetryPolicy(env) }); const profiles=env.RESEARCH_PROFILES_ENABLED === 'false' ? null : new ResearchProfiles({ policy: profilePolicy(env) }); const companyProfiles=profiles ? new CompanyProfiles({ policy: companyPolicy(env) }) : null;
-  // v0.6: Crawlee crawl tools exist only when CRAWLEE_URL points at services/crawlee; otherwise they are not registered over MCP.
+  // v0.6: Crawlee crawl tools exist only when CRAWLEE_URL points at a crawlee-server; otherwise they are not registered over MCP.
   const grounding = createGrounding(env, groundingFetch ? { fetchImpl: groundingFetch } : {});
   // rebuild S3: one SERP store (SQLite, opened on first use) for saved searches, GEO runs and comparisons.
   let serpStore = null;
@@ -115,7 +116,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   // telemetry-20261110: one metadata-only span per tool call (incl. research-job agent calls); no-op unless RESEARCH_OTLP_ENDPOINT is set.
   const simpleTools = simpleSchemas(z);
   const registry = new SearchRegistry({ providers: createProviders({ searchService: search, google, ddg: ddgDirect }) });   // rebuild S1
-  const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s), registry });
+  const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s), registry, store: storeFor });
   async function call(clientID, name, input, signal) {
     return tracer.span('tool.' + String(name).slice(0, 40), { tool: String(name).slice(0, 40), client: tracer.hashClient(clientID) }, () => callInner(clientID, name, input, signal), r => resultMeta(String(name), input, r));
   }
@@ -184,19 +185,25 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       return { status: e instanceof z.ZodError ? 'invalid_arguments' : codes.includes(e.message) ? e.message : ['extraction_failed','worker_busy','blocked_url','page_too_large','page_http_error','unsupported_content','empty_page','read_error','dns_error','redirect_limit'].includes(e.code) ? e.code : e.name === 'TimeoutError' ? 'read_timeout' : 'operation_failed', error: true, message: 'Request could not be completed. Check arguments and service availability; no raw upstream error or credential is included.' };
     }
   }
+  // rebuild S5: RESEARCH_MCP_TOOLS=core lists only the nine core tools on MCP; the older names stay callable over HTTP as
+  // aliases. 'all' (the default, for one release) also lists the older names so existing MCP connectors keep working.
+  const mcpTools = env.RESEARCH_MCP_TOOLS || 'all';
+  if (!['all', 'core'].includes(mcpTools)) throw Error('invalid_mcp_tools');
   function mcp(clientID, allowedTools = Object.keys(toolSchemas)) {
-    const server = new McpServer({ name: 'research-platform', version: VERSION }, { instructions: 'Use research_search for public discovery, analyze_page for focused reading and read_evidence for citations. Check relevance, degraded engines and snapshot freshness. No personal browser or private account access is available.' });
+    const server = new McpServer({ name: 'research-platform', version: VERSION }, { instructions: 'Start with search for links, read for one page and research for a cited answer; verify re-checks a citation. serp captures and compares Google results by device and session; track follows search visibility over time; crawl covers whole sites. Check each engine\'s state and the capture tags before comparing results. No personal browser or private accounts are used; signed-in Google results come only from a dedicated account when the operator enables it.' });
     for (const [name, inputSchema] of Object.entries(toolSchemas)) {
       if (!allowedTools.includes(name)) continue;
+      if (mcpTools === 'core' && !CORE_TOOLS.includes(name)) continue;
+      if (name === 'crawl' && !crawler && !firecrawl) continue;
       if (!crawler && (name === 'crawl_site' || name === 'crawl_inventory')) continue;
       if (!firecrawl && name === 'map_site') continue;
       if (HTTP_ONLY_TOOLS.has(name)) continue;   // v1.4: grounded results must reach the asker verbatim, so never to an LLM client
-      server.registerTool(name, { inputSchema, description: descriptions[name], annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export','status','verify'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export','status'].includes(name) } }, async (args, ctx) => {
+      server.registerTool(name, { inputSchema, description: descriptions[name], annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export','status','verify','export'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export','status'].includes(name) } }, async (args, ctx) => {
         const result = await call(clientID, name, args, ctx?.mcpReq?.signal);
         return { isError: Boolean(result.error), content: [{ type: 'text', text: JSON.stringify(result) }] };
       });
     }
     return server;
   }
-  return { call, mcp, search, jobs, tracer, close() { void tracer.flush(); jobs?.close();extraction?.close();search.close(); for (const p of pages.values()) p.store.close(); } };
+  return { call, mcp, search, jobs, tracer, close() { void tracer.flush(); jobs?.close();extraction?.close();search.close(); serpStore?.close(); for (const p of pages.values()) p.store.close(); } };
 }

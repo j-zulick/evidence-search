@@ -7,7 +7,7 @@ building:
 |---|---|
 | `ghcr.io/j-zulick/evidence-search-gateway` | amd64, arm64 |
 | `ghcr.io/j-zulick/evidence-search-app` | amd64, arm64 |
-| `ghcr.io/j-zulick/evidence-search-crawlee` | amd64, arm64 |
+| `ghcr.io/j-zulick/crawlee-server` (the crawler, published from its own repo) | amd64, arm64 |
 | `ghcr.io/j-zulick/evidence-search-nli-scorer` | amd64 |
 | `ghcr.io/j-zulick/evidence-search-camoufox-reader` | amd64 |
 
@@ -56,3 +56,136 @@ bash scripts/release-train.sh --go --through v0.4.0   # stop after one version, 
 The script can be re-run: merged PRs and existing releases are skipped, and it stops at the first problem (failed
 CI, a PR that can't be merged). It never deletes branches and doesn't change repository visibility. The v1.0.0 tag
 starts the `release` workflow, which builds and pushes the images above.
+
+## Remote MCP over OAuth 2.1
+
+By default each client gets a static bearer token from `deploy/clients.json`. For a hosted, multi-user setup the
+gateway can also act as an **OAuth 2.1 resource server**, following the MCP authorization spec (2025-06-18). Users
+sign in through your existing identity provider, and MCP clients discover it on their own.
+
+### What the gateway does
+
+| Standard | What it means here |
+|---|---|
+| RFC 9728, Protected Resource Metadata | `GET /.well-known/oauth-protected-resource/mcp` (and the root form) returns the resource URI, the authorization server, the supported scopes and the signing algorithms. Public, no token. |
+| RFC 6750 challenge | A request without a valid token gets `401` with `WWW-Authenticate: Bearer resource_metadata="…"`, which is how MCP clients find the metadata and start the sign-in. Bad tokens add `error="invalid_token"`. A missing tool grant adds `error="insufficient_scope"`. |
+| RFC 9068, JWT access tokens | Signatures are verified with `node:crypto` against the issuer's JWKS. Allowed algorithms are RS256, PS256, ES256 and EdDSA; `none` and HMAC are refused. The JWKS is discovered through RFC 8414 or OIDC metadata, cached for 10 minutes, and refreshed at most once a minute when a token names an unknown key (key rotation). |
+| RFC 8707, audience binding | The token's `aud` must include this resource's URI, so a token issued for another API is rejected. |
+| Claims | `iss` must match exactly. `exp`, `nbf` and `iat` are checked with 60 s of clock skew, and `sub` is required. A header `typ` other than `at+jwt` or `JWT` is refused, so ID tokens can't be used. |
+
+Static tokens keep working beside OAuth. OAuth is off unless `RESEARCH_OAUTH_ISSUER` is set.
+
+### Scopes become tool grants
+
+| Scope | Tools |
+|---|---|
+| `research:search` | `research_search`, `research_status`, `google_search`, `duckduckgo_search`, `research_profile_search`, `plan_research` |
+| `research:read` | `read_page`, `search_and_read`, `analyze_page`, `ask_saved_page`, `read_evidence`, `map_site` |
+| `research:jobs` | `research_start`, `research_progress`, `research_cancel`, `research_report`, `research_export` |
+| `research:evidence` | `verify_citation`, `page_changes`, `research_archive` |
+| `research:crawl` | `crawl_site`, `crawl_inventory` |
+
+Each subject (`iss` + `sub`) gets a stable, opaque client id, `oauth-<20 hex>`. Research jobs are isolated per user
+in the same way they are for static clients, and the subject itself is never logged.
+
+### Setup
+
+1. In your identity provider (Keycloak, Auth0, Microsoft Entra ID, Authentik, Okta, …):
+   - create an API or resource whose identifier is the public MCP URL, for example `https://research.example.com/mcp`;
+   - add the five scopes above;
+   - allow your MCP clients to request them.
+2. In `deploy/.env`:
+   ```
+   RESEARCH_OAUTH_ISSUER=https://auth.example.com/realms/research
+   RESEARCH_OAUTH_AUDIENCE=https://research.example.com/mcp
+   RESEARCH_ALLOWED_HOSTS=research.example.com
+   ```
+3. Put the gateway behind HTTPS (nginx, Caddy or a cloud load balancer) and restart it.
+4. Check the metadata:
+   `curl https://research.example.com/.well-known/oauth-protected-resource/mcp`.
+5. Add `https://research.example.com/mcp` as a remote MCP server in your client. It reads the `401` challenge,
+   opens the sign-in and stores the token.
+
+### Not included
+
+- The gateway is not an authorization server. It doesn't issue tokens or run client registration; that stays with
+  your identity provider.
+- Opaque (non-JWT) access tokens and token introspection (RFC 7662) are not supported yet.
+- Per-user quotas use the existing per-client limits: 2 active jobs, 50 jobs a day and 30 calls a minute.
+
+## Self-service sign-up (v1.6)
+
+Hosted deployments can let people create their own gateway token. Off by default.
+
+| `RESEARCH_SIGNUP` | Who can sign up | Tools |
+|---|---|---|
+| `off` (default) | nobody; `POST /v1/signup` does not exist | — |
+| `invite` | anyone with a valid invite code | the invite's preset (any preset) |
+| `open` | anyone | `simple` or `search` only; open sign-up can never grant research jobs or all tools |
+
+```bash
+# invite mode: create an invite (the code is printed once and stored hashed)
+node gateway/bin/clients.mjs invite --preset research --per-day 200 --uses 5 --days 14
+
+# a user signs up
+curl -s https://research.example.com/v1/signup -H 'content-type: application/json' \
+  -d '{"name":"alice","invite":"<code>"}'
+# → 201 {"client_id":"u-alice","token":"…","tools":[…],"limits":{"per_day":200}}   (token shown once)
+
+# the user can delete their own client
+curl -s -X POST https://research.example.com/v1/signup/revoke -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{}'
+```
+
+- The token works at once, no restart. Signed-up clients are kept in `<state>/signup-clients.json` (same format as
+  `clients.json`, tokens stored as SHA-256 only). The service never writes the operator's `clients.json`.
+- Manage them with the usual tool: `node gateway/bin/clients.mjs --file state/signup-clients.json list|limits|revoke`.
+  Changes made this way apply after a restart; sign-ups and self-revokes apply at once.
+- Ids are `u-<name>` (3–40 of `a-z 0-9 _ -`), so a sign-up can never take an operator's id.
+- Limits: 5 sign-ups per IP per hour (`RESEARCH_TRUST_PROXY=true` behind nginx so `X-Real-IP` is used),
+  `RESEARCH_SIGNUP_MAX` clients (default 100; 500 in total with operator clients), `RESEARCH_SIGNUP_PER_DAY` calls a
+  day per client unless the invite says otherwise. Every call still goes through the per-client quotas.
+
+| Variable | Default |
+|---|---|
+| `RESEARCH_SIGNUP` | `off` |
+| `RESEARCH_SIGNUP_PRESET` | `simple` |
+| `RESEARCH_SIGNUP_PER_DAY` | `100` |
+| `RESEARCH_SIGNUP_MAX` | `100` |
+| `RESEARCH_SIGNUP_CLIENTS_FILE` | `<state>/signup-clients.json` |
+| `RESEARCH_SIGNUP_INVITES_FILE` | `<state>/signup-invites.json` |
+| `RESEARCH_TRUST_PROXY` | `false` |
+
+## Choosing models (`MODEL_MODE`)
+
+Evidence Search uses a language model for three jobs: planning search queries, answering focused questions about a
+page, and writing the cited report. Search, reading, quote matching, hashing and WARC capture never need a model.
+
+| `MODEL_MODE` | Where the model runs | Cost | Set |
+|---|---|---|---|
+| `local` (default) | Your own OpenAI-compatible server (llama.cpp, Ollama, vLLM) | $0 | `LOCAL_LLM_URL`, `LOCAL_LLM_MODEL` |
+| `free-tier` | A provider's free API tier | $0 within its limits | `FREE_TIER_BASE_URL`, `FREE_TIER_MODEL`, `FREE_TIER_API_KEY` |
+| `paid` | One OpenAI-compatible provider | Metered | `PAGE_ANALYSIS_BASE_URL`, `PAGE_ANALYSIS_MODEL`, `PAGE_ANALYSIS_API_KEY` |
+| `openrouter` (v1.3) | Any model on [OpenRouter](https://openrouter.ai), one key | Metered | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` |
+
+An invalid or incomplete setting stops the gateway at startup instead of silently falling back to a paid provider.
+`research_status.model_mode` shows the mode, model ids, endpoint host and cost class, and never a key.
+
+### OpenRouter
+One key, many vendors, so you can compare models or switch without code changes.
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `OPENROUTER_API_KEY` | yes | Your OpenRouter key (sent only as a Bearer token to `https://openrouter.ai/api/v1`) |
+| `OPENROUTER_MODEL` | yes | Default model id, e.g. `vendor/model-name`. Used for page analysis and, unless overridden, the other roles |
+| `OPENROUTER_SYNTHESIS_MODEL` | no | Model for writing the cited report (often a stronger reasoning model) |
+| `OPENROUTER_PLANNER_MODEL` | no | Model the planner falls back to when the local planner is unavailable (a small, cheap model is enough) |
+| `OPENROUTER_FALLBACK_MODELS` | no | Up to 3 comma-separated model ids, tried in order if the primary is unavailable |
+| `OPENROUTER_APP_URL`, `OPENROUTER_APP_TITLE` | no | Optional app attribution headers (`HTTP-Referer`, `X-Title`) |
+| `MODEL_CONTEXT_TOKENS` | no | Context window of the chosen model (default 128000); report input is sized to fit |
+
+Notes:
+- Requests go through OpenRouter, which forwards them to the model's vendor. Check both privacy policies before
+  sending sensitive material, and use `MODEL_MODE=local` when nothing may leave your server.
+- If `RESEARCH_PLANNER_URL` points at a local model, the local planner is still tried first.
+- Model ids change often; pick them from OpenRouter's model list rather than from this page.

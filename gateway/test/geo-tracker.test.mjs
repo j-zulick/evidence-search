@@ -60,7 +60,7 @@ test('platform wiring: schema validation, blocked private pages, status and OAut
   const out = await p.call('c1', 'geo_track_run', { set: { ...SET, queries: [{ query: 'best gooseneck kettle' }], track_pages: ['http://127.0.0.1/admin'] } });
   assert.equal(out.pages[0].status, 'blocked_url');
   assert.equal((await p.call('c1', 'research_status', {})).geo_tracker.enabled, true);
-  assert.deepEqual(SCOPE_TOOLS['research:geo'], ['geo_track_run', 'geo_report', 'serp_features']);
+  assert.deepEqual(SCOPE_TOOLS['research:geo'], ['serp', 'track', 'geo_track_run', 'geo_report', 'serp_features']);
   assert.ok(toolSchemas.geo_report);
   p.close();
 });

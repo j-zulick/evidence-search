@@ -6,7 +6,7 @@
 // key): AI Overview shown or not, whether the target and competitors are cited in it, featured snippet and People Also
 // Ask ownership. Runs are appended per client, so the report shows visibility, share of voice and AI Overview
 // citations over time.
-// Gemini grounded results are never collected or analyzed here (the Gemini API terms forbid it; see docs/GROUNDING.md).
+// Gemini grounded results are never collected or analyzed here (the Gemini API terms forbid it; see docs/SEARCH.md#google-grounded-answers).
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';

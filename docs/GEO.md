@@ -102,7 +102,7 @@ remaining queries instead of overspending.
 
 ## What it does not do
 - **It does not use Gemini grounded results.** The Gemini API terms forbid collecting or analyzing them (see
-  [GROUNDING.md](GROUNDING.md)), so AI Overview data comes only from SERP API responses.
+  [SEARCH.md](SEARCH.md#google-grounded-answers)), so AI Overview data comes only from SERP API responses.
 - **It does not track other AI assistants** (ChatGPT, Perplexity and the like).
 - Location is set by `country` and the provider; city-level emulation depends on the provider and isn't exposed yet.
 - Failed queries and failed looks are reported per query and left out of the averages.

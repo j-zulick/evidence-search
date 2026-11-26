@@ -89,10 +89,14 @@ check(stated && stated[1] === stated[2], `README states gateway tests ${stated?.
 
 // 7b. MCP tool count in the README and badge matches the gateway's tool list
 try {
-  const { toolSchemas, HTTP_ONLY_TOOLS = new Set() } = await import(join(root, 'gateway/src/platform.mjs'));
-  const n = Object.keys(toolSchemas).filter(t => !HTTP_ONLY_TOOLS.has(t)).length;   // MCP tools; HTTP-only tools are not advertised as MCP
+  // The README advertises the core tools; the older names are aliases and are counted separately.
+  const { toolSchemas, HTTP_ONLY_TOOLS = new Set(), CORE_TOOLS } = await import(join(root, 'gateway/src/platform.mjs'));
+  const n = CORE_TOOLS.length;
+  const aliases = Object.keys(toolSchemas).filter(t => !HTTP_ONLY_TOOLS.has(t) && !CORE_TOOLS.includes(t)).length;
   const said = /any MCP client can call the same (\d+) tools/.exec(readme)?.[1], badge = /MCP-(\d+)%20tools/.exec(readme)?.[1];
-  check(Number(said) === n && Number(badge) === n, `README and badge say ${n} tools`, `gateway has ${n} tools; README says ${said}, badge says ${badge}`);
+  const saidAliases = /The (\d+) older tool names/.exec(readme)?.[1];
+  check(Number(said) === n && Number(badge) === n, `README and badge say ${n} tools`, `gateway has ${n} core tools; README says ${said}, badge says ${badge}`);
+  check(Number(saidAliases) === aliases, `README says ${aliases} older tool names`, `gateway keeps ${aliases} older tool names as aliases; README says ${saidAliases}`);
 } catch (e) { problems.push(`could not load the tool list (run pnpm install in gateway/): ${e.code || e.message}`); }
 
 // 8. Optional: run the suite and compare with the README

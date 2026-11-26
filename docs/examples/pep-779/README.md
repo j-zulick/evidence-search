@@ -22,7 +22,7 @@ This job ran on the live deployment on 8 Nov 2026. It took **32 s** and made 1 s
 - **The support score is honest.** For finding 2, the NLI scorer returned `unsupported` (0.22). The claim adds a
   second fact ("the standard build retains the GIL") that this one quote doesn't state; the finding's second quote
   covers it. This is why NLI is shown as a signal per citation and never used as a verdict
-  ([design decision 3](../../DESIGN-DECISIONS.md#3-mechanical-checks-first-models-second)).
+  ([design decision 3](../../ARCHITECTURE.md#3-mechanical-checks-first-models-second)).
 
 ## Check it yourself, offline
 

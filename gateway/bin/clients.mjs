@@ -19,6 +19,7 @@ import { addInvite } from '../src/signup.mjs';
 const TOOLS = Object.keys(toolSchemas);
 export const PRESETS = {
   simple: ['search', 'read', 'research', 'verify', 'status'],   // v1.2: the five-tool front door
+  core: ['search', 'serp', 'read', 'research', 'export', 'verify', 'crawl', 'track', 'status'],   // rebuild S5: the nine core tools
   search: ['research_status', 'research_search', 'google_search', 'compare_search', 'duckduckgo_search', 'search_and_read', 'read_page', 'research_profile_search'],
   seo: ['research_status', 'google_search', 'compare_search', 'serp_features', 'geo_track_run', 'geo_report', 'read_page', 'page_changes'],   // v1.5: search visibility and GEO
   research: ['research_status', 'research_search', 'google_search', 'compare_search', 'search_and_read', 'read_page', 'plan_research', 'research_start', 'research_progress', 'research_cancel', 'research_report', 'research_export', 'verify_citation', 'research_archive', 'page_changes', 'read_evidence'],

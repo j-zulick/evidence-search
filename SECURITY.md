@@ -9,7 +9,7 @@ or traces, and integrity bypass of evidence, WARC or signed packages.
 
 OAuth (optional) follows the MCP authorization spec. The gateway is a resource server only, it accepts signed JWT
 access tokens bound to its own audience, and it refuses `none` and HMAC algorithms. See
-[docs/REMOTE-MCP.md](docs/REMOTE-MCP.md).
+[docs/DEPLOY.md](docs/DEPLOY.md#remote-mcp-over-oauth-21).
 
 Design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#security-model). Tokens are stored only as SHA-256
 hashes. Never commit `deploy/.env`, `deploy/clients.json` or signing keys (they are in `.gitignore`), and CI runs

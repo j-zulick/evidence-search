@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # First-run setup: creates deploy/.env (with a random SearXNG secret) and deploy/clients.json with one client.
 # Prints that client's bearer token once. Re-running never overwrites existing files.
-#   bash scripts/setup.sh me            full stack (deploy/compose.yaml), client gets every tool
-#   bash scripts/setup.sh me --simple   full stack, client gets the five simple tools (search, read, research, verify, status)
-#   bash scripts/setup.sh me --lite     lite stack (deploy/compose.lite.yaml): settings from .env.lite.example, five simple tools
+#   bash scripts/setup.sh me            full stack (deploy/compose.yaml), client gets the nine core tools
+#                                       (search, serp, read, research, export, verify, crawl, track, status)
+#   bash scripts/setup.sh me --all      full stack, client also gets the detailed tools from earlier releases (aliases)
+#   bash scripts/setup.sh me --lite     lite stack (deploy/compose.lite.yaml): settings from .env.lite.example, nine core tools
+#   (--simple is accepted as the old name of the default)
 set -euo pipefail
 cd "$(dirname "$0")/../deploy"
 CLIENT="${1:-me}"
 MODE="${2:-}"
-[[ -z "$MODE" || "$MODE" == "--simple" || "$MODE" == "--lite" ]] || { echo "second argument: --simple or --lite" >&2; exit 1; }
+[[ -z "$MODE" || "$MODE" == "--simple" || "$MODE" == "--lite" || "$MODE" == "--all" ]] || { echo "second argument: --all or --lite" >&2; exit 1; }
 EXAMPLE=.env.example; [ "$MODE" = "--lite" ] && EXAMPLE=.env.lite.example
 [[ "$CLIENT" =~ ^[a-z0-9_-]{1,60}$ ]] || { echo "client id must match [a-z0-9_-]{1,60}" >&2; exit 1; }
 if [ ! -f .env ]; then
@@ -22,8 +24,9 @@ fi
 if [ -f clients.json ]; then echo "deploy/clients.json exists; use scripts/new-client.sh to add clients"; exit 0; fi
 TOKEN=$(openssl rand -hex 32)
 HASH=$(printf %s "$TOKEN" | (sha256sum 2>/dev/null || shasum -a 256) | cut -d' ' -f1)
-TOOLS='"search","read","research","verify","status","research_search","research_status","analyze_page","ask_saved_page","read_evidence","search_and_read","plan_research","duckduckgo_search","research_profile_search","google_search","compare_search","research_start","research_progress","research_cancel","research_report","research_export","verify_citation","page_changes","research_archive","read_page","map_site","crawl_site","crawl_inventory"'
-[ -n "$MODE" ] && TOOLS='"search","read","research","verify","status"'
+CORE='"search","serp","read","research","export","verify","crawl","track","status"'
+TOOLS="$CORE"',"research_search","research_status","analyze_page","ask_saved_page","read_evidence","search_and_read","plan_research","duckduckgo_search","research_profile_search","google_search","compare_search","research_start","research_progress","research_cancel","research_report","research_export","verify_citation","page_changes","research_archive","read_page","map_site","crawl_site","crawl_inventory","serp_features","geo_track_run","geo_report"'
+[ "$MODE" = "--all" ] || TOOLS="$CORE"
 # A second client for the web app, limited to the job tools; its token goes to deploy/app.token for the app container.
 APP_TOKEN=$(openssl rand -hex 32)
 APP_HASH=$(printf %s "$APP_TOKEN" | (sha256sum 2>/dev/null || shasum -a 256) | cut -d' ' -f1)
