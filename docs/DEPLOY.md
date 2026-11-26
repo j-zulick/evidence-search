@@ -1,6 +1,6 @@
 # Deploying a release
 
-Every tag from v1.0.0 on publishes ready-built images to GHCR, one per service, so a deploy pulls them instead of
+Every release tag publishes ready-built images to GHCR, one per service, so a deploy pulls them instead of
 building:
 
 | Image | Platforms |
@@ -41,21 +41,38 @@ sed -i 's/^EVIDENCE_VERSION=.*/EVIDENCE_VERSION=1.0.0/' deploy/.env && docker co
 ```
 
 State lives in the `gateway-state` volume: jobs.db, evidence and WARC files. It is untouched by image changes.
-Back it up with `ops/backup-research-state.sh`.
+Back it up with `scripts/deploy.sh`, which saves a copy before every upgrade.
 
 ## Publishing a release
 
-The stacked release PRs are merged and released in order by one script. It defaults to a read-only check:
+1. Bump every version field and add the CHANGELOG entry (`## [X.Y.Z] - YYYY-MM-DD`, Keep a Changelog).
+2. Check: `node scripts/release-check.mjs --run-tests` and
+   `node scripts/check-release-numbering.mjs --next X.Y.Z --tags` must both pass, and CI on `main` must be green.
+3. Tag `main` with `vX.Y.Z` and push the tag. The `release` workflow builds every service image (multi-arch where
+   supported) with an SBOM and provenance, pushes it to GHCR as `X.Y.Z`, `X.Y` and `latest` (`latest` is skipped for
+   `-rc.N` pre-releases), and creates the GitHub release titled `vX.Y.Z` with the CHANGELOG section as its notes.
+4. Deploy with `bash scripts/deploy.sh --check --version X.Y.Z`, then `--go` (below).
+
+## Deploying a version on the server
+
+`scripts/deploy.sh` runs on the server, next to `deploy/`:
 
 ```bash
-bash scripts/release-train.sh          # check: PR states, CI per commit, notes, existing releases
-bash scripts/release-train.sh --go     # merge each PR into main, then tag and release it with its CHANGELOG notes
-bash scripts/release-train.sh --go --through v0.4.0   # stop after one version, to ship releases one at a time
+bash scripts/deploy.sh --check --version 0.1.0   # read-only: tools, files, image available, disk, what runs now
+bash scripts/deploy.sh --go --version 0.1.0      # back up state, pull, start, wait for /healthz; rolls back by itself on failure
+bash scripts/deploy.sh --rollback                # go back to the version that ran before the last --go
 ```
 
-The script can be re-run: merged PRs and existing releases are skipped, and it stops at the first problem (failed
-CI, a PR that can't be merged). It never deletes branches and doesn't change repository visibility. The v1.0.0 tag
-starts the `release` workflow, which builds and pushes the images above.
+- Before `--go` changes anything, it saves the `gateway-state` volume to `deploy/backups/state-<time>.tgz`.
+- If the new version doesn't answer `/healthz` with its version within two minutes, the previous version is started
+  again automatically, and the script stops with what to do next.
+- Restore a backup by hand: stop the gateway, then
+  `docker run --rm -v evidence-search_gateway-state:/state -v "$PWD/deploy/backups:/b" alpine sh -c 'rm -rf /state/* && tar xzf /b/state-<time>.tgz -C /state'`,
+  then start it again.
+- Upgrading from an older install keeps everything: research jobs, evidence and WARC files stay in the volume; GEO
+  runs are imported into the new SERP store the first time each set is used (their `runs.jsonl` files are kept); older
+  tool names keep working as aliases, so existing clients and connectors need no change. Set `RESEARCH_MCP_TOOLS=core`
+  once every MCP client uses the nine core tools.
 
 ## Remote MCP over OAuth 2.1
 

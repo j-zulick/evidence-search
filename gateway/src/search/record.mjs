@@ -6,7 +6,7 @@ import { urlKey, cleanUrl } from '../google-results.mjs';
 export const DEVICES = Object.freeze(['desktop', 'mobile', 'tablet']);
 export const SESSIONS = Object.freeze(['signed_out', 'signed_in']);
 
-// Engines that answer from the same index count once as independent agreement (SourceWatch handoff, Nov 26):
+// Engines that answer from the same index count once as independent agreement:
 // several routes to Google are one source, and DuckDuckGo, Yahoo and Ecosia web results come largely from Bing's index.
 const INDEX_FAMILY = { google: 'google', google_direct: 'google', google_api: 'google', startpage: 'google',
   bing: 'bing', duckduckgo: 'bing', duckduckgo_direct: 'bing', yahoo: 'bing', ecosia: 'bing' };

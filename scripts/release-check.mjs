@@ -22,7 +22,8 @@ const gw = JSON.parse(read('gateway/package.json')), app = JSON.parse(read('app/
 check(/>=\s*24/.test(gw.engines?.node || ''), 'gateway engines node >=24', 'gateway/package.json engines.node must be >=24');
 
 // 2. One version everywhere
-const top = /^## v(\d+\.\d+\.\d+)\b/m.exec(read('CHANGELOG.md'))?.[1];
+// CHANGELOG follows Keep a Changelog: the first entry under [Unreleased] is "## [X.Y.Z] - YYYY-MM-DD".
+const top = /^## \[(\d+\.\d+\.\d+(?:-rc\.\d+)?)\] - \d{4}-\d{2}-\d{2}$/m.exec(read('CHANGELOG.md'))?.[1];
 check(top && gw.version === top && app.version === top, `version ${top} (CHANGELOG, gateway, app)`,
   `versions differ: CHANGELOG ${top}, gateway ${gw.version}, app ${app.version}`);
 

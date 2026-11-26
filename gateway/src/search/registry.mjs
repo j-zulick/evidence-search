@@ -42,7 +42,7 @@ export class SearchRegistry {
     const settled = await Promise.all(runnable.map(p => Promise.resolve()
       .then(() => p.run(req, { signal, clientID, tags }))
       .then(r => ({ p, r }), e => ({ p, r: { status: e?.code || 'engine_failed', items: [] } }))));
-    // Every engine's outcome is kept, with one of the distinct states (SourceWatch handoff): results, zero_results (the engine
+    // Every engine's outcome is kept, with one of the distinct states: results, zero_results (the engine
     // answered and found nothing), failed, or not_asked (in left_out with the reason). One engine's answer never speaks for another.
     const engines = {};
     for (const { p, r } of settled) {

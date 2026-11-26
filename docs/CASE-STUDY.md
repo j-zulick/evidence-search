@@ -50,14 +50,11 @@ Running the system for real surfaced problems that unit tests didn't:
 | Live re-check of every citation in a saved report | 15 / 15 still present on the live page |
 | SSRF suite against the live stack | 50 attack cases, 0 content leaks, 0 blind hits |
 | Backup and restore drill (encrypted, isolated, network-less) | Passes; a restored gateway serves a saved passage |
-| Tests | 321 gateway, 8 app server, 14 browser (incl. WCAG 2.1 AA), 26 address policy, 7 monitor |
+| Tests | 502 gateway, 15 app server, browser checks incl. WCAG 2.1 AA, 26 address policy, 13 device and session |
 | Running cost | Small droplets; $0 per search; the model is optional and switchable (`MODEL_MODE`) |
 
 ## What's next
 
-- Publish the signer key fingerprint, so packages can be checked for identity as well as integrity. Packages
-  themselves ship in v0.4.
 - The published benchmark against GPT Researcher, Open Deep Research, deep-research and STORM: same model,
   fault-injected web, losses included.
-- Domain profiles on the same engine: vehicle listings (structured extraction with Crawlee) and company and role
-  research.
+- Measured device and signed-in differences across a fixed query set, with the conditions recorded for every capture.
