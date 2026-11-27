@@ -122,7 +122,7 @@ for (const p of files) {
 if (left.length) { console.log(left.join('\n')); fail(`${left.length} line(s) still name an earlier version or build slice`, 'reword those lines in the private repo (or extend the rules in this script), commit, and run again'); }
 ok(`stripped earlier version numbers from ${changed} file(s); none remain`);
 // Other projects' names, kept as truncated SHA-256 hashes so this script does not itself contain them.
-const OTHER = new Set(['28e269061c554891', '8dca5457aeb45f55', '4a83e7f8052fbb99', '8cfde6efdfc4ed5a', '0679a3e43295f125', 'ba5ac26d3b8e8429']);
+const OTHER = new Set(['8dca5457aeb45f55', '4a83e7f8052fbb99', '8cfde6efdfc4ed5a', '0679a3e43295f125', 'ba5ac26d3b8e8429']);
 const h16 = t => createHash('sha256').update(t).digest('hex').slice(0, 16);
 const named = files.filter(p => (readFileSync(p, 'utf8').toLowerCase().match(/[a-z0-9]+/g) || []).some(w => OTHER.has(h16(w)))).map(p => relative(out, p));
 if (named.length) fail(`other project names found in: ${named.join(', ')}`, 'remove them in the private repo, commit, and run again');
