@@ -57,9 +57,40 @@ export function classifySource(url, objective = '') {
 const ORDER = { primary: 0, reference: 1, unknown: 2, secondary: 3, low_value: 4 };
 
 // Reading order: source type first, then search rank (interleaving across queries is kept within each type).
+// Words that carry no topic ("vs", "for", "the") and so never count as a match.
+const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'what', 'which', 'when', 'where', 'how', 'does', 'are', 'was', 'were', 'vs', 'versus',
+  'near', 'about', 'into', 'your', 'you', 'our', 'can', 'its', 'not', 'any', 'all', 'www', 'com', 'org', 'net', 'html', 'htm', 'php', 'aspx', 'index']);
+const terms = text => String(text || '').toLowerCase().replace(/([a-z])-(\d)/g, '$1$2').split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !STOP.has(t));
+// How much of the query that found a page its title and address answer: the share of the query's words (numbers
+// aside) found there, so a page that matches only a year ("2021 - Wikipedia" for an F-150 question) scores 0.
+// null when the search gave no title, so the page keeps its old place.
+export function relevance(c) {
+  const q = c.discovery?.query, title = c.discovery?.title;
+  if (!q || !title) return null;
+  const words = [...new Set(terms(q))].filter(t => !/^\d+$/.test(t));
+  if (!words.length) return null;
+  let path = ''; try { const u = new URL(c.url); path = u.hostname + ' ' + decodeURIComponent(u.pathname); } catch {}
+  const have = new Set([...terms(title), ...terms(path)]);
+  return Math.round(words.filter(t => have.has(t)).length / words.length * 1000) / 1000;
+}
+const isHomepage = url => { try { const u = new URL(url); return (u.pathname === '/' || u.pathname === '') && !u.search; } catch { return false; } };
+const PER_HOST = 2;
+
+// Reading order. Pages whose title and address match the query come first (a home page or a page that matches only
+// a number drops back), then source type (primary first), then search rank. At most two pages per site are read
+// before every other site has had its turn, so one site's navigation pages cannot use the page budget.
 export function orderCandidates(candidates, objective) {
-  return candidates.map(c => ({ ...c, source_type: classifySource(c.url, objective) }))
-    .sort((a, b) => (ORDER[a.source_type.type] - ORDER[b.source_type.type]) || (a.discovery.rank - b.discovery.rank));
+  const scored = candidates.map(c => {
+    const rel = relevance(c);
+    const tier = rel === null ? 1 : Math.min(2, (rel >= 0.5 ? 0 : rel > 0 ? 1 : 2) + (isHomepage(c.url) ? 1 : 0));
+    return { ...c, source_type: classifySource(c.url, objective), relevance: rel, tier };
+  }).sort((a, b) => (a.tier - b.tier) || (ORDER[a.source_type.type] - ORDER[b.source_type.type]) || (a.discovery.rank - b.discovery.rank));
+  const perHost = new Map(), first = [], later = [];
+  for (const c of scored) {
+    const h = hostOf(c.url), n = perHost.get(h) || 0; perHost.set(h, n + 1);
+    (n < PER_HOST ? first : later).push(c);
+  }
+  return [...first, ...later].map(({ tier, ...c }) => c);
 }
 
 // Share of citations in a validated report that point to primary sources.

@@ -28,3 +28,8 @@ test('reader: ok, blocked, busy, timeout cooldown', async () => {
   for (let i = 0; i < 3; i++) await r.read('https://a.com/'); assert.equal((await r.read('https://a.com/')).outcome, 'cooldown');
   assert.equal((await new CamoufoxReader({ policy: p, fetchImpl: async () => { throw new TypeError('fetch failed'); } }).read('https://a.com/')).outcome, 'transport_error');
 });
+
+test('a site\'s "page unavailable" stub counts as blocked (live: Autotrader returned it as a complete page)', () => {
+  assert.ok(looksBlocked('We are sorry, this page is unavailable right now.', 'Autotrader - page unavailable', 200));
+  assert.ok(!looksBlocked('x'.repeat(3000) + ' the page unavailable message is explained here', 'How to fix errors', 200));
+});

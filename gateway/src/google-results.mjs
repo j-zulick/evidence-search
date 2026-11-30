@@ -14,7 +14,7 @@ import { dirname } from 'node:path';
 const GOOGLE_HOST = /^(www\.)?google\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/;
 const ANY_GOOGLE = /(^|\.)google\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$|(^|\.)googleusercontent\.com$|(^|\.)gstatic\.com$|(^|\.)googleapis\.com$/;
 const AD_HOST = /(^|\.)(googleadservices\.com|doubleclick\.net|googlesyndication\.com)$/;
-const TRACKING = /^(utm_[a-z0-9_]+|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|li_fat_id|mc_cid|mc_eid|_ga|_gl|srsltid|ved|ei|sca_esv|sca_upv|igshid|mkt_tok|oly_anon_id|oly_enc_id|vero_id|_hsenc|_hsmi|hsctatracking)$/i;
+const TRACKING = /^(utm_[a-z0-9_]+|msockid|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|li_fat_id|mc_cid|mc_eid|_ga|_gl|srsltid|ved|ei|sca_esv|sca_upv|igshid|mkt_tok|oly_anon_id|oly_enc_id|vero_id|_hsenc|_hsmi|hsctatracking)$/i;
 
 export function cleanUrl(href) {
   let u; try { u = new URL(href); } catch { return null; }
