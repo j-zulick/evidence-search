@@ -225,3 +225,16 @@ In the web app each grounded answer also counts against the per-user daily searc
 With Gemini 3 models, Google bills each search query the model decides to run, and one question can trigger several.
 `queries_used` is counted per answer (distinct non-empty queries) and capped per day. Check the Gemini API pricing page
 for current rates.
+
+## When the open engines come back weak
+
+Open engines can fail or answer off topic, most often from a datacenter address (rate limits, CAPTCHAs, or results
+that match one word of the query). For automatic searches, research jobs included, the gateway checks what came back:
+if the search failed, or fewer than three results share a word with the query in their title or address, it asks the
+fallback browser engines (`RESEARCH_BROWSER_FALLBACK_ENGINES`, default `google`).
+
+- Google's results lead the merged list, and the open engines' off-topic results are left out. The answer says so:
+  `routing.browser.fallback` gives the reason, how many on-topic results there were before, and how many were left out.
+- The free Google route allows about one search every 20 seconds. A rate-limited fallback is waited for once (up to
+  `RESEARCH_BROWSER_FALLBACK_WAIT_S`, default 25); if it still has nothing, the open results are returned unchanged.
+- A search that names its engines is never widened, and the daily Google limit still applies.

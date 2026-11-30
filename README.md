@@ -91,7 +91,7 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 | Check | Kind | Result |
 |---|---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 571 / 571 |
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 574 / 574 |
 | SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | Live stack | 0 content leaks, 0 blind hits |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | Labeled set | 97.9 % accuracy, 0 false "supported" |
 | The same scorer on harder, out-of-domain pairs (VitaminC) | Labeled set | 67 % |
@@ -120,7 +120,8 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
   mobile layout). It is off until `RESEARCH_GOOGLE_DIRECT_DEVICES` lists `mobile` and `tablet`.
 - **The open engines depend on how they treat your server's address.** In a live run from a datacenter server (30
   Nov 2026), Bing through SearXNG matched only one or two words of each query, Brave answered "too many requests" and
-  DuckDuckGo a CAPTCHA ([F-150 example](docs/examples/f150-sarasota/)). `status` shows each engine's state, and
+  DuckDuckGo a CAPTCHA ([F-150 example](docs/examples/f150-sarasota/)). `status` shows each engine's state. When
+  the open engines come back weak, automatic searches (research included) ask Google through the browser route, and
   research skips pages whose title shares no word with the query.
 - **Signed-in capture needs a dedicated Google account** and is off by default; Google's terms restrict automated
   searching, so volume stays low (20 a day by default).

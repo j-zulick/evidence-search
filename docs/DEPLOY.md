@@ -65,6 +65,35 @@ by hand (Actions › deploy › Run workflow, with `check` or `go`). It needs fi
 required reviewers there to approve each deploy with one click. Use a limited user in the `docker` group with its own
 key, never root. Without the secrets the job stops and names what's missing.
 
+## Deploying with Komodo (no terminal)
+
+[Komodo](https://komo.do) runs compose stacks on your servers from a web UI. The project's own live deployment runs
+this way: the stack was created once for 0.2.0, and every release after it went live by changing a version number in Komodo,
+with no SSH session.
+
+| Step | Where | What |
+|---|---|---|
+| Secrets | Settings › Variables | `SERPVET_SEARXNG_SECRET`, `SERPVET_OPENROUTER_API_KEY` as secret variables (write-only in the UI) |
+| Stack | Stacks › New Stack, UI defined | paste [`deploy/komodo/serpvet.stack.yaml`](../deploy/komodo/serpvet.stack.yaml) |
+| Environment | Stack › Environment | `SEARXNG_SECRET=[[SERPVET_SEARXNG_SECRET]]`, `OPENROUTER_API_KEY=[[SERPVET_OPENROUTER_API_KEY]]` |
+| Deploy | Stack › Deploy | Komodo pulls the public images and starts them; the gateway and app show **healthy** when `/healthz` answers |
+| Upgrade | edit the three image versions, Deploy | done when both read healthy and `status` reports the new version |
+| Roll back | put the previous versions back, Deploy | state stays in the `gateway-state` volume |
+
+How the pieces fit:
+
+- **Release on merge.** A merged release pull request is tagged by the `tag-on-merge` workflow once CI passes; the
+  `release` workflow builds and publishes the images. Komodo only ever pulls published, public images.
+- **Secrets stay in Komodo.** The compose file holds names (`${OPENROUTER_API_KEY:?…}`); Komodo fills them from secret
+  variables at deploy time. Nothing secret is in the repository, the stack file or a chat.
+- **One-off jobs as a second stack.** Benchmarks, SERP studies and score pushes run as run-once services in a
+  separate stack on the same Docker network (`serpvet_research`), each with a client token that has only the tools
+  it needs. Their output goes to a mounted folder; Komodo keeps the log.
+- **A second server over the private network.** An index you run yourself (YaCy) or a local model can sit on another
+  server in the same private network; the stack reaches it by private address, and its ports stay closed to the
+  internet.
+- **Least privilege.** Give the automation user Write on this one stack only, not on the server.
+
 ## Deploying a version on the server
 
 `scripts/deploy.sh` runs on the server, next to `deploy/`:
