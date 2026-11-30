@@ -38,6 +38,23 @@ Every look counts against the provider's daily cap (`RESEARCH_GOOGLE_*_DAILY_LIM
 SHA-256 of the exact API response (`raw_sha256`). These providers collect the data from Google themselves; read their
 terms. SerpApi is recommended when AI Overview citations matter.
 
+### Shopping blocks
+
+Product cards come back as `shopping: [{ position, title, price, extracted_price, source, url, rating, reviews,
+sponsored }]` (at most 20) and set `present.shopping`:
+
+- **SerpApi:** `shopping_results`, `inline_shopping_results` and `immersive_products`, merged in that order with
+  repeated cards dropped. **Serper:** its `shopping` array.
+- `price` is the text as shown; `extracted_price` is a number when the provider gives one or the text reads plainly
+  (`$1,249.99`), otherwise null. `source` is the merchant. `url` is the merchant's own page only; Google product pages
+  and unresolved redirects are null. `sponsored` is true only when the provider marks the card as paid.
+- The ads list stays a count (`ads.top`, `ads.bottom`), never records.
+- **Browser route:** presence only. A "Shopping" or "Products" heading inside the results marks the block as shown; its
+  cards are not read and are never counted as organic results.
+
+In a tracked set, each query records `shopping_shown`, the run summary counts `shopping_queries` and `shopping_share`,
+and the Markdown report mentions shopping only when at least one query showed it.
+
 ## Tracked sets
 For a **tracked set** (one target domain, up to 10 competitors, up to 50 queries, up to 20 target pages), each run:
 
@@ -73,6 +90,41 @@ a device column in the CSV. The headline numbers are for the first device listed
   release keeps its history. Runs from older releases are imported into the store once, the first time a set is used.
 - SERP features (AI Overview, People Also Ask) are looked up once per query, for the first device, because each look is
   a billed API call.
+
+## AI Overview audit
+
+`serp` with `action: "audit"` captures the AI Overview for a query now (or grades a saved one with `overview_id`) and
+checks every claim in it:
+
+1. **Capture.** The text, the cited links, the provider, the device and session, and the response hash go into the
+   SERP store, kept private to the client. The free browser route reads them from the page it already fetched; a
+   SerpApi key adds the references Google lists separately.
+2. **Claims.** The text is split into sentences (deterministic; no model).
+3. **Citation check.** Each cited page is read with the client's own reader, and the best-matching passage is found:
+   an exact match, or the 1-3 sentence window with the most of the claim's words. With the NLI scorer configured
+   (`RESEARCH_SUPPORT_NLI_URL`), its verdict replaces the word-overlap one.
+4. **Independent check.** A claim the cited pages don't support is searched again with Google and the cited sites left
+   out, and the top results are read and scored the same way.
+5. **Blind judge (optional).** With `RESEARCH_AIO_JUDGE_URL` and `RESEARCH_AIO_JUDGE_MODEL` (any OpenAI-compatible
+   endpoint, for example a non-Google model on OpenRouter), a model breaks borderline ties. It sees the claim and the
+   passage only, never that the claim came from Google.
+6. **Verdicts.** `supported_by_citation`, `supported_elsewhere_only`, `unsupported`, `contradicted` or `unchecked`, with
+   the passage that decided it. Per overview: citation fidelity (claims supported by a page it cites, out of claims
+   checked) and support rate (also counting independent support).
+
+The evaluator reads captures through a read-only view, so it cannot change what it grades. `action: "audit_report"`
+shows every evaluation for a query over time. Audits are capped (`RESEARCH_AIO_AUDIT_DAILY_LIMIT`, default 30 a day)
+because each one reads pages and searches. Word overlap and NLI are signals: read any claim marked contradicted or
+unsupported before quoting the audit.
+
+**In the web app.** The app's **AI Overview audit** tab runs the same audit for a signed-in user: enter a query, then
+**Run new audit** (one search against that user's daily limit) or **Open past audits** (free; newest first). It shows
+the claims, citation fidelity and support rate, a claims table with each verdict written out, the deciding source URL
+and a short quote, and the method line. The tab works only when the app's gateway client is granted `serp`
+(`scripts/setup.sh` includes it for new installs; add it to an existing `web-app` client in `deploy/clients.json` and restart the gateway);
+otherwise it says audits are not enabled. A GEO set's Markdown report adds an "AI Overview audits" section for any
+tracked query with saved audits: latest capture, citation fidelity, support rate, and the `serp` `audit_report` call
+that opens the full audit.
 
 ## Using it
 ```bash

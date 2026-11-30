@@ -1,0 +1,14 @@
+{
+  "meta": { "trace": "synthetic-trace", "node": "test", "ms": 42 },
+  "data": {
+    "search": [
+      { "url": "https://www.brightkettle.example/guide", "title": "  Gooseneck kettle   guide ", "snippet": "Kept out of storage.", "time": "2026-10-01T00:00:00Z", "props": { "x": 1 } },
+      { "url": "https://reviews.example/kettles", "title": "Best kettles", "snippet": "Also dropped." },
+      { "url": "javascript:alert(1)", "title": "Not a page" },
+      { "url": "https://www.brightkettle.example/guide", "title": "Duplicate" },
+      { "url": "https://potline.example/slim", "title": "" }
+    ],
+    "adjacent_question": [ { "url": "https://qa.example/q", "title": "Which kettle is quietest?", "props": { "question": "Which kettle is quietest?" } } ],
+    "related_search": [ { "url": "https://kagi.com/search?q=silent+kettle", "title": "silent kettle" } ]
+  }
+}

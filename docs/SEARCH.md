@@ -60,24 +60,9 @@ Google changes its results-page markup without notice. If results ever include a
 
 `node services/camoufox-reader/check_serp_js.mjs` runs the in-browser fallback extractor on the same fixture.
 
-## Your own index: YaCy
-
-[YaCy](https://yacy.net) is a search engine you run yourself, with its own crawler and its own index. It is not a
-front end for Google or Bing, so its results are an independent source: a page it finds counts as one more index that
-agrees, not as a copy of another engine's ranking.
-
-It is optional and off by default. To add it:
-
-1. Run a YaCy instance on a private network and keep it private (Robinson mode, index sharing off).
-2. In `deploy/searxng/settings.yml`, set the `yacy` engine's `base_url` to that instance and `disabled: false`.
-3. Add `yacy` to `RESEARCH_ENGINES` in `deploy/.env`, then restart SearXNG and the gateway.
-
-`search_mode: local` asks only your index. Its results depend on what it has crawled: seed it with sites you care
-about, for example a list of small independent sites, and expect few results until the index fills.
-
 ## Devices and signed-in results
 
-One `search` call takes `device` (`desktop`, `mobile`, `tablet`) and `session` (`signed_out`, `signed_in`). Every
+One `search` call takes `device` (`desktop`, `mobile`, `tablet`) and `session` (`signed_out`, `signed_in`, or `signed_in_unpersonalized`: the signed-in account with Google's personalisation switched off for that search). Every
 result carries the conditions it was captured under, and every engine says how it produced them.
 
 - **Mobile and tablet** come from the free browser route (Firefox for Android user agent and viewport; turn it on with
@@ -94,6 +79,69 @@ result carries the conditions it was captured under, and every engine says how i
   sits with that account, which is why volume stays low.
 - **Comparing:** saved searches live in the SERP store, so the latest desktop, mobile, signed-in and signed-out results
   for a query can be put side by side (rank per page, spread, overlap).
+
+## Lenses, domain rules and other refinements
+
+Free versions of the refinements paid search engines offer, applied by `search` after the engines' lists are merged:
+
+- **Lenses:** `lens: { sites_in, sites_out, keywords_in, keywords_out, filetype }` becomes query operators for engines
+  that honour them and is enforced on every result afterwards. Save one with `save_lens: "name"` and reuse it with
+  `lens: "name"`.
+- **Domain rules:** `rules: { block, lower, raise, pin, rewrite }`, where `rewrite` maps one host to another (for
+  example a mobile host to the main one). `save_rules: true` makes them the client's default for every search with
+  `engines` set.
+- **Listicles:** pages whose titles read like "Top 10 ..." get the `listicle` segment; `listicles: "group"` moves them
+  into their own block and `"hide"` drops them.
+- **Small web:** with `RESEARCH_SMALLWEB_FILE` pointing at a list of feed or site URLs (for example the MIT-licensed
+  `smallweb.txt` from github.com/kagisearch/smallweb), pages from those hosts get the `small_web` segment.
+  `bash ops/fetch-smallweb.sh [SOURCE_URL] [OUT_FILE]` fetches that list (or another one), keeps one lowercase host per
+  line and replaces `OUT_FILE` (default `deploy/smallweb.txt`) atomically; it refuses an empty list. Restart the gateway
+  after pointing `RESEARCH_SMALLWEB_FILE` at the new file.
+- **Ad/tracker-heavy sites:** `penalize_trackers: true` moves results from sites that loaded 5 or more distinct known
+  ad/tracker hosts (a short built-in list: ad servers, analytics, tag managers, social pixels) to the end of the list,
+  marked `penalty: "trackers"`; pinned and raised sites are exempt. The signal comes from the gateway's own reads: when
+  `read`, `search_and_read`, an AI Overview audit or a tracked-page check reads a page over plain HTTP, the third-party
+  hosts in its `<script>`, `<iframe>`, `<img>` and preload/prefetch links are matched against the list and the count is
+  kept per domain in the SERP store (latest reading only; no client, URL or query is stored). Sites never read are not
+  penalised, and scripts added at run time are not seen. `tracker_signals` in the answer says whether the store was
+  available. The signals are shared by all clients on a server (no client, URL or query is kept); `RESEARCH_TRACKER_SIGNALS=false` turns recording off.
+- **Archive links:** `archive: true` adds a Wayback Machine link to each result (a link; the copy may not exist).
+- **Marginalia:** `RESEARCH_MARGINALIA_ENABLED=true` adds the Marginalia Search index as an engine (the shared
+  `public` key is rate-limited; set `RESEARCH_MARGINALIA_KEY` for your own). Its data is CC-BY-NC-SA 4.0 unless agreed
+  otherwise, which is why it is off by default.
+
+Keyword lists for tracked sets come in through `track` with `action: "keywords"`: plain text, CSV or TSV, including
+Ahrefs and Semrush exports. Metrics the file has are kept (volume, difficulty, CPC, parent topic, traffic potential,
+intent); missing ones stay empty, and the queries to run are deduplicated.
+
+## Your own index: YaCy
+
+[YaCy](https://yacy.net) is a search engine you run yourself, with its own crawler and its own index. It is not a
+front end for Google or Bing, so its results are an independent source: a page it finds counts as one more index that
+agrees, not as a copy of another engine's ranking.
+
+It is optional and off by default. To add it:
+
+1. Run a YaCy instance on a private network and keep it private (Robinson mode, index sharing off).
+2. In `deploy/searxng/settings.yml`, set the `yacy` engine's `base_url` to that instance and `disabled: false`.
+3. Add `yacy` to `RESEARCH_ENGINES` in `deploy/.env`, then restart SearXNG and the gateway.
+
+`search_mode: local` asks only your index. Its results depend on what it has crawled: seed it with sites you care
+about, for example a list of small independent sites, and expect few results until the index fills.
+
+## Kagi (optional, paid)
+
+With `RESEARCH_KAGI_API_KEY_FILE` (preferred) or `RESEARCH_KAGI_API_KEY` set, Kagi's Search API (v1, `POST
+https://kagi.com/api/v1/search`) is added as a paid engine named `kagi`. It runs only when `engines` is `"all"` or
+names `kagi`; `engines: "free"` (the default) never asks it. Without a key it is not registered at all.
+
+- **Cap:** `RESEARCH_KAGI_DAILY_LIMIT` (default 100, 0 to 10000) is persisted across restarts. Over the cap the
+  engine reports `daily_limit`.
+- **Errors:** a rejected key (401/403) reports `auth_failed` and stops further Kagi calls until the gateway restarts;
+  429 reports `rate_limited` (Kagi uses it for both rate and usage limits).
+- **Storage:** Kagi's terms on keeping API results are unconfirmed, so only each result's URL, title and rank are
+  kept; snippets, dates and Kagi's extra blocks (related questions, direct answers, news and so on) are dropped.
+- `research_status` shows `kagi: { enabled, used_today, daily_limit }`; the key never appears in any response.
 
 ## Sharing: per-client and per-user limits
 

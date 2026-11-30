@@ -15,7 +15,8 @@
   on each engine, how many independent indexes agree, and the conditions it was captured under: device (desktop,
   mobile, tablet), location, language, and signed-in or signed-out.
 - **SERPs as data:** capture the same query on several devices and sessions, save every capture, and compare them
-  side by side; read the AI Overview, its cited sources and People Also Ask; track a site's visibility over time.
+  side by side; read the AI Overview, its cited sources and People Also Ask, and grade every AI Overview claim against
+  the pages it cites and against independent sources; track a site's visibility over time.
 - **Research with proof:** ask a question; every claim quotes a saved, SHA-256-hashed WARC copy of its source, and
   `verify` re-checks the quote against the saved and live page, even weeks later.
 - **For other projects:** one token per project, nine tools over MCP or HTTP, and a Tavily-compatible `/search`
@@ -62,14 +63,14 @@ and the re-check badges. It is a recording of a real run, so it needs no network
 
 | Tool | What it does |
 |---|---|
-| `search` | Google and the open web in one list. Filters for time, site, excluded sites and file type. |
-| `serp` | Capture, compare and look back at results pages by device and session; AI Overview and SERP features. |
+| `search` | Google and the open web in one list. Filters for time, site, excluded sites and file type; lenses, domain rules, listicle grouping and archive links. |
+| `serp` | Capture, compare and look back at results pages by device and session; AI Overview and SERP features; AI Overview audit. |
 | `read` | Clean text of any page, PDF or image, saved as evidence. |
 | `research` | A cited answer: every claim quotes a saved page. |
 | `export` | The answer as Markdown, JSON, Word, or a signed evidence package anyone can verify offline. |
 | `verify` | Is the quote still on the saved and live page, and does it support the claim? |
 | `crawl` | Crawl a site, map its pages, or read its listings. |
-| `track` | Search visibility over time for a site and its competitors; page-change checks. |
+| `track` | Search visibility over time for a site and its competitors; keyword-list import; page-change checks. |
 | `status` | What's working right now. |
 
 Claude, ChatGPT, Cursor, n8n or any MCP client can call the same 9 tools. The 26 older tool names from earlier
@@ -90,7 +91,7 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 | Check | Kind | Result |
 |---|---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 507 / 507 |
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 559 / 559 |
 | SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | Live stack | 0 content leaks, 0 blind hits |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | Labeled set | 97.9 % accuracy, 0 false "supported" |
 | The same scorer on harder, out-of-domain pairs (VitaminC) | Labeled set | 67 % |
@@ -102,7 +103,8 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
 
 [Quickstart for other projects](docs/QUICKSTART.md) · [Search, SERPs, devices and signed-in results](docs/SEARCH.md) ·
 [Search visibility tracking](docs/GEO.md) · [Evidence format](docs/EVIDENCE.md) · [Deploy, remote MCP and models](docs/DEPLOY.md) ·
-[Architecture and design decisions](docs/ARCHITECTURE.md) · [Evaluations](docs/EVALS.md) · [Case study](docs/CASE-STUDY.md)
+[Architecture and design decisions](docs/ARCHITECTURE.md) · [Evaluations](docs/EVALS.md) · [Case study](docs/CASE-STUDY.md) ·
+[Example: advance one account, hold another](docs/examples/account-signals/)
 
 ## Limitations
 

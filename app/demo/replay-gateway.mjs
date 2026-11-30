@@ -40,8 +40,24 @@ function replaySimple(args) {
     left_out: args.sources === 'open' ? {} : c.google.left_out, results: rows };
 }
 
+// AI Overview audit page: a synthetic, offline audit (fictional brands, .example domains) for any query.
+function syntheticAudit(query, id, capturedAt) {
+  const claims = [
+    { claim: 'Gooseneck kettles pour slowly and precisely, which suits pour-over coffee.', verdict: 'supported_by_citation', citation: { url: 'https://coffee.example/guide', verdict: 'supported', method: 'exact', overlap: 1, quote: 'Gooseneck kettles pour slowly and precisely, which suits pour-over coffee.' }, elsewhere: null },
+    { claim: 'Most electric models hold a set temperature for about 30 minutes.', verdict: 'supported_elsewhere_only', citation: { url: 'https://brightkettle.example/pro', verdict: 'partial', method: 'overlap', overlap: 0.5, quote: 'It holds temperature for 60 minutes.' }, elsewhere: { url: 'https://hold.example/review', verdict: 'supported', method: 'overlap', overlap: 0.83, quote: 'In our tests, most electric models hold a set temperature for about 30 minutes before switching off.' } },
+    { claim: 'The Brightkettle Pro boils a full litre in under two minutes.', verdict: 'supported_by_citation', citation: { url: 'https://brightkettle.example/pro', verdict: 'supported', method: 'exact', overlap: 1, quote: 'The Brightkettle Pro boils a full litre in under two minutes.' }, elsewhere: null },
+    { claim: 'Stovetop kettles never need descaling at all.', verdict: 'contradicted', citation: null, elsewhere: { url: 'https://scale.example/care', verdict: 'contradicted', method: 'nli', overlap: 0.6, quote: 'Every kettle collects limescale; stovetop kettles need descaling too.' } },
+  ];
+  if (/[<>]/.test(query)) for (const c of claims) { c.claim = query + ' ' + c.claim; for (const r of [c.citation, c.elsewhere]) if (r) { r.quote = query; r.url = c.verdict === 'contradicted' ? 'javascript:alert(1)' : r.url; } }
+  return { status: 'ok', evaluation_id: id, overview_id: id, query, captured_at: capturedAt, evaluated_at: capturedAt, provider: 'browser', device: 'desktop', session: 'signed_out',
+    method: 'split:sentences match:exact+overlap independent:search_excluding_google_and_cited',
+    summary: { claims: 4, checked: 4, supported_by_citation: 2, supported_elsewhere_only: 1, unsupported: 0, contradicted: 1, unchecked: 0, citation_fidelity: 0.5, support_rate: 0.75, cited_pages_read: 2, cited_pages: 2, cited_domains: ['coffee.example', 'brightkettle.example'] }, claims };
+}
+
 export function replayGateway({ stepMs = 450 } = {}) {
   const started = new Map();
+  const audits = new Map([['best gooseneck kettle', [{ ...syntheticAudit('best gooseneck kettle', 1, '2026-11-20T09:00:00.000Z'), summary: { ...syntheticAudit('', 1, '').summary, supported_by_citation: 1, supported_elsewhere_only: 1, unsupported: 1, citation_fidelity: 0.25, support_rate: 0.5 } }]]]);
+  let auditSeq = 1;
   const timeline = [
     { kind: 'planned', data: { planner: 'local', queries: [report.objective] } },
     { kind: 'search', data: { round: 1, query: report.objective, status: 'ok', results: 10 } },
@@ -54,6 +70,14 @@ export function replayGateway({ stepMs = 450 } = {}) {
       // search page: a fixed, offline comparison built from the example's own sources (no network).
       if (tool === 'search') return replaySimple(args);
       if (tool === 'compare_search' || tool === 'google_search' || tool === 'research_search') return replaySearch(tool, args);
+      if (tool === 'serp' && args.action === 'audit') {
+        const k = args.query.trim().toLowerCase(), a = syntheticAudit(args.query, ++auditSeq, new Date().toISOString());
+        audits.set(k, [a, ...(audits.get(k) || [])]); return a;
+      }
+      if (tool === 'serp' && args.action === 'audit_report') {
+        const evs = (audits.get(args.query.trim().toLowerCase()) || []).map(({ status: _s, evaluation_id, ...e }) => ({ id: evaluation_id, ...e }));
+        return evs.length ? { status: 'ok', format: 'json', evaluations: evs } : { status: 'no_evaluations', error: true };
+      }
       if (tool === 'research_start') { started.set(JOB_ID, Date.now()); return { status: 'ok', job_id: JOB_ID, state: 'queued', created: true }; }
       if (args?.job_id && args.job_id !== JOB_ID) return { status: 'not_found', error: true };
       if (tool === 'research_progress') {

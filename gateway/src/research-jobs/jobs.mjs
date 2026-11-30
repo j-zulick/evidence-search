@@ -19,6 +19,7 @@ import { canonicalJSON, reportHash, verifyReport, safeExportName, toMarkdown, to
 import { buildPackage } from '../citations/package.mjs';
 import { writeTar } from '../citations/tar.mjs';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { guardPolicy, createPageGuard, guardForModel, sealGuardRecord, guardSummary, guardReason } from '../read/pagevet-guard.mjs';
 
 export const DEFAULT_BUDGETS = Object.freeze({ max_seconds: 300, max_searches: 30, max_pages: 20, max_chars_per_page: 8000 });
 export const AGENT_TOOLS = Object.freeze(['plan_research', 'research_search', 'read_page']);
@@ -136,12 +137,15 @@ Signer key fingerprint (SHA-256 of the SPKI DER): ${fp}
 Compare it with the fingerprint the publisher announces; the key inside the package only proves integrity, not identity.
 `;
 
-export function createResearchJobs({ env = process.env, call, store, fetchImpl = fetch, now = Date.now, stateDir, modelSummary = null, waybackSleep } = {}) {
+export function createResearchJobs({ env = process.env, call, store, fetchImpl = fetch, now = Date.now, stateDir, modelSummary = null, waybackSleep, pageGuard } = {}) {
   const root = join(stateDir || env.RESEARCH_STATE_DIR || './state', 'research-jobs');
   // Lazy: the store (and startup recovery) is created on first use or by init(), never at import/construction.
   let db = store || null, recovered = null;
   const S = () => { if (!db) db = new SqliteJobStore(join(root, 'jobs.db'), { now }); if (recovered === null) recovered = db.recover(); return db; };
   const synth = synthesisPolicy(env);
+  // PageVet guard: the synthesis model reads the guard's cleaned text, never the raw page (platform passes its guard;
+  // standalone use builds one from env). Off unless RESEARCH_PAGEVET_URL is set.
+  const guard = pageGuard !== undefined ? pageGuard : createPageGuard(guardPolicy(env), { fetchImpl });
   const warcOn = env.RESEARCH_WARC !== 'off';
   // Skip WARC capture when free disk drops below this fraction (default 15 %; 0 disables the guard).
   const warcMinFree = Math.min(1, Math.max(0, Number(env.RESEARCH_WARC_MIN_FREE ?? 0.15) || 0));
@@ -169,6 +173,31 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
   const preferPrimary = env.RESEARCH_SOURCE_PREFERENCE !== 'off';
   const active = new Map();   // job id -> AbortController (this process only)
   const settled = new Set();
+
+  // Guard one read_page answer for the model. Returns { page, record }: page is the answer with the guard's cleaned text
+  // (or, with required=false and the guard down, the text as read), or a failure ({ status: guard_blocked |
+  // guard_unavailable }) that keeps the page out of synthesis. The raw bytes stay for the WARC `response` record.
+  async function guardPage(url, page, fetchedAt, signal) {
+    const g = await guardForModel(guard, { url, page, fetchedAt, now: () => new Date(now()) }, signal);
+    if (!g.keep) return { record: g.record, page: { status: g.record.status === 'blocked' ? 'guard_blocked' : 'guard_unavailable' } };
+    if (g.record.status !== 'ok') return { record: g.record, page };
+    // The guard cleaned the whole page from the server's bytes, so coverage follows the cleaned text; from rendered
+    // text it can be no more complete than what was read.
+    const fromRaw = g.record.input !== 'rendered_text';
+    const text = String(g.text ?? '');
+    return { record: g.record, page: { ...page, text, ...(fromRaw ? { next_char: null, full_length: text.length } : {}) } };
+  }
+  // Live re-reads (verify_citation check_live, page_changes) compare like with like: a source saved through the guard
+  // is compared with the live page through the guard too.
+  async function readLive(clientID, ev, url, maxChars) {
+    const guarded = guard && ev.guard?.status === 'ok';
+    const r = await call(clientID, 'read_page', { url, max_chars: maxChars, ...(guarded ? { include_raw: true } : {}) }, AbortSignal.timeout(60000));
+    if (!guarded || r?.status !== 'ok') return r;
+    const g = await guardPage(url, r, new Date(now()).toISOString(), AbortSignal.timeout(60000));
+    if (g.page.status !== 'ok' || g.record.status !== 'ok') return { status: g.record.status === 'blocked' ? 'guard_blocked' : 'guard_unavailable' };
+    const { raw: _raw, ...rest } = g.page;
+    return rest;
+  }
 
   async function synthesize(objective, evidence, signal, usage) {
     if (!synth) return { draft: null, note: 'synthesis_unavailable:no_provider' };
@@ -202,7 +231,7 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
       uncertainty: validated?.uncertainty ?? null,
       sources: evidence.map(e => ({ source_id: e.source_id, source_type: classifySource(e.urls.final || e.urls.requested, job.input.objective), title: e.title, url: e.urls.final || e.urls.requested, requested_url: e.urls.requested,
         coverage: e.coverage, failure: e.failure, captured_at: e.times.captured_at, published_at: e.times.published_at,
-        discovery: e.discovery, renderer: e.backend.renderer, cleaned_utf8_sha256: e.hashes.cleaned_utf8_sha256, warc_sha256: e.archive?.warc_sha256 ?? null })),
+        discovery: e.discovery, renderer: e.backend.renderer, cleaned_utf8_sha256: e.hashes.cleaned_utf8_sha256, warc_sha256: e.archive?.warc_sha256 ?? null, ...(e.guard ? { guard: guardSummary(e.guard) } : {}) })),
       failures, limitations,
     };
     report.source_quality = citationQuality(report.findings, report.sources);
@@ -247,12 +276,24 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
       else candidates.sort((a, b2) => a.discovery.rank - b2.discovery.rank);
       for (const c of candidates) {
         let page;
-        try { page = await gate.use('read_page', { url: c.url, max_chars: b.max_chars_per_page, ...(warcOn ? { include_raw: true } : {}) }); }
+        try { page = await gate.use('read_page', { url: c.url, max_chars: b.max_chars_per_page, ...(warcOn || guard ? { include_raw: true } : {}) }); }
         catch (e) { if (stop(e) || controller.signal.aborted) return; failures.push({ stage: 'read', target: c.url, status: e.code || 'read_failed' }); continue; }
         if (page?.status === 'cancelled' || controller.signal.aborted) return;
-        const rec = buildEvidence({ sourceId: 'S' + (++sid), requestedUrl: c.url, page, discovery: c.discovery, capturedAt: new Date(now()).toISOString(), maxChars: b.max_chars_per_page });
+        const capturedAt = new Date(now()).toISOString();
+        let guarded = null;
+        if (guard && page?.status === 'ok') {
+          guarded = await guardPage(c.url, page, capturedAt, controller.signal);
+          if (controller.signal.aborted) return;
+          page = guarded.page;
+        }
+        const rec = buildEvidence({ sourceId: 'S' + (++sid), requestedUrl: c.url, page, discovery: c.discovery, capturedAt, maxChars: b.max_chars_per_page });
+        if (guarded) { rec.guard = sealGuardRecord(guarded.record, rec.text || null); if (rec.text) rec.hashes.model_text_sha256 = rec.guard.model_text_sha256; }
         usage.chars += rec.text.length; archiveEvidence(job.id, rec, warnings, page?.raw); evidence.push(rec); S().putEvidence(job.id, rec); save();
-        if (rec.failure) failures.push({ stage: 'read', target: c.url, status: rec.failure });
+        if (rec.guard && ['guard_blocked', 'guard_unavailable'].includes(rec.failure)) {
+          const why = guardReason(rec.guard);
+          failures.push({ stage: 'guard', target: c.url, status: why.status, reason: why.reason, findings: why.findings });
+          S().event(job.id, 'guard', { source_id: rec.source_id, url: c.url, status: rec.guard.status, findings: rec.guard.findings });
+        } else if (rec.failure) failures.push({ stage: 'read', target: c.url, status: rec.failure });
         S().event(job.id, 'read', { source_id: rec.source_id, url: c.url, coverage: rec.coverage, chars: rec.text.length });
       }
     }
@@ -375,20 +416,22 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
       const citation = { source_id: ev.source_id, quote: args.quote, locators: loc || { utf16: [-1, -1] }, url: ev.urls.final || ev.urls.requested };
       const p = warcPath(job.id, ev.source_id); const warc = existsSync(p) ? readFileSync(p) : null;
       const fetchLive = !args.check_live ? null : async url => {
-        const r = await call(clientID, 'read_page', { url, max_chars: Math.min(12000, Math.max(100, ev.text.length)) }, AbortSignal.timeout(60000));
+        const r = await readLive(clientID, ev, url, Math.min(12000, Math.max(100, ev.text.length)));
         const http = r?.coverage?.http_status ?? r?.http_status ?? null;
         if (http === 404 || http === 410) return { status: 'not_found' };
         if (r?.status === 'ok') return { status: 'ok', text: String(r.text || '').slice(0, ev.text.length) };
         return { status: /block/.test(String(r?.status)) || r?.coverage?.blocked ? 'blocked' : 'error' };
       };
-      const result = await verifyCitation({ claim: args.claim || '', citation, evidence: ev, warc, fetchLive, scoreSupport: support && String(args.claim || '').trim() ? support.scorer : null, now: () => new Date(now()).toISOString() });
+      // With the guard required, a source that was not guarded (saved earlier, or while the guard was off) is not sent to the scorer.
+      const scorerAllowed = !(guard?.policy.required && ev.guard?.status !== 'ok');
+      const result = await verifyCitation({ claim: args.claim || '', citation, evidence: ev, warc, fetchLive, scoreSupport: support && scorerAllowed && String(args.claim || '').trim() ? support.scorer : null, now: () => new Date(now()).toISOString() });
       return { status: 'ok', job_id: job.id, archived: Boolean(warc), ...result };
     }
     if (name === 'page_changes') {
       const ev = S().evidence(job.id).find(e => e.source_id === args.source_id);
       if (!ev || !ev.text) return { status: 'source_not_found', error: true };
       const url = ev.urls.final || ev.urls.requested;
-      const r = await call(clientID, 'read_page', { url, max_chars: 12000 }, AbortSignal.timeout(60000));
+      const r = await readLive(clientID, ev, url, 12000);
       const base = { status: 'ok', job_id: job.id, source_id: ev.source_id, url, captured_at: ev.times.captured_at, checked_at: new Date(now()).toISOString(), saved_sha256: ev.hashes.cleaned_utf8_sha256 };
       if (r?.status !== 'ok') {
         const http = r?.coverage?.http_status ?? r?.http_status ?? null;
@@ -400,7 +443,7 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
       const dropLast = t => { const i = t.search(/\n\s*\n(?:(?!\n\s*\n)[^])*$/); return i > 0 ? t.slice(0, i) : t; };
       const live = cut ? dropLast(String(r.text || '').slice(0, ev.text.length)) : String(r.text || '');
       const d = diffText(cut ? dropLast(ev.text) : ev.text, live);
-      return { ...base, change: d.status, similarity: d.similarity, counts: d.counts, added: d.added, removed: d.removed, truncated: d.truncated, live_sha256: sha(live) };
+      return { ...base, ...(guard && ev.guard?.status === 'ok' ? { compared: 'guarded_text' } : {}), change: d.status, similarity: d.similarity, counts: d.counts, added: d.added, removed: d.removed, truncated: d.truncated, live_sha256: sha(live) };
     }
     if (name === 'research_cancel') {
       const j = S().requestCancel(job.id); active.get(job.id)?.abort(Object.assign(Error('cancelled'), { code: 'cancelled' }));

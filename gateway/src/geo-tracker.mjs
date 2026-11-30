@@ -27,7 +27,7 @@ export const geoSetShape = z => z.object({
   language: z.string().regex(/^[a-z]{2}$/).default('en'),
   // each query runs once per device, under one session and an optional market.
   devices: z.array(z.enum(['desktop', 'mobile', 'tablet'])).min(1).max(3).default(['desktop']),
-  session: z.enum(['signed_out', 'signed_in']).default('signed_out'),
+  session: z.enum(['signed_out', 'signed_in', 'signed_in_unpersonalized']).default('signed_out'),
   location: z.string().trim().min(2).max(80).optional(),
 }).strict();
 
@@ -74,7 +74,8 @@ export function serpOf(r, set) {
     ai_overview_cited_domains: aio.cited_domains.slice(0, 8).map(d => d.domain),
     featured_snippet_owner: last.featured_snippet?.domain ?? null, target_owns_snippet: r.target?.featured_snippet_owner ?? null,
     paa_questions: last.people_also_ask.map(q => q.question).slice(0, 8), target_paa_answers: r.target?.paa_answers_owned ?? 0,
-    features: Object.entries(last.present).filter(([, v]) => v).map(([k]) => k), raw_sha256: last.raw_sha256 };
+    features: Object.entries(last.present).filter(([, v]) => v).map(([k]) => k),
+    shopping_shown: Boolean(last.present.shopping || r.summary.feature_rates?.shopping > 0), raw_sha256: last.raw_sha256 };
 }
 
 // Pure: AI Overview and SERP-feature totals for one run.
@@ -91,6 +92,7 @@ export function summarizeSerp(queries, set) {
     target_citation_share: rate(listed.filter(q => q.serp.target_cited_samples > 0).length, listed.length),
     competitors: Object.fromEntries(set.competitors.map(c => [c, { cited_queries: listed.filter(q => q.serp.competitors_cited[c]).length, citation_share: rate(listed.filter(q => q.serp.competitors_cited[c]).length, listed.length) }])),
     segments, snippets_owned: ok.filter(q => q.serp.target_owns_snippet).length, paa_answers_owned: ok.reduce((n, q) => n + (q.serp.target_paa_answers || 0), 0),
+    shopping_queries: ok.filter(q => q.serp.shopping_shown).length, shopping_share: rate(ok.filter(q => q.serp.shopping_shown).length, ok.length),
   };
 }
 
@@ -162,6 +164,17 @@ export class GeoTracker {
     return { status: record.summary.queries_ok ? (record.summary.queries_failed ? 'partial' : 'ok') : 'failed', ...record, previous_run_at: previous?.run_at ?? null };
   }
 
+  // Saved AI Overview evaluations for each tracked query (newest first from the store); [] without a store.
+  #audits(clientID, set) {
+    const st = this.store; if (!st?.evaluations) return [];
+    const out = [];
+    for (const q of [...new Set(set.queries.map(x => x.query))]) {
+      let evs = []; try { evs = st.evaluations(clientID, { query: q, limit: 50 }); } catch { evs = []; }
+      if (evs.length) out.push({ query: q, latest: evs[0], count: evs.length });
+    }
+    return out;
+  }
+
   report(clientID, { name, format = 'markdown', runs = 10 }) {
     const dir = this.#dir(clientID, name);
     const all = this.#runs(dir, clientID, name); if (!all.length) return { status: 'geo_no_runs', error: true };
@@ -195,13 +208,20 @@ export class GeoTracker {
       lines.push('', '## AI Overviews and SERP features', '',
         `AI Overview shown for ${sp.ai_overview_queries} of ${sp.queries_checked} queries (${pct(sp.ai_overview_share)}). ${set.target_domain} cited in ${sp.target_cited_queries} of the AI Overviews that listed sources (${pct(sp.target_citation_share)}).` +
         (set.competitors.length ? ' ' + set.competitors.map(c => `${c}: ${pct(sp.competitors[c]?.citation_share)}`).join(', ') + '.' : ''),
-        `Featured snippets owned: ${sp.snippets_owned}. People Also Ask answers owned: ${sp.paa_answers_owned}.`, '',
+        `Featured snippets owned: ${sp.snippets_owned}. People Also Ask answers owned: ${sp.paa_answers_owned}.` +
+        (sp.shopping_queries > 0 ? ` Shopping results shown for ${sp.shopping_queries} of ${sp.queries_checked} queries (${pct(sp.shopping_share)}).` : ''), '',
         '| Run | AI Overview share | Target citation share |', '|---|---|---|',
         ...recent.filter(r => r.summary.serp).map(r => `| ${r.run_at.slice(0, 16).replace('T', ' ')} | ${pct(r.summary.serp.ai_overview_share)} | ${pct(r.summary.serp.target_citation_share)} |`),
         '', '| Query | Segment | AI Overview cites | Snippet | PAA answers owned | Features |', '|---|---|---|---|---|---|',
         ...last.queries.map(q => q.serp?.status !== 'ok' ? `| ${q.query.replace(/\|/g, '\\|')} | ${q.serp?.status ?? '–'} | | | | |` :
           `| ${q.query.replace(/\|/g, '\\|')} | ${SEG[q.serp.ai_overview_segment] || '–'}${q.serp.samples > 1 ? ` (${pct(q.serp.ai_overview_trigger_rate)} of ${q.serp.samples} looks)` : ''} | ${q.serp.ai_overview_cited_domains.slice(0, 4).join(', ') || '–'} | ${q.serp.featured_snippet_owner || '–'} | ${q.serp.target_paa_answers} | ${q.serp.features.join(', ') || 'organic only'} |`));
     }
+    // AI Overview audits (serp action audit) saved for the set's queries: latest per query, and how to open the full report.
+    const audits = this.#audits(clientID, set);
+    if (audits.length) lines.push('', '## AI Overview audits', '',
+      'Claims in the AI Overview graded against the pages it cites and against independent sources. Open the full audit with the `serp` tool, `action: "audit_report"` and the query.', '',
+      '| Query | Latest captured | Audits | Claims | Citation fidelity | Support rate | Open with |', '|---|---|---|---|---|---|---|',
+      ...audits.map(a => `| ${a.query.replace(/\|/g, '\\|')} | ${a.latest.captured_at.slice(0, 16).replace('T', ' ')} | ${a.count}${a.count >= 50 ? '+' : ''} | ${a.latest.summary?.claims ?? '–'} | ${pct(a.latest.summary?.citation_fidelity)} | ${pct(a.latest.summary?.support_rate)} | \`serp\` action \`audit_report\`, query "${a.query.replace(/\|/g, '\\|').replace(/[`"]/g, '')}" |`));
     if (last.pages.length) lines.push('', '## Tracked pages', '', '| Page | Status | Changed since previous run |', '|---|---|---|', ...last.pages.map(p => `| ${p.url} | ${p.status} | ${p.changed_since_last_run == null ? '–' : p.changed_since_last_run ? 'yes' : 'no'} |`));
     lines.push('', '_Visibility: share of queries where the domain appears in the top results. Share of voice: share of all top-result slots it holds.' +
       (set.serp_features ? ' AI Overview data comes from a SERP API response (hash kept per query); AI Overviews vary between looks, so use serp_samples ≥ 3 for rates._' : ' SERP features (AI Overviews, PAA) are off for this set; set serp_features: true to add them._'));

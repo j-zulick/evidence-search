@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Print the CHANGELOG.md section for a version (release notes), or the release title with --title.
-#   scripts/release-notes.sh v0.1.0          -> body of "## [0.1.0] - YYYY-MM-DD" up to the next "## ["
-#   scripts/release-notes.sh --title v0.1.0  -> "v0.1.0" (release titles are the tag and nothing else)
+#   scripts/release-notes.sh vX.Y.Z          -> body of "## [X.Y.Z] - YYYY-MM-DD" up to the next "## ["
+#   scripts/release-notes.sh --title vX.Y.Z  -> "vX.Y.Z" (release titles are the tag and nothing else)
 # CHANGELOG.md follows Keep a Changelog. Override the file with CHANGELOG=path/to/CHANGELOG.md.
 set -euo pipefail
 title=0; [ "${1:-}" = "--title" ] && { title=1; shift; }

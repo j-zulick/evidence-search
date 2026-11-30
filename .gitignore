@@ -4,6 +4,7 @@ __pycache__/
 .env
 deploy/.env
 deploy/clients.json
+deploy/smallweb.txt
 deploy/models/
 secrets/
 state/
