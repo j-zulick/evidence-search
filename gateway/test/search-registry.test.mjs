@@ -133,3 +133,23 @@ test('simple search: no new options = the old path; engines/device/session use t
   const noReg = createSimpleTools({ call, sleep: async () => {} });
   assert.equal((await noReg.handle('c', 'search', S.search.parse({ query: 'guide', device: 'mobile' }))).status, 'engines_unavailable');
 });
+
+test('a configured open engine can be named alone: one SearXNG request to that engine; free and all never ask it twice', async () => {
+  const asked = [];
+  const searchService = { engines: ['brave', 'bing', 'yahoo', 'duckduckgo'],
+    search: async args => { asked.push(args.engines || 'routed'); return { status: 'ok', results: [{ url: `https://${(args.engines || ['mix'])[0]}.example/1`, title: 't', content: 'c', engines: args.engines || ['bing'] }] }; } };
+  const providers = createProviders({ searchService, ddg: { search: async () => ({ status: 'ok', results: [] }) } });
+  assert.deepEqual(providers.map(p => `${p.name}:${p.kind}`), ['searxng:free', 'brave:open', 'bing:open', 'yahoo:open', 'duckduckgo:free'],
+    'duckduckgo keeps its own browser provider');
+  const reg = new SearchRegistry({ providers, now: FIXED });
+  const r = await reg.search({ query: 'acme roadster', engines: ['yahoo'] });
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(asked, [['yahoo']]);
+  assert.deepEqual(r.results[0].ranks, { yahoo: 1 });
+  assert.equal(r.engines.yahoo.state, 'results');
+  asked.length = 0;
+  await reg.search({ query: 'acme roadster', engines: 'all' });
+  await reg.search({ query: 'acme roadster' });
+  assert.deepEqual(asked, ['routed', 'routed'], 'free and all ask SearXNG once, not each open engine again');
+  assert.equal((await reg.search({ query: 'q', engines: ['qwant'] })).left_out.qwant, 'unknown_engine');
+});

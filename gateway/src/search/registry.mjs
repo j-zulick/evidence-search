@@ -25,7 +25,7 @@ export class SearchRegistry {
   }
   select(engines = 'free') {
     const all = [...this.providers.values()];
-    if (engines === 'all') return { chosen: all, unknown: [] };
+    if (engines === 'all') return { chosen: all.filter(p => p.kind !== 'open'), unknown: [] };   // open engines run inside 'searxng'
     if (engines == null || engines === 'free') return { chosen: all.filter(p => p.kind === 'free'), unknown: [] };
     const names = [...new Set(engines)];
     return { chosen: names.map(n => this.providers.get(n)).filter(Boolean), unknown: names.filter(n => !this.providers.has(n)) };

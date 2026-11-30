@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-11-30
+
+### Fixed
+
+- **Naming an open engine in `search` returned `no_engines`.** `engines: ["bing"]` (or `brave`, `yahoo`, any engine in
+  `RESEARCH_ENGINES`) now asks SearXNG for that engine alone, with no routing or expansion. `free` and `all` still ask
+  SearXNG once, so no engine is queried twice. Found by `JOB=engines` on the live server, which reported every open
+  engine as failing; the job now also reports why an engine was left out.
+- **SearXNG kept its old settings after a deploy.** Compose does not recreate a service when only an inline config
+  changes, so Yahoo (added in 0.9.0) never reached the running SearXNG. The Komodo stack labels the searxng service
+  with a hash of its settings (a test checks the two match), so a settings change now recreates it.
+
 ## [0.9.1] - 2026-11-30
 
 ### Fixed
