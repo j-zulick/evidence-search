@@ -4,6 +4,7 @@ import { llmExtras } from '../llm-extras.mjs';
 // The agent can ONLY call plan_research, research_search and read_page through the gateway's own call()
 // (same SSRF/size/client checks). Model output never becomes a URL fetch: pages come only from search results.
 import { diffText } from './diff.mjs';
+import { officialCandidates, placeOf, otherPlace } from '../read/official-data.mjs';
 import { classifySource, orderCandidates, citationQuality, relevance, topicSiteQueries, brandSiteQueries, exemptFromTopicSkip } from './source-type.mjs';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
@@ -287,6 +288,22 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
         if (round === 1 && preferPrimary && qi === queries.length - 1) {
           const extra = brandSiteQueries(candidates, job.input.objective, all);
           if (extra.length) { all.push(...extra); S().event(job.id, 'primary_site_search', { round, kind: 'named_organisation', queries: extra }); }
+        }
+      }
+      // Official data read from its API (NHTSA recalls per model year), ahead of everything else, once.
+      if (round === 1 && preferPrimary && !job.input.allow_domains?.length) {
+        const direct = officialCandidates(job.input.objective).filter(c => !seen.has(c.url));
+        direct.forEach(c => seen.add(c.url));
+        if (direct.length) { candidates.unshift(...direct); S().event(job.id, 'primary_source_direct', { round, urls: direct.map(c => c.url) }); }
+      }
+      // Listing pages for another city than the one the question names are not read (recorded).
+      const place = preferPrimary ? placeOf(job.input.objective) : null;
+      if (place) {
+        const elsewhere = candidates.filter(c => otherPlace(c.url, place));
+        if (elsewhere.length) {
+          const drop = new Set(elsewhere); candidates.splice(0, candidates.length, ...candidates.filter(c => !drop.has(c)));
+          S().event(job.id, 'skipped', { round, reason: 'listing_for_another_place', place: `${place.city}, ${place.state}`, count: elsewhere.length, urls: elsewhere.slice(0, 10).map(c => c.url) });
+          warnings.push('skipped_other_place:' + elsewhere.length);
         }
       }
       // Interleave by rank so one query cannot consume the page budget; with source preference on (default),

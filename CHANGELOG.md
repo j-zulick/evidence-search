@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-30
+
+### Added
+
+- **NHTSA recall data read from NHTSA's public API.** A vehicle-recall question that names a make, a model and model
+  years (at most three) reads `api.nhtsa.gov/recalls/recallsByVehicle` once per year, ahead of other pages. NHTSA's
+  recall web page needs JavaScript and was read live with no recall list. The reader reshapes the JSON into one short
+  block per recall, newest first, in NHTSA's words (campaign, report date, component, opening sentence of the
+  summary): all 29 recalls for a 2021 F-150 fit one page budget, where the raw JSON fitted 3.
+- **Listings for another city are skipped.** When the question names a city, pages whose address names a different
+  city and state are not read (`skipped_other_place`). Seen live: Hudson, FL and Machesney Park, IL listings for a
+  Sarasota question.
+
 ## [0.7.2] - 2026-11-30
 
 ### Fixed

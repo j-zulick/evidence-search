@@ -264,5 +264,18 @@ searches, each visible as a `primary_site_search` event:
   organisation named in the question (`corporate.ford.com` for an F-150 question), its site is searched once for the
   specific page (`site:ford.com …`). Not done when a matching page from that site was already found.
 
-Both are off with `RESEARCH_SOURCE_PREFERENCE=off`, and neither runs when the job limits itself to `allow_domains`.
+- **Official data from the publisher's API.** A vehicle-recall question that names a make, a model and model years
+  (at most three) reads NHTSA's public recalls API once per year, ahead of everything else. NHTSA's recall web pages
+  need JavaScript to show the list. The reader turns the JSON into one short block per recall, newest first, in
+  NHTSA's words: campaign number, report date, component and the summary's opening sentence. A 2021 F-150 has 29
+  recalls; all 29 fit in one page budget, where the raw JSON fitted 3. The text is derived the same way on every
+  read, so a live re-check finds the same quote, and the WARC capture keeps the raw JSON.
+- **Listings for another city.** When the question names a city ("in Sarasota, Florida"), pages whose address names a
+  different city and state (`…/hudson-fl`, `Used-Cars-in-Machesney-Park-IL`) are not read, and are recorded as
+  `skipped_other_place`. State codes that are also common words in addresses (IN, OR, ME, OK and others) are not used.
+  Google's own location setting (`uule`) was tested and ignored for a signed-in account, whose location came from its
+  activity, so research does not rely on it.
+
+All of these are off with `RESEARCH_SOURCE_PREFERENCE=off`; the extra searches and direct reads don't run when the job
+limits itself to `allow_domains`.
 
