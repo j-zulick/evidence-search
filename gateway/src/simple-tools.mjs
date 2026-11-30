@@ -13,6 +13,7 @@ import { urlKey } from './google-results.mjs';
 import { geoSetShape } from './geo-tracker.mjs';
 import { lensShape, rulesShape } from './search/refine.mjs';
 import { parseKeywords } from './serp/keywords.mjs';
+import { importSerp } from './serp-import.mjs';
 
 const host = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
 const domain = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/i;
@@ -56,7 +57,7 @@ export function simpleSchemas(z) {
     status: z.object({}).strict(),
     serp: z.object({
       query: z.string().trim().min(1).max(300).describe('The query, exactly as a person would type it.'),
-      action: z.enum(['capture', 'compare', 'history', 'features', 'audit', 'audit_report']).default('capture').describe('capture = search now under each condition, save and compare; compare = compare the latest saved searches; history = saved searches for this query; features = AI Overview, People Also Ask and other SERP blocks; audit = capture the AI Overview now (or take overview_id) and grade every claim against its cited pages and independent sources; audit_report = audit results over time.'),
+      action: z.enum(['capture', 'compare', 'history', 'features', 'audit', 'audit_report', 'import']).default('capture').describe('import = save a results page captured elsewhere (the html, under one device and session); capture = search now under each condition, save and compare; compare = compare the latest saved searches; history = saved searches for this query; features = AI Overview, People Also Ask and other SERP blocks; audit = capture the AI Overview now (or take overview_id) and grade every claim against its cited pages and independent sources; audit_report = audit results over time.'),
       overview_id: z.number().int().positive().optional().describe('audit only: grade a saved AI Overview instead of capturing a new one.'),
       independent: z.boolean().default(true).describe('audit only: also search each claim without Google and the cited sites.'),
       format: z.enum(['markdown', 'json']).default('markdown').describe('audit_report only.'),
@@ -70,6 +71,11 @@ export function simpleSchemas(z) {
       samples: z.number().int().min(1).max(3).default(1).describe('features only: looks per query (AI Overviews vary between looks).'),
       target_domain: z.string().toLowerCase().regex(domain).optional().describe('features only: is this domain cited in the AI Overview?'),
       limit: z.number().int().min(1).max(50).default(10).describe('history only.'),
+      html: z.string().min(100).max(3_000_000).optional().describe('import only: the results page HTML.'),
+      html_gz_b64: z.string().min(20).max(1_000_000).optional().describe('import only: the results page, gzipped and base64-encoded (for pages over 16 KB).'),
+      captured_at: z.string().datetime().optional().describe('import only: when the page was captured (default: now).'),
+      capture_method: z.enum(['browser_pane', 'devtools_save', 'other']).default('other').describe('import only: how the page was captured.'),
+      account: z.enum(['dedicated_test']).optional().describe('import only, required for a signed-in page: the page was captured signed in with the dedicated test account.'),
     }).strict(),
     export: z.object({
       job_id: z.string().regex(/^rj_[a-f0-9]{24}$/),
@@ -107,7 +113,7 @@ export const simpleDescriptions = {
   research: 'Answer a question with cited sources: searches, reads the best pages and returns findings where every claim quotes a saved page. Waits up to wait_seconds; if not finished, returns job_id - call research again with that job_id to collect the answer.',
   verify: 'Re-check one citation from a research answer: is the quote still in the saved copy and on the live page, and does it support the claim?',
   status: 'What is working right now: search engines, Google, reading and research, in one short summary.',
-  serp: 'Google results pages as data, by device (desktop, mobile, tablet) and session (signed out, signed in). capture searches now under every condition, saves each and returns them side by side; compare and history read saved searches; features returns the AI Overview, its cited sources, People Also Ask and other blocks; audit grades every AI Overview claim against the pages it cites and against independent sources found without Google.',
+  serp: 'Google results pages as data, by device (desktop, mobile, tablet) and session (signed out, signed in). capture searches now under every condition, saves each and returns them side by side; import saves a page captured elsewhere (a signed-in browser, DevTools device mode), checked against the session it claims; compare and history read saved searches; features returns the AI Overview, its cited sources, People Also Ask and other blocks; audit grades every AI Overview claim against the pages it cites and against independent sources found without Google.',
   export: 'Export a finished research answer as Markdown, JSON, Word or a signed evidence package that anyone can verify offline.',
   crawl: 'Crawl one public site and return page records, map its pages without reading them, or read its vehicle listings as normalised records.',
   track: 'Track search visibility over time: run a tracked set (target domain, competitors, queries, devices), report its trend, import a keyword list (TXT, CSV, TSV, Ahrefs or Semrush export) as its queries, or check whether a cited page changed since it was read.',
@@ -234,6 +240,7 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
       }
       return au.evaluate(id, overviewId, { independent: a.independent, signal });
     }
+    if (a.action === 'import') return importSerp(id, a, { store: st });
     if (a.action === 'history') return { status: 'ok', query: a.query, searches: st.history(id, { query: a.query, limit: a.limit }) };
     const conditions = a.devices.flatMap(device => a.sessions.map(session => ({ device, session, location: a.location ?? null, language: a.language })));
     if (a.action === 'compare') return conditions.length < 2 ? { status: 'invalid_arguments', error: true, reason: 'compare needs at least two devices or sessions' } : st.compare(id, { query: a.query, conditions });

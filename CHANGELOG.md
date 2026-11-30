@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
+### Added
+
+- **Import a results page captured elsewhere: `serp` action `import`.** Saves a Google results page captured in a
+  browser signed in to the dedicated test account, or with Chrome's DevTools device mode, under the device and session
+  given, so it can be compared with live captures. The page goes through the browser route's parser. The session is
+  checked against the page: a page with Google's "Sign in" link is never saved as signed in, and a page with the account
+  menu is never saved as signed out. A signed-in import must say `account: "dedicated_test"`. Pages may be sent gzipped
+  (`html_gz_b64`), the one call allowed past the 16 KB request cap (up to 1 MB).
+- `bench/import_serp.py`: sends saved pages to the import (strips scripts, styles and images, gzips, reads the query
+  from the title). Standard library only.
+
 ## [0.6.1] - 2026-11-30
 
 ### Fixed

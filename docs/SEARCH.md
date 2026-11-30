@@ -83,6 +83,19 @@ result carries the conditions it was captured under, and every engine says how i
   sits with that account, which is why volume stays low.
 - **Comparing:** saved searches live in the SERP store, so the latest desktop, mobile, signed-in and signed-out results
   for a query can be put side by side (rank per page, spread, overlap).
+- **Importing a page captured in a signed-in browser:** `serp` with `action: "import"` saves a Google results page
+  captured somewhere else: a browser already signed in to the dedicated account, or Chrome's DevTools device mode
+  ("Save page as", HTML only) for a real Chrome mobile layout. Give one device, one session, `capture_method`
+  (`browser_pane`, `devtools_save` or `other`) and the page as `html`, or gzipped and base64-encoded as `html_gz_b64`
+  (the one call allowed to exceed the 16 KB request cap, up to 1 MB). The page goes through the same parser as the
+  browser route and is saved with its device and session, labelled `import:<method>`, so `serp action=compare` puts it
+  next to live captures.
+  - The session is checked against the page itself: a page showing Google's "Sign in" link is refused as
+    `page_signed_out`, and a page showing the account menu is refused as signed out (`page_signed_in`).
+  - A signed-in import must say `account: "dedicated_test"`; the label then ends in `:dedicated_test`. No other account
+    label exists.
+  - `bench/import_serp.py` sends saved pages: it strips scripts, styles, SVG and inline images, gzips each page and
+    reads its query from the page title (or `--query-file`). The page hash it records is of the page as sent.
 
 ## Lenses, domain rules and other refinements
 
