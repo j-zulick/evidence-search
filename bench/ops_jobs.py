@@ -15,7 +15,7 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
     JOB=import    serp action=import for IMPORT_PAGES ("<query>|||<gzip+base64 page>" items joined by ";;;"),
                   under IMP_DEVICE / IMP_SESSION / IMP_METHOD / IMP_ACCOUNT
     JOB=compare3  serp action=compare for each query in QUERIES (";;;"-separated): signed in, personalisation off and
-                  signed out, desktop, with pairwise overlap
+                  signed out, desktop, with pairwise overlap by page and by site, and each list's length
     JOB=peek      print part of a saved JSON file: PEEK (path), PEEK_KEYS (comma-separated keys or list indexes)
     JOB=drift     capture each query in QUERIES (or QFILE) on desktop, signed out, and compare it with that query's previous
                   capture: top-10 overlap, pages that came and went, AI Overview change. Alerts when overlap falls below
@@ -143,7 +143,13 @@ def job_report(j):
     keep = ("job_id", "status", "stop_reason", "usage", "summary", "gaps", "uncertainty", "limitations", "source_quality")
     return {**{k: rep.get(k) for k in keep},
             "findings": [{"claim": f.get("claim"), "cites": [c.get("source_id") for c in f.get("citations") or []]} for f in rep.get("findings") or []],
-            "sources": [{k: s.get(k) for k in ("id", "type", "url", "coverage")} for s in rep.get("sources") or []]}
+            "sources": [{"id": s.get("source_id") or s.get("id"), "type": source_type(s), "url": s.get("url"), "coverage": s.get("coverage")}
+                        for s in rep.get("sources") or []]}
+
+
+def source_type(s):
+    t = s.get("source_type", s.get("type"))
+    return t.get("type") if isinstance(t, dict) else t
 
 
 def job_events(j):
@@ -211,6 +217,22 @@ def overlap(pages, a, b):
     return round(len(sa & sb) / len(sa | sb), 3) if sa | sb else None
 
 
+def site_of(url_key):
+    """The site of a page key, without www/m and language subdomains (es.quora.com and quora.com are one site)."""
+    host = url_key.split("/")[0].lower()
+    parts = host.split(".")
+    if len(parts) > 2 and (parts[0] in ("www", "m", "mobile") or len(parts[0]) == 2):
+        host = ".".join(parts[1:])
+    return host
+
+
+def site_overlap(pages, a, b):
+    """Like overlap(), by site rather than page: two lists that show different pages of the same sites still agree."""
+    sa = {site_of(p["url_key"]) for p in pages if p["ranks"][a] is not None}
+    sb = {site_of(p["url_key"]) for p in pages if p["ranks"][b] is not None}
+    return round(len(sa & sb) / len(sa | sb), 3) if sa | sb else None
+
+
 def top(pages, i, k=3):
     hit = sorted((p for p in pages if p["ranks"][i] is not None), key=lambda p: p["ranks"][i])
     return [p["url_key"].split("/")[0] for p in hit[:k]]
@@ -223,6 +245,8 @@ def job_compare3(j):
         pages = cmp.get("pages") or []
         rows.append({"query": q, "status": cmp.get("status"), "ids": [c.get("search_id") for c in cmp.get("conditions") or []],
                      "in_vs_off": overlap(pages, 0, 1), "in_vs_out": overlap(pages, 0, 2), "off_vs_out": overlap(pages, 1, 2),
+                     "sites": {"in_vs_off": site_overlap(pages, 0, 1), "in_vs_out": site_overlap(pages, 0, 2), "off_vs_out": site_overlap(pages, 1, 2)},
+                     "counts": {n: sum(1 for p in pages if p["ranks"][i] is not None) for i, n in enumerate(SESSIONS3)},
                      "top3": {n: top(pages, i) for i, n in enumerate(SESSIONS3)}, "pages": pages})
     j.save("compare3.json", rows)
     return [{k: v for k, v in r.items() if k != "pages"} for r in rows]
@@ -294,7 +318,10 @@ def job_engines(j):
     q, rows = env("QUERY", "python 3.14 free threading"), []
     for e in [x.strip() for x in env("ENGINES", "bing,brave,yahoo,duckduckgo,google").split(",") if x.strip()]:
         r = j.call("search", {"query": q, "engines": [e]})
-        rows.append({"engine": e, "status": r.get("status"), "results": len(r.get("results") or []), "reason": r.get("reason") or r.get("error_code") or (r.get("left_out") or {}).get(e)})
+        info = (r.get("engines") or {}).get(e) or {}
+        rows.append({"engine": e, "status": r.get("status"), "results": len(r.get("results") or []),
+                     "reason": r.get("reason") or r.get("error_code") or info.get("reason") or (r.get("left_out") or {}).get(e),
+                     **({"retry_at": info["retry_at"]} if info.get("retry_at") else {})})
         time.sleep(int(env("GAP", "5")))
     bad = [r for r in rows if r["status"] not in ("ok", "partial") or not r["results"]]
     sent = alert({"job": "engines", "status": "failing", "summary": "SerpVet engines: %s failing" % ", ".join(r["engine"] for r in bad),

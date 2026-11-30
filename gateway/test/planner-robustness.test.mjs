@@ -36,3 +36,14 @@ test('non-reasoning fallback keeps the old request shape', () => {
   const policy = plannerPolicy({ PAGE_ANALYSIS_BASE_URL: 'https://api.x/v1', PAGE_ANALYSIS_MODEL: 'm' });
   assert.equal(policy.fallback.reasoning, null); assert.equal(policy.fallback.tokenField, 'max_tokens');
 });
+
+test('an unreachable local planner is labelled unreachable, not TypeError (live run, 30 Nov 2026)', async () => {
+  const policy = plannerPolicy({ RESEARCH_PLANNER_URL: 'http://llm:8080/v1', PAGE_ANALYSIS_BASE_URL: 'https://api.x/v1', PAGE_ANALYSIS_MODEL: 'm' });
+  const p = new ResearchPlanner({ policy, fetchImpl: async u => {
+    if (u.startsWith('http://llm:')) throw new TypeError('fetch failed');
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{"queries":["q1"]}' } }] }) };
+  } });
+  const r = await p.plan('question');
+  assert.equal(r.planner, 'fallback_provider');
+  assert.deepEqual(r.limitations, ['local_planner_unavailable:unreachable']);
+});

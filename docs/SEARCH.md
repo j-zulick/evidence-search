@@ -152,7 +152,9 @@ queries each:
 
 Each open engine that is on can be asked alone: `search` with `engines: ["bing"]` (or `brave`, `yahoo`) sends one
 SearXNG request to that engine, with no routing or expansion. `engines: "free"` and `"all"` ask SearXNG once for all
-of them. `google` and `duckduckgo` name the browser routes.
+of them. `google` and `duckduckgo` name the browser routes. A named engine that fails says why in its `engines`
+entry: `reason` (`upstream_rate_limited`, `upstream_captcha`, `cooldown`, ...) and, when it will be tried again,
+`retry_at`.
 
 `bench/ops_jobs.py` `JOB=engines` repeats this check (one search per engine) and can alert a webhook when an engine
 fails; the project's own deployment runs it on a schedule in Komodo.

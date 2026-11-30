@@ -40,7 +40,8 @@ class Fake(BaseHTTPRequestHandler):
         elif body["tool"] == "serp":
             out = {"status": "ok", "search_id": 7, "label": "import:other", "results": [{"rank": 1}], "page": {"session_seen_on_page": "signed_out"}}
         elif body["tool"] == "search":
-            out = {"status": "ok", "results": [] if a.get("engines") == ["brave"] else [{"url": "https://a.example/"}]}
+            out = ({"status": "failed", "results": [], "engines": {"brave": {"state": "failed", "reason": "upstream_rate_limited", "retry_at": "t9"}}}
+                   if a.get("engines") == ["brave"] else {"status": "ok", "results": [{"url": "https://a.example/"}]})
         elif self.path == "/hook":
             out = {"ok": True}
         else:
@@ -73,6 +74,12 @@ class OpsJobsTest(unittest.TestCase):
         self.assertEqual(ops_jobs.overlap(PAGES, 0, 1), round(1 / 3, 3))
         self.assertEqual(ops_jobs.overlap(PAGES, 0, 2), 0.0)
         self.assertEqual(ops_jobs.top(PAGES, 1), ["a.example", "c.example"])
+        self.assertEqual(ops_jobs.site_of("es.quora.example/q"), "quora.example")
+        self.assertEqual(ops_jobs.site_of("www.dealer.example/used"), "dealer.example")
+        self.assertEqual(ops_jobs.site_of("dealer.example/used"), "dealer.example")
+        same_site = [{"url_key": "dealer.example/a", "ranks": [1, None, None]}, {"url_key": "www.dealer.example/b", "ranks": [None, None, 1]}]
+        self.assertEqual(ops_jobs.overlap(same_site, 0, 2), 0.0)
+        self.assertEqual(ops_jobs.site_overlap(same_site, 0, 2), 1.0)
 
     def test_check_and_import_jobs(self):
         p = self.run_job(JOB="check", QUERY="q", READ_URL="https://example.org/")
@@ -85,6 +92,18 @@ class OpsJobsTest(unittest.TestCase):
         self.assertEqual([s["query"] for s in sent], ["q one", "q two"])
         self.assertEqual((sent[0]["devices"], sent[0]["sessions"], sent[0]["html_gz_b64"]), (["mobile"], ["signed_out"], "H4sIAAAA"))
         self.assertNotIn("account", sent[0])
+
+    def test_report_names_each_source(self):
+        run = os.path.join(self.d, "run"); os.makedirs(run)
+        rep = {"job_id": "rj_x", "findings": [{"claim": "c", "citations": [{"source_id": "S1"}]}],
+               "sources": [{"source_id": "S1", "source_type": {"type": "primary", "why": "x"}, "url": "https://a.example/", "coverage": "complete"}]}
+        with open(os.path.join(run, "export-json.json"), "w") as f:
+            json.dump({"content": json.dumps({"report": rep})}, f)
+        p = self.run_job(JOB="report", PEEK=run)
+        self.assertEqual(p.returncode, 0, p.stdout)
+        out = json.loads(p.stdout[p.stdout.index("{"):])
+        self.assertEqual(out["sources"], [{"id": "S1", "type": "primary", "url": "https://a.example/", "coverage": "complete"}])
+        self.assertEqual(out["findings"][0]["cites"], ["S1"])
 
     def test_compare3_and_unknown_job(self):
         p = self.run_job(JOB="compare3", QUERIES="alpha;;;beta")
@@ -105,6 +124,8 @@ class OpsJobsTest(unittest.TestCase):
         p = self.run_job(JOB="engines", ENGINES="bing,brave", GAP="0", ALERT_WEBHOOK=hook)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual([f["engine"] for f in Fake.hooks[-1]["failing"]], ["brave"])
+        self.assertEqual(Fake.hooks[-1]["failing"][0]["reason"], "upstream_rate_limited")
+        self.assertEqual(Fake.hooks[-1]["failing"][0]["retry_at"], "t9")
         n = len(Fake.hooks)
         p = self.run_job(JOB="engines", ENGINES="bing", GAP="0")
         self.assertIn('"alert": "nothing_to_send"', p.stdout)

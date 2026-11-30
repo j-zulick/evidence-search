@@ -54,7 +54,8 @@ export class SearchRegistry {
       engines[p.name] = { status, state: n ? 'results' : (status === 'ok' || status === 'no_results') ? 'zero_results' : 'failed', results: n,
         ...(r?.provider ? { route: r.provider } : {}), ...(r?.device_method ? { device_method: r.device_method } : {}),
         ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}), ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}),
-        ...(r?.blocks ? { blocks: r.blocks } : {}) };
+        ...(r?.blocks ? { blocks: r.blocks } : {}), ...(r?.reason ? { reason: String(r.reason).slice(0, 80) } : {}),
+        ...(r?.retry_at ? { retry_at: r.retry_at } : {}) };
     }
     const num = req.num || 10;
     const refining = Boolean(req.lens || req.rules || (req.listicles && req.listicles !== 'keep') || req.archive || req.penalizeTrackers || this.smallWeb?.size);
