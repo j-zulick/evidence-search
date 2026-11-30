@@ -77,45 +77,50 @@ Question, as asked: *Buying a used 2021–2023 Ford F-150 Lariat with the FX4 pa
 changed between the 2021, 2022 and 2023 model years, what do the Lariat trim and FX4 package include, which recalls
 apply to these years, and what do dealers near Sarasota ask for one?*
 
-Job `rj_1ae4b0dd56d46502cac149b1` on 0.3.2, model `anthropic/claude-haiku-5.5` through OpenRouter. Budgets: 30
-searches, 20 pages, 300 s. It used 4 searches, read 20 pages (89,984 characters) and made 2 model calls in 113 s. It
-stopped at the page budget.
+Job `rj_e9f053d7906d7af0b064bf51` on 0.5.1, 30 November, model `anthropic/claude-haiku-5.5` through OpenRouter.
+Budgets: 30 searches, 20 pages, 300 s. It used 4 searches and read 20 pages (76,676 characters) in 124 s. It made
+3 model calls: the plan, a write-up that was cut off at the output limit, and the retry (`synthesis_retried:output_cut_off`).
+Two off-topic pages were skipped before reading (`skipped_off_topic:2`).
 
-**Answer, with exact quotes** (each quote was found in the saved page text; whether a quote supports its claim is not
-reviewed):
+**Answer, with exact quotes.** Each quote was found in the saved page text. Whether a quote supports its claim is not
+reviewed. Quotes are shortened here to the words that carry the claim.
 
 | Claim | Source | Exact quote |
 |---|---|---|
-| 2021 started the 14th generation, a full redesign | hiride.com guide (S1) | "The redesign introduced a new interior, SYNC 4, wireless smartphone integration" |
-| 2022 was a minor update; the 3.0L diesel was dropped | S1 | "Minor update \| 3.0L diesel discontinued" |
-| 2023 added trims (Rattler, Heritage Edition); technology largely carried over | S1 | "Rattler and Heritage Edition added" |
-| A used 2022 Lariat Crew Cab was listed in the Orlando area below its CARFAX value | carfax.com (S19) | "Used 2022 Ford F-150 Lariat Crew Cab" |
+| 2021 started the 14th generation, a redesign | hiride.com guide (S2) | "arrived for the 2021 model year" |
+| A 2023 recall for unexpected parking-brake activation covers 2021–2023 trucks with single exhaust | foxbusiness.com (S6) | "The 870,701 trucks potentially affected belong to the 2021 through 2023 model years" |
+| A January 2024 recall for rear axle hub bolts covers 2021–2023 models | irishstar.com (S14) | "issued the recall for the 2021 to 2023 models" |
+| A 2022 Lariat SuperCrew 4WD was listed in Nokomis, FL, next to Sarasota | cargurus.com (S9) | "Lariat SuperCrew 4WD" |
 
-**What it could not answer, in its own words:** no primary source (Ford or NHTSA) for the Lariat or FX4 contents,
-no recall records, and no Sarasota listings or asking prices. Uncertainty: *high*. The report says so instead of
-filling the gaps.
+**What it could not answer, in its own words:** no source for the Lariat or FX4 contents, recall claims resting on
+news reports rather than an NHTSA page, and only one local listing. Uncertainty: *high*. The report says so instead
+of filling the gaps.
 
-**Re-check:** the first citation was verified against the live page 84 seconds after capture: quote present at its
-saved location (characters 934–1013), WARC capture matches the evidence, page text changed slightly
-(`changed_quote_present`).
+**Re-check:** the first citation was verified against the live page 73 seconds after capture: quote present at its
+saved location, WARC capture matches the evidence, page unchanged.
 
 **One failed read, shown as it is:** `read` on a missing fueleconomy.gov page answers
 `{"status": "page_http_error", "http_status": 404}`. Before 0.3.0 the fallback reader saved Firecrawl's copy of the
 404 page as a successful read.
 
-### What the first live job taught (and what changed)
+### Four live runs of the same question
 
-The first run of the same question (job `rj_fac880b436d7b5c121d42353`, on 0.3.0) read 20 pages. Six were Ford's home,
-shop and corporate pages and five were "what happened in 2021" pages (Wikipedia, history.com and others). The planner's
-queries were fine. The reading order was not: a manufacturer's site counted as a primary source, so its home pages
-went first, and a page matching only "2021" counted as a match.
+| Run | Version | What was read | Answer |
+|---|---|---|---|
+| `rj_fac880b436d7b5c121d42353` | 0.3.0 | 6 of 20 pages were Ford home, shop and corporate pages; 5 were "events of 2021" pages | 6 findings, nearly all from one guide |
+| `rj_1ae4b0dd56d46502cac149b1` | 0.3.2: reading order by query match, two pages per site | the model-year guide and two comparison pages came first; 3 year-trivia pages remained | 4 findings |
+| `rj_513ad813c16b5305825d6dce` | 0.5.0: Google when the open engines come back weak | 16 of 20 pages about F-150 model years or Sarasota listings; no year trivia | none: the write-up came back as invalid JSON |
+| `rj_e9f053d7906d7af0b064bf51` | 0.5.1: write-up retried once | on topic; 2 off-topic pages skipped | 4 findings, including two recalls covering 2021–2023 |
 
-- **0.3.2** orders pages by how much of the query their title and address match, and caps each site at two pages
-  before others get a turn. On the rerun, the model-year guide and two comparison pages (U.S. News, CarGurus) were
-  read, and the year-trivia pages dropped from five to three.
-- **Next release:** names and model codes in the query ("Ford", "F-150", "FX4", "Sarasota") weigh double, in four
-  relevance bands. Applied to the titles from these two jobs, that moves the maker's site pages and the generic
-  other-town listing pages below the product pages.
+What each fix answered:
+- **0.3.2**: the planner's queries were fine, but a manufacturer's site counted as primary, so its home pages were
+  read first. Pages are now ordered by how much of the query their title and address match.
+- **0.5.0**: from the server, Bing matched one or two words of each query. Google now steps in when the open engines
+  come back weak.
+- **0.5.1**: better sources made a longer answer, which was cut off. The write-up is now retried once with a request
+  for a shorter answer.
+- **Next release**: the answer still had no primary source. A vehicle-recall question now also searches nhtsa.gov,
+  and when the manufacturer only appears with home pages, its own site is searched for the specific page.
 
 ## Limits of this example
 

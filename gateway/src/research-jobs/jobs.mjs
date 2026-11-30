@@ -4,7 +4,7 @@ import { llmExtras } from '../llm-extras.mjs';
 // The agent can ONLY call plan_research, research_search and read_page through the gateway's own call()
 // (same SSRF/size/client checks). Model output never becomes a URL fetch: pages come only from search results.
 import { diffText } from './diff.mjs';
-import { classifySource, orderCandidates, citationQuality, relevance } from './source-type.mjs';
+import { classifySource, orderCandidates, citationQuality, relevance, topicSiteQueries, brandSiteQueries } from './source-type.mjs';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, renameSync, readFileSync, existsSync, statfsSync } from 'node:fs';
@@ -263,7 +263,9 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
     const stop = e => { const c = e?.code || controller.signal.reason?.code; if (['search_budget', 'page_budget', 'time_budget'].includes(c)) { stopReason = c; return true; } return false; };
     async function researchRound(queries, round) {
       const candidates = [];
-      for (const query of queries) {
+      const all = [...queries];
+      for (let qi = 0; qi < all.length; qi++) {
+        const query = all[qi];
         let found;
         try { found = await gate.use('research_search', { query, language: job.input.language, ...(job.input.time_range ? { time_range: job.input.time_range } : {}), ...(job.input.engines ? { engines: job.input.engines } : {}), num_results: 8 }); }
         catch (e) {
@@ -280,6 +282,12 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
           if (seen.has(r.url)) return; seen.add(r.url);
           candidates.push({ url: r.url, discovery: { engine: (r.engines || [])[0] ?? null, query, rank: i + 1, language: job.input.language, title: r.title ?? null, published_date: r.published_date ?? null } });
         });
+        // After the planned searches of round 1: if the organisation named in the question only showed up with home or
+        // navigation pages, search its own site once for the specific page.
+        if (round === 1 && preferPrimary && qi === queries.length - 1) {
+          const extra = brandSiteQueries(candidates, job.input.objective, all);
+          if (extra.length) { all.push(...extra); S().event(job.id, 'primary_site_search', { round, kind: 'named_organisation', queries: extra }); }
+        }
       }
       // Interleave by rank so one query cannot consume the page budget; with source preference on (default),
       // primary sources are read first, then reference, unclassified, secondary and low-value pages.
@@ -325,6 +333,11 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
       if (!['local', 'fallback_provider'].includes(planned?.planner)) usage.model_calls--;   // no model actually answered
       (planned?.limitations || []).forEach(l => warnings.push(l));
       S().event(job.id, 'planned', { planner: planned?.planner ?? null, queries }); save();
+      // A question about vehicle recalls, fuel economy or a drug also searches the official site that publishes them.
+      if (preferPrimary && !job.input.allow_domains?.length) {
+        const topic = topicSiteQueries(job.input.objective, queries);
+        if (topic.length) { queries = [...queries, ...topic]; S().event(job.id, 'primary_site_search', { round: 1, kind: 'official_site_for_topic', queries: topic }); }
+      }
       await researchRound(queries, 1);
       let validated = null, note = null;
       if (!controller.signal.aborted || controller.signal.reason?.code === 'time_budget') {

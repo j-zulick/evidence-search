@@ -238,3 +238,18 @@ fallback browser engines (`RESEARCH_BROWSER_FALLBACK_ENGINES`, default `google`)
 - The free Google route allows about one search every 20 seconds. A rate-limited fallback is waited for once (up to
   `RESEARCH_BROWSER_FALLBACK_WAIT_S`, default 25); if it still has nothing, the open results are returned unchanged.
 - A search that names its engines is never widened, and the daily Google limit still applies.
+
+## Primary sources in research jobs
+
+Search engines rank guides, listings and news above the pages that publish the facts. Research jobs add up to four
+searches, each visible as a `primary_site_search` event:
+
+- **Official site for the topic.** A question about vehicle recalls also searches `site:nhtsa.gov`, fuel economy
+  `site:fueleconomy.gov`, a drug or device recall, approval or label `site:fda.gov`. The planner's own query for that
+  topic is reused when there is one.
+- **The named organisation's own site.** When the first round finds only the home or navigation pages of an
+  organisation named in the question (`corporate.ford.com` for an F-150 question), its site is searched once for the
+  specific page (`site:ford.com …`). Not done when a matching page from that site was already found.
+
+Both are off with `RESEARCH_SOURCE_PREFERENCE=off`, and neither runs when the job limits itself to `allow_domains`.
+

@@ -67,7 +67,7 @@ const terms = text => String(text || '').toLowerCase().replace(/([a-z])-(\d)/g, 
 // a page that matches only a year ("2021 - Wikipedia" for an F-150 question) scores 0. null when the search gave no
 // title, so the page keeps its old place.
 export function relevance(c) {
-  const q = c.discovery?.query, title = c.discovery?.title;
+  const q = String(c.discovery?.query || '').replace(/\bsite:\S+/gi, ' ').trim(), title = c.discovery?.title;
   if (!q || !title) return null;
   const weights = new Map();
   for (const raw of String(q).replace(/([A-Za-z])-(\d)/g, '$1$2').split(/[^A-Za-z0-9]+/)) {
@@ -110,4 +110,71 @@ export function citationQuality(findings = [], sources = []) {
   let total = 0;
   for (const f of findings) for (const c of f.citations || []) { const t = typeOf.get(c.source_id) || 'unknown'; counts[t] = (counts[t] || 0) + 1; total++; }
   return { citations: total, by_type: counts, primary_share: total ? Math.round(counts.primary / total * 1000) / 1000 : null };
+}
+
+
+// ---- Primary-source searches -------------------------------------------------------------------------------------
+// Live finding (30 Nov, F-150 question): the open engines and Google returned guides, listings and news; the
+// manufacturer's spec pages and the regulator's recall pages were never among the results, so the answer had no
+// primary source. Two deterministic additions, each one search, both visible in the job's events:
+//  1. topic -> official site: a question about vehicle recalls also searches nhtsa.gov, fuel economy fueleconomy.gov,
+//     a drug or device question fda.gov;
+//  2. named organisation -> its own site: when round 1 found only that organisation's home or navigation pages
+//     (e.g. corporate.ford.com for an F-150 question), search its site for the specific page.
+
+const VEHICLE = /\b(cars?|trucks?|pickups?|suvs?|vehicles?|vans?|minivans?|motorcycles?|sedans?|coupes?|hatchbacks?|model years?)\b/i;
+const TOPIC_SITES = [
+  { when: o => /\brecalls?\b/i.test(o) && VEHICLE.test(o), site: 'nhtsa.gov', word: /\brecall/i, add: 'recalls' },
+  { when: o => /\b(mpg|fuel economy|gas mileage)\b/i.test(o) && VEHICLE.test(o), site: 'fueleconomy.gov', word: /\b(mpg|fuel|mileage)\b/i, add: 'fuel economy' },
+  { when: o => /\b(drug|medication|medicine|medical device)s?\b/i.test(o) && /\b(recall|approv|label|warning|side effect)/i.test(o), site: 'fda.gov', word: /\b(recall|approv|label|warning|side)/i, add: '' },
+];
+const MAX_TOPIC = 2, MAX_BRAND = 2;
+const bare = q => String(q || '').replace(/\bsite:\S+/gi, ' ').replace(/\s+/g, ' ').trim();
+
+// The objective's names in their own spelling ("Ford F-150 Lariat FX4"), for a query when the plan has none to reuse.
+function namePhrase(objective) {
+  const toks = new Set(entityTokens(objective));
+  // names, plus model codes (a capital letter with digits: X5, F-150, FX4)
+  const words = String(objective).split(/\s+/).map(w => w.replace(/[^A-Za-z0-9-]/g, '')).filter(w => w && (toks.has(w.toLowerCase().replace(/-/g, '')) || (/^[A-Z]/.test(w) && /\d/.test(w))));
+  return [...new Set(words)].slice(0, 5).join(' ');
+}
+
+export function topicSiteQueries(objective = '', planned = []) {
+  const out = [];
+  for (const t of TOPIC_SITES) {
+    if (out.length >= MAX_TOPIC || !t.when(objective)) continue;
+    if (planned.some(q => String(q).toLowerCase().split(/\s+/).includes(`site:${t.site}`))) continue;
+    const reuse = planned.map(bare).find(q => t.word.test(q));
+    const q = reuse || [namePhrase(objective), t.add].filter(Boolean).join(' ');
+    if (q) out.push(`site:${t.site} ${q.replace(/\b(nhtsa|fda|epa)\b/gi, '').replace(/\s+/g, ' ').trim()}`.slice(0, 200));
+  }
+  return out;
+}
+
+// example.com from www.example.com, corporate.example.co.uk -> example.co.uk.
+export function registrableDomain(host = '') {
+  const p = String(host).toLowerCase().replace(/^www\./, '').split('.').filter(Boolean);
+  if (p.length <= 2) return p.join('.');
+  const twoPart = p[p.length - 1].length === 2 && p[p.length - 2].length <= 3;
+  return p.slice(twoPart ? -3 : -2).join('.');
+}
+
+export function brandSiteQueries(candidates = [], objective = '', planned = []) {
+  const byDomain = new Map();
+  for (const c of candidates) {
+    const t = classifySource(c.url, objective);
+    if (t.reason !== 'named_in_objective') continue;
+    const d = registrableDomain(hostOf(c.url));
+    const e = byDomain.get(d) || { best: 0, query: null };
+    const rel = relevance(c) ?? 0;
+    e.best = Math.max(e.best, rel); if (!e.query) e.query = bare(c.discovery?.query);
+    byDomain.set(d, e);
+  }
+  const already = new Set(planned.map(q => (String(q).match(/\bsite:(\S+)/i) || [])[1]).filter(Boolean).map(s => s.toLowerCase()));
+  const out = [];
+  for (const [d, e] of byDomain) {
+    if (out.length >= MAX_BRAND || already.has(d) || e.best >= 0.5 || !e.query) continue;   // a good page from that site was already found
+    out.push(`site:${d} ${e.query}`.slice(0, 200));
+  }
+  return out;
 }
