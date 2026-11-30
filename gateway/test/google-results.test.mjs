@@ -103,3 +103,27 @@ test('Google results page: a Shopping / Products block is counted as present and
   assert.equal(left_out.shopping, 1);
   assert.equal(parseGoogleSerp(fixture).left_out.shopping, 0);
 });
+
+// Google's basic layout, served to the Firefox for Android user agent the mobile and tablet captures use (seen live
+// Nov 30, 2026): no #search or #rso, results under #main, titles as h3 inside opaque /url?q=<token> links, an AI
+// Overview block with links but no titles, and the snippet outside the title link. Synthetic page, same structure.
+test('basic layout (mobile and tablet captures): results under #main, AI Overview kept apart, snippet outside the link', () => {
+  const result = (tok, title, crumb, snippet) => `<div><div data-hveid="x${tok}"><div class="Gx5Zad xpd pkphOe">
+    <div class="sHTlR lQigmf"><a href="/url?opi=89978449&amp;q=CAES${tok}&amp;sa=U"><h3 class="zBAuLc l97dzf"><div class="BNeawe vvjwJb AP7Wnd" style="-webkit-line-clamp:2">${title}</div></h3><div class="BNeawe UPmit AP7Wnd">${crumb}</div></a></div>
+    <div class="kCrYT"><div><div class="BNeawe s3v9rd AP7Wnd">${snippet}</div></div></div></div></div></div>`;
+  const html = `<html><body><div id="main">
+    <div><div class="KP7LCb"><a href="/url?q=https://maps.google.com/maps%3Fq%3Dx">Maps</a></div></div>
+    <div><div data-hveid="ai"><div class="Gx5Zad xpd pkphOe"><div class="JKlLNc"><span><div role="heading">AI Overview</div></span></div>
+      <div class="VqtGXb"><a class="CGJcbf" href="/url?opi=1&amp;q=CAESaiOne">Truck towing guide... Example Motors</a></div></div></div></div>
+    ${result('One', 'Used 2022 Lariat FX4 trucks for sale', 'dealer.example.com › used', 'Browse used Lariat FX4 trucks with photos and prices.')}
+    ${result('Two', 'Lariat FX4 package explained', 'reviews.example.org › fx4', 'What the FX4 off-road package adds to a Lariat.')}
+    <footer><a href="/url?q=https://accounts.google.com/ServiceLogin">Sign in</a></footer></div></body></html>`;
+  const r = parseGoogleSerp(html, { num: 10 });
+  assert.equal(r.results.length, 2);
+  assert.deepEqual(r.results.map(x => x.link_kind), ['needs_resolution', 'needs_resolution']);
+  assert.match(r.results[0].google_url, /^https:\/\/www\.google\.com\/url\?.*q=CAESOne/);
+  assert.equal(r.results[0].title, 'Used 2022 Lariat FX4 trucks for sale');
+  assert.equal(r.results[0].snippet, 'Browse used Lariat FX4 trucks with photos and prices.');
+  assert.equal(r.left_out.ai_overview, 0, 'the AI Overview has no titled links, so nothing is counted as left out from it');
+  assert.ok(r.ai_overview, 'the AI Overview block is still captured');
+});

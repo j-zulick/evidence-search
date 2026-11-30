@@ -87,7 +87,7 @@ function ancestors(el) { const out = []; for (let p = el.parentNode; p && p.tagN
 function sectionOf(el, root) {   // the top-level block directly under the results container (or the outermost element below root)
   let cur = el;
   for (let p = el.parentNode; p && p.tagName; p = p.parentNode) {
-    if (p === root || p.id === 'rso' || p.id === 'search' || p.tagName === 'BODY') return cur;
+    if (p === root || p.id === 'rso' || p.id === 'search' || p.id === 'main' || p.tagName === 'BODY') return cur;
     cur = p;
   }
   return cur;
@@ -105,7 +105,8 @@ const flagged = el => {
 
 export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com/' } = {}) {
   const doc = parse(String(html || ''), { blockTextElements: { script: false, style: false, noscript: false } });
-  const root = doc.querySelector('#search') || doc.querySelector('#rso') || doc.querySelector('body') || doc;
+  // #main: Google's basic layout (served to Firefox for Android, i.e. the mobile and tablet captures) has no #search/#rso.
+  const root = doc.querySelector('#search') || doc.querySelector('#rso') || doc.querySelector('#main') || doc.querySelector('body') || doc;
   // 1. Blocks to leave out: anything labelled as an AI Overview, ad or answer box.
   const excluded = new Map();   // section element -> reason
   for (const el of doc.querySelectorAll('h1, h2, h3, [role="heading"], span, div')) {
@@ -165,7 +166,9 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     const key = link.url ? urlKey(link.url) : link.google_url;
     if (seenUrls.has(key)) { left_out.duplicate++; continue; }
     seenUrls.add(key);
-    const sn = box?.querySelector?.('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"], .lEBKkf, [data-content-feature="1"]');
+    // the snippet never sits inside the title link (the basic layout's line-clamped title would otherwise be taken as the snippet)
+    const sn = (box?.querySelectorAll?.('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"], .lEBKkf, [data-content-feature="1"], .BNeawe.s3v9rd') || [])
+      .find(e => e !== a && !ancestors(e).includes(a) && e.text.trim());
     results.push({ rank: results.length + 1, url: link.url, google_url: link.google_url, link_kind: link.kind,
       title: h3.text.trim().slice(0, 300) || null, snippet: (sn?.text || '').trim().replace(/\s+/g, ' ').slice(0, 600) || null });
     if (results.length >= num) break;

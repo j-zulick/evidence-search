@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-30
+
+### Fixed
+
+- Free mobile and tablet Google captures return results. Google answers the Firefox for Android user agent with its basic
+  layout (results under `#main`, opaque `/url?q=` links), and the parser counted that whole page as one AI Overview
+  block, so every mobile and tablet search came back empty. The parser now reads the basic layout, takes the snippet
+  from outside the title link, and the gateway resolves each link with one redirect request.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

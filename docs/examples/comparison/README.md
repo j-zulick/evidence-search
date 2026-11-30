@@ -19,7 +19,8 @@
   (`RESEARCH_GOOGLE_DIRECT_DEVICES=desktop,mobile,tablet`). Both searches ran and were saved, and both came back with
   0 results on a query that has thousands of pages. That is a page that didn't parse, not an empty result, so the
   setting went back to desktop only and the [limitations](../../../README.md#limitations) say so. Mobile and tablet
-  need a SERP API key until the mobile parser handles Google's live layout.
+  need a SERP API key until the mobile parser handles Google's live layout. **Fixed in 0.3.0:** the pages were Google's
+  basic layout, which the parser now reads (see [docs/SEARCH.md](../../SEARCH.md)).
 - **Signed-in rows are empty on purpose.** Signed-in capture is off unless a dedicated Google account's cookies are
   configured, so every engine reports `session_not_supported` and the cells stay empty rather than borrowing the
   signed-out results.
