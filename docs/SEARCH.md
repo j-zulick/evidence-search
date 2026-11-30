@@ -150,6 +150,10 @@ queries each:
 | Startpage, Marginalia, Presearch | not available in the pinned SearXNG release | off |
 | Mwmbl | answers | left out: its licence (CC BY-NC-SA) has no commercial path |
 
+Each open engine that is on can be asked alone: `search` with `engines: ["bing"]` (or `brave`, `yahoo`) sends one
+SearXNG request to that engine, with no routing or expansion. `engines: "free"` and `"all"` ask SearXNG once for all
+of them. `google` and `duckduckgo` name the browser routes.
+
 `bench/ops_jobs.py` `JOB=engines` repeats this check (one search per engine) and can alert a webhook when an engine
 fails; the project's own deployment runs it on a schedule in Komodo.
 

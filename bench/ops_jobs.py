@@ -294,7 +294,7 @@ def job_engines(j):
     q, rows = env("QUERY", "python 3.14 free threading"), []
     for e in [x.strip() for x in env("ENGINES", "bing,brave,yahoo,duckduckgo,google").split(",") if x.strip()]:
         r = j.call("search", {"query": q, "engines": [e]})
-        rows.append({"engine": e, "status": r.get("status"), "results": len(r.get("results") or []), "reason": r.get("reason") or r.get("error_code")})
+        rows.append({"engine": e, "status": r.get("status"), "results": len(r.get("results") or []), "reason": r.get("reason") or r.get("error_code") or (r.get("left_out") or {}).get(e)})
         time.sleep(int(env("GAP", "5")))
     bad = [r for r in rows if r["status"] not in ("ok", "partial") or not r["results"]]
     sent = alert({"job": "engines", "status": "failing", "summary": "SerpVet engines: %s failing" % ", ".join(r["engine"] for r in bad),

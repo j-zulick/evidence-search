@@ -15,6 +15,21 @@ export function createProviders({ searchService = null, google = null, ddg = nul
       return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [] };
     },
   });
+  // Each configured open engine (RESEARCH_ENGINES: brave, bing, yahoo, ...) can also be named on its own, e.g.
+  // engines: ["bing"]. Kind 'open': asked only when named, never by 'free' or 'all' (the searxng provider already asks
+  // them), so a named engine is one SearXNG request to that engine alone, with no routing or expansion.
+  for (const name of Array.isArray(searchService?.engines) ? searchService.engines : []) {
+    if (['searxng', 'google', 'duckduckgo'].includes(name) || list.some(p => p.name === name)) continue;
+    list.push({
+      name, kind: 'open',
+      async run(req, { signal, clientID }) {
+        const r = await searchService.search({ query: req.query, language: req.language || 'en', safesearch: SAFE[req.safe || 'moderate'],
+          pageno: req.page || 1, num_results: Math.min(20, (req.num || 10) * 2), engines: [name],
+          ...(req.time_range ? { time_range: req.time_range === 'week' ? 'month' : req.time_range } : {}) }, clientID, signal);
+        return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [] };
+      },
+    });
+  }
   if (google) list.push({
     name: 'google', kind: 'free',
     // mobile and tablet come from the browser route or SerpApi's device setting.
