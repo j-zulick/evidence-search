@@ -112,7 +112,7 @@ Per question:
 D1 and D2 have no answer key until a frozen capture exists ("answer key pending frozen-corpus capture").
 
 **Langfuse.** The seven aggregate scores were written to `langfuse-scores.jsonl` first, then sent to Langfuse and
-read back through Scores API v3: `langfuse-verify.json` reads **verified**. Langfuse (v4.88) refused the run's trace
+read back through Scores API v3: `langfuse-verify.json` reads **verified**. Langfuse refused the run's trace
 event with 410 Gone, because legacy trace ingestion is retired. The scores were kept, and they are read back by
 their own ids.
 
