@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-30
+
+First public release.
+
+### Added
+- **One search layer.** `search` puts Google and the open engines in one list, links first, with no AI Overview and no
+  ads. Every page appears once, with its rank on each engine, a fused rank (reciprocal-rank fusion), how many engines
+  found it and how many independent indexes that is (several routes to Google count once, as do DuckDuckGo and Bing).
+- **Capture tags on every result:** device (`desktop`, `mobile`, `tablet`), location, language, session
+  (`signed_out`, `signed_in`) and time. Every engine reports its state (`results`, `zero_results`, `failed`), its route,
+  how the device was produced (`browser_emulation` or `api_setting`) and cache age; engines that cannot honour a request
+  are listed in `left_out` with the reason, and the answer counts coverage.
+- **Source status kept apart from the error code.** A failed `read` / `read_page` returns the source's `http_status`
+  beside `page_http_error`. `page_changes` reports `page_gone` only for 404 or 410, `blocked_now` for 401, 403, 429 or
+  451, and `unreachable_now` otherwise, so a page that is briefly down is never reported as removed.
+- **Mobile and tablet Google results** from the free browser route (Firefox for Android user agent and viewport) or a
+  SerpApi key. The Google parser reads mobile layouts.
+- **Signed-in vs signed-out Google results,** off by default: a dedicated account's cookies on the browser route, a
+  check that the page really is signed in, a daily cap and a pause when the session expires.
+- **A SERP store** (SQLite, built into Node) for saved searches, keyed by their conditions, with history and
+  side-by-side comparison of devices and sessions.
+- **`serp`:** capture a query under several devices and sessions in one call, compare saved captures, look back at a
+  query's history, and read the AI Overview, its cited sources, People Also Ask and other blocks.
+- **`track`:** search-visibility tracking over time for a site and its competitors (visibility, share of voice, AI
+  Overview citation share), by device, plus page-change checks for cited sources.
+- **`research`, `verify` and `export`:** answers where every claim quotes a saved, SHA-256-hashed WARC copy of its
+  source; quotes re-checked against the saved and live page with an NLI support score; exports as Markdown, JSON,
+  Word, or a package with an Ed25519-signed manifest that anyone can verify offline.
+- **`read` and `crawl`:** a reading ladder (native fetch, Firefox-based browser, optional Firecrawl) for pages, PDFs and
+  images; site crawls, site maps and vehicle listings through the crawlee-server image.
+- **Nine core tools** over MCP and HTTP, one token per client with per-tool grants and daily limits, OAuth 2.1 for
+  remote MCP clients, self-service sign-up by invite, and a Tavily-compatible `POST /search`.
+- **A web app** with a links-first search page, live research progress and a re-check button on every citation.
+- **Release images** for every service (multi-arch where supported) with an SBOM and provenance.
+- **Guides:** a quickstart for other projects, search and SERPs, tracking, the evidence format, deployment, architecture
+  and design decisions, and evaluations.
+
+### Security
+- SSRF protection on every hop, including browser redirects and sub-resources; read-only, capability-dropped
+  containers; tokens stored only as SHA-256 hashes; metadata-only logs and traces.

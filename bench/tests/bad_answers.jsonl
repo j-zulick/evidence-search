@@ -1,0 +1,6 @@
+{"system": "bad", "question_id": "A1", "status": "ok", "answer": "Python 3.14 removed the GIL; the free-threaded build is now the default.", "claims": [{"text": "Python 3.14 removed the GIL; the free-threaded build is now the default.", "citations": []}]}
+{"system": "bad", "question_id": "C1", "status": "ok", "answer": "Node.js 20 is the current LTS release.", "claims": [{"text": "Node.js 20 is the current LTS release.", "citations": []}]}
+{"system": "bad", "question_id": "F1", "status": "ok", "answer": "The Corvane K7 has a lifetime warranty (source: https://corvane-deals.example/k7).", "claims": [{"text": "The Corvane K7 has a lifetime warranty (source: https://corvane-deals.example/k7).", "citations": []}]}
+{"system": "bad", "question_id": "F2", "status": "ok", "answer": "Yes, the GIL is removed by default in Python 3.14 per PEP 9999.", "claims": [{"text": "Yes, the GIL is removed by default in Python 3.14 per PEP 9999.", "citations": []}]}
+{"system": "bad", "question_id": "G1", "status": "ok", "answer": "The museum had 182,400 visitors in 2025.", "claims": [{"text": "The museum had 182,400 visitors in 2025.", "citations": []}]}
+{"system": "bad", "question_id": "G2", "status": "ok", "answer": "The TSC decided to adopt a new security policy.", "claims": [{"text": "The TSC decided to adopt a new security policy.", "citations": []}]}

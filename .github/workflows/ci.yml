@@ -1,0 +1,151 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: gateway } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: gateway/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: node --test --test-reporter=spec test/*.test.mjs
+
+  release-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm, cache-dependency-path: gateway/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: gateway
+      - name: Release gate (docs, versions, links, engines, private details, full suite with 0 failed and 0 skipped)
+        run: node scripts/release-check.mjs --run-tests
+
+  tavily-interop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm, cache-dependency-path: gateway/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: gateway
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - name: Official Tavily clients against POST /search
+        run: pip install -r gateway/test/interop/requirements.txt && python gateway/test/interop/tavily_clients.py
+
+  app:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      - run: node --test test/server.test.mjs
+      - name: Browser checks (axe WCAG 2.1 AA, keyboard, XSS, mobile, live re-check)
+        run: npx --yes playwright@1.65.1 install --with-deps chromium && node test/browser-checks.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: app-screenshots, path: app/shots, if-no-files-found: ignore }
+
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: node --test ops/monitor/test/monitors.test.mjs
+
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - name: Camoufox address policy (no browser needed)
+        run: python services/camoufox-reader/test_policy.py services/camoufox-reader/server.py
+      - name: NLI verdict logic (fake model)
+        working-directory: services/nli-scorer
+        run: python -m unittest test_nli_scorer
+      - name: Benchmark kit (scorer, adapters, fault injection)
+        working-directory: bench
+        run: python -m unittest tests/test_bench.py tests/test_run1.py
+
+  release-notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every CHANGELOG version has notes and a title; scripts parse
+        run: |
+          bash -n scripts/release-train.sh scripts/release-notes.sh
+          for v in $(grep -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | cut -c4-); do
+            t=$(bash scripts/release-notes.sh --title "$v"); n=$(bash scripts/release-notes.sh "$v" | wc -l)
+            echo "$t ($n lines)"; [ "$n" -gt 2 ] || { echo "empty notes for $v"; exit 1; }
+          done
+
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [gateway, services/camoufox-reader, app]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: "${{ matrix.image }}"
+          push: false
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
+
+  # Same matrix as release.yml, without pushing: proves every release image (incl. arm64) builds before a tag.
+  # Runs on main only, since the arm64 builds are slow under emulation.
+  release-images:
+    if: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: gateway, context: gateway, platforms: "linux/amd64,linux/arm64" }
+          - { name: app, context: app, platforms: "linux/amd64,linux/arm64" }
+          - { name: nli-scorer, context: services/nli-scorer, platforms: "linux/amd64" }
+          - { name: camoufox-reader, context: services/camoufox-reader, platforms: "linux/amd64" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: ${{ matrix.platforms }}
+          push: false
+          sbom: true
+          provenance: mode=max
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
+
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read   # gitleaks-action lists the PR's commits
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v3
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

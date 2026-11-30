@@ -1,0 +1,67 @@
+# Deploy a released version to the server: runs scripts/deploy.sh over SSH (check, then go with backup, health
+# gate and automatic rollback). Runs when a release is published, or by hand (Actions > deploy > Run workflow).
+# One-time setup on the repository (Settings > Secrets and variables > Actions):
+#   DEPLOY_HOST         server address
+#   DEPLOY_USER         a limited user in the docker group (not root)
+#   DEPLOY_SSH_KEY      that user's private key (ed25519), used only by this workflow
+#   DEPLOY_KNOWN_HOSTS  the server's host key line (ssh-keyscan output), so the connection is verified
+#   DEPLOY_DIR          the repository checkout on the server that holds deploy/ and scripts/
+# and an environment named "production" (Settings > Environments), optionally with required reviewers, so every
+# deploy waits for a click. Without the secrets the job says what's missing and stops.
+name: deploy
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version to deploy, e.g. 0.1.0", required: true }
+      mode: { description: "check (read-only) or go", required: true, default: check, type: choice, options: [check, go] }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      VERSION: ${{ github.event.inputs.version || github.event.release.tag_name }}
+      MODE: ${{ github.event.inputs.mode || 'go' }}
+    steps:
+      - name: Check the setup
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DIR: ${{ secrets.DEPLOY_DIR }}
+        run: |
+          missing=""
+          for v in HOST USER_ KEY KNOWN DIR; do [ -n "${!v}" ] || missing="$missing $v"; done
+          if [ -n "$missing" ]; then echo "::error::deploy secrets missing:$missing (see the comment at the top of deploy.yml)"; exit 1; fi
+          v="${VERSION#v}"
+          [[ "$v" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error::not a release version: $VERSION"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DIR: ${{ secrets.DEPLOY_DIR }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          remote() { ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER_@$HOST" "$@"; }
+          remote "cd '$DIR' && git fetch --quiet --tags origin && git checkout --quiet 'v$VERSION' && bash scripts/deploy.sh --check --version '$VERSION'"
+          if [ "$MODE" = go ]; then remote "cd '$DIR' && bash scripts/deploy.sh --go --version '$VERSION'"; fi
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy

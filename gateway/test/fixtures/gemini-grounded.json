@@ -1,0 +1,17 @@
+{
+  "candidates": [{
+    "content": { "role": "model", "parts": [{ "text": "Ridgeline Trail reopened on March 3 after bridge repairs. The county expects the north spur to open in May." }] },
+    "groundingMetadata": {
+      "webSearchQueries": ["Ridgeline Trail reopening", "ridgeline trail north spur", "Ridgeline Trail reopening "],
+      "searchEntryPoint": { "renderedContent": "<style>.s{color:#333}</style><div class=\"s\"><a href=\"https://www.google.com/search?q=Ridgeline+Trail+reopening\">Ridgeline Trail reopening</a></div>" },
+      "groundingChunks": [
+        { "web": { "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAAexample1", "title": "parks.example.gov" } },
+        { "web": { "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAAexample2", "title": "trailnews.example" } }
+      ],
+      "groundingSupports": [
+        { "segment": { "startIndex": 0, "endIndex": 56, "text": "Ridgeline Trail reopened on March 3 after bridge repairs." }, "groundingChunkIndices": [0, 1] },
+        { "segment": { "startIndex": 57, "endIndex": 106, "text": "The county expects the north spur to open in May." }, "groundingChunkIndices": [0] }
+      ]
+    }
+  }]
+}

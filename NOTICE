@@ -1,0 +1,15 @@
+Evidence Search
+Copyright 2026 Joseph Zulick
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This repository's own code is Apache-2.0. It talks to, but does not include or modify, the following separately
+licensed software, each run as its own container:
+  - SearXNG (AGPL-3.0)              https://github.com/searxng/searxng
+  - Camoufox (MPL-2.0)              https://github.com/daijro/camoufox
+  - Playwright (Apache-2.0)         https://github.com/microsoft/playwright
+  - llama.cpp (MIT)                 https://github.com/ggml-org/llama.cpp
+  - Firecrawl (AGPL-3.0, optional)  https://github.com/firecrawl/firecrawl
+  - Byparr (GPL-3.0, optional)      https://github.com/ThePhaseless/Byparr
+NLI model: MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli (MIT), downloaded at image build time.
+Gateway npm dependencies are permissively licensed (MIT / Apache-2.0 / ISC); see gateway/pnpm-lock.yaml.

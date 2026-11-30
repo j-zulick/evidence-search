@@ -1,0 +1,72 @@
+// Google /goto link resolution (live finding Nov 6, 2026: every direct-Google result was google.com/goto?url=<token> -> all dropped).
+import test from 'node:test'; import assert from 'node:assert/strict';
+import http from 'node:http';
+import { GoogleDirectSearch, googleDirectPolicy, resolveGoogleLinks, isGoogleRedirect, cleanResults } from '../src/google-direct.mjs';
+
+const res = (status, headers = {}) => ({ status, headers: new Headers(headers), body: null });
+const json = (status, b) => ({ status, ok: status < 400, json: async () => b, headers: new Headers(), body: null });
+
+test('isGoogleRedirect only matches google.* /goto and /url', () => {
+  assert.ok(isGoogleRedirect('https://www.google.com/goto?url=CAES'));
+  assert.ok(isGoogleRedirect('https://www.google.co.uk/url?q=https://a.org/'));
+  assert.ok(!isGoogleRedirect('https://www.google.com/search?q=x'));
+  assert.ok(!isGoogleRedirect('https://evil.example/goto?url=x'));
+  assert.ok(!isGoogleRedirect('https://google.com.evil.example/goto'));
+  assert.ok(!isGoogleRedirect('https://notgoogle.com/goto?url=x'));
+  assert.ok(isGoogleRedirect('https://google.com.au/goto?url=x'));
+});
+
+test('resolves /goto via one manual-redirect hop, decodes /url?q= without a request, drops unresolvable', async () => {
+  const seen = [];
+  const fetchImpl = async (u, init) => {
+    seen.push({ u, redirect: init.redirect, ua: init.headers['user-agent'] });
+    if (u.includes('tok1')) return res(302, { location: 'https://forum.example.com/t/1' });
+    if (u.includes('tok2')) return res(302, { location: 'https://www.google.com/sorry/index' });   // bounced to google -> unresolved
+    if (u.includes('tok3')) return res(200);
+    throw new Error('network');
+  };
+  const raw = [
+    { url: 'https://www.google.com/goto?url=tok1', title: 'A' },
+    { url: 'https://www.google.com/url?q=https://docs.example.org/x&sa=U', title: 'B' },
+    { url: 'https://www.google.com/goto?url=tok2', title: 'C' },
+    { url: 'https://www.google.com/goto?url=tok3', title: 'D' },
+    { url: 'https://www.google.com/goto?url=tok4', title: 'E' },
+    { url: 'https://plain.example.net/p', title: 'F' },
+  ];
+  const { results, stats } = await resolveGoogleLinks(raw, { fetchImpl });
+  assert.deepEqual(stats, { resolved: 1, decoded: 1, unresolved: 3 });
+  assert.equal(seen.length, 4, 'decoded /url and plain links make no request');
+  assert.ok(seen.every(s => s.redirect === 'manual' && /Firefox/.test(s.ua)));
+  assert.ok(seen.every(s => new URL(s.u).hostname === 'www.google.com'), 'only google redirect links are requested');
+  assert.deepEqual(cleanResults(results, 10).map(r => r.url), ['https://forum.example.com/t/1', 'https://docs.example.org/x', 'https://plain.example.net/p']);
+});
+
+test('javascript:/data: or non-http Location is rejected', async () => {
+  const fetchImpl = async () => res(302, { location: 'javascript:alert(1)' });
+  const { results } = await resolveGoogleLinks([{ url: 'https://www.google.com/goto?url=x' }], { fetchImpl });
+  assert.equal(cleanResults(results, 10).length, 0);
+});
+
+test('Node fetch with redirect:manual exposes the 302 Location (real HTTP server)', async () => {
+  const srv = http.createServer((req, r) => { r.writeHead(302, { location: 'https://dest.example.org/page' }); r.end(); });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  const { port } = srv.address();
+  const r = await fetch(`http://127.0.0.1:${port}/goto?url=x`, { redirect: 'manual' });
+  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), 'https://dest.example.org/page');
+  srv.close();
+});
+
+test('GoogleDirectSearch end-to-end: /serp returns only /goto links -> results are real destinations (was: no_results)', async () => {
+  const fetchImpl = async (u, init) => {
+    if (u.endsWith('/serp')) return json(200, { status: 'ok', results: [
+      { url: 'https://www.google.com/goto?url=t1', title: 'One', snippet: 's1' },
+      { url: 'https://www.google.com/goto?url=t2', title: 'Two', snippet: 's2' }] });
+    return res(302, { location: u.endsWith('t1') ? 'https://one.example.com/' : 'https://two.example.com/a' });
+  };
+  const g = new GoogleDirectSearch({ policy: googleDirectPolicy({}), fetchImpl, now: () => 1e12 });
+  const out = await g.search({ query: 'sqlite wal mode' });
+  assert.equal(out.status, 'ok');
+  assert.deepEqual(out.results.map(r => r.url), ['https://one.example.com/', 'https://two.example.com/a']);
+  assert.equal(out.results[0].provenance, 'camoufox_browser');
+  assert.equal(g.status().counters.links_resolved, 2);
+});

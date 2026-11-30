@@ -1,0 +1,8 @@
+{
+  "answerBox": { "title": "Quiet kettles", "link": "https://www.brightkettle.example/quiet", "snippet": "Quiet boil under 45 dB." },
+  "peopleAlsoAsk": [ { "question": "Which kettle is quietest?", "link": "https://potline.example/quiet" } ],
+  "knowledgeGraph": { "title": "Electric kettle", "type": "Appliance" },
+  "topStories": [ { "title": "Kettle recall", "link": "https://news.example/recall" } ],
+  "relatedSearches": [ { "query": "silent kettle" } ],
+  "organic": [ { "title": "Quiet kettles", "link": "https://www.brightkettle.example/quiet" }, { "title": "Potline", "link": "https://potline.example/quiet" } ]
+}

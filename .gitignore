@@ -1,0 +1,23 @@
+node_modules/
+__pycache__/
+*.pyc
+.env
+deploy/.env
+deploy/clients.json
+deploy/models/
+secrets/
+state/
+*.warc.gz
+.DS_Store
+node_modules/
+shots/
+deploy/app.token
+
+# The worked example ships its capture so the offline verify command works from a fresh clone
+!docs/examples/pep-779/warc/S1.warc.gz
+deploy/crawl.token
+deploy/signing.pem
+*.pem
+
+# Lite stack: SERP API / model keys
+deploy/secrets/

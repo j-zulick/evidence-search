@@ -1,0 +1,20 @@
+name: codeql
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule: [{ cron: "23 4 * * 1" }]
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  analyze:
+    # Code scanning is free for public repos; on a private repo without GitHub Advanced Security the upload fails.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { language: [javascript-typescript, python] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with: { languages: "${{ matrix.language }}" }
+      - uses: github/codeql-action/analyze@v4

@@ -1,0 +1,41 @@
+// Rebuild S1: the existing engine code, wrapped as registry providers. The engines themselves are unchanged.
+// Device support (S2): Google offers mobile and tablet through the browser route (free) or SerpApi. Signed-in results (S4) come from the browser route with a dedicated account's session, when enabled.
+import { ddgRegion } from '../engine-router.mjs';
+
+const SAFE = { moderate: '1', strict: '2', off: '0' };
+
+export function createProviders({ searchService = null, google = null, ddg = null } = {}) {
+  const list = [];
+  if (searchService) list.push({
+    name: 'searxng', kind: 'free',
+    async run(req, { signal, clientID }) {
+      const r = await searchService.search({ query: req.query, language: req.language || 'en', safesearch: SAFE[req.safe || 'moderate'],
+        pageno: req.page || 1, num_results: Math.min(20, (req.num || 10) * 2),
+        ...(req.time_range ? { time_range: req.time_range === 'week' ? 'month' : req.time_range } : {}) }, clientID, signal);
+      return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [] };
+    },
+  });
+  if (google) list.push({
+    name: 'google', kind: 'free',
+    // mobile and tablet come from the browser route or SerpApi's device setting.
+    supports: { devices: Array.isArray(google.supportsDevices) ? google.supportsDevices : ['desktop'], sessions: Array.isArray(google.supportsSessions) ? google.supportsSessions : ['signed_out'] },
+    async run(req, { signal }) {
+      const device = req.device && req.device !== 'desktop' ? req.device : null;
+      const r = await google.search({ query: req.query, num: req.num || 10, page: req.page || 1, language: req.language || 'en',
+        safe: req.safe === 'off' ? 'off' : 'active', ...(req.time_range ? { time_range: req.time_range } : {}),
+        ...(device ? { device } : {}), ...(req.session === 'signed_in' ? { session: 'signed_in' } : {}), prefer: req.engines == null || req.engines === 'free' ? 'free' : 'auto' }, { signal });
+      return { status: r?.status || 'unknown', provider: r?.provider || null, items: r?.status === 'ok' && Array.isArray(r.results) ? r.results : [],
+        ...(r?.device_method ? { device_method: r.device_method } : {}), ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}) };
+    },
+  });
+  if (ddg) list.push({
+    name: 'duckduckgo', kind: 'free',
+    async run(req, { signal }) {
+      if (req.time_range) return { status: 'time_range_not_supported', items: [] };
+      if ((req.page || 1) > 1) return { status: 'page_not_supported', items: [] };
+      const r = await ddg.search({ query: String(req.query).slice(0, 300), num: Math.min(10, req.num || 10), region: ddgRegion(req.language) }, { signal });
+      return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [], ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) };
+    },
+  });
+  return list;
+}

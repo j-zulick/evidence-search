@@ -1,0 +1,29 @@
+{
+  "search_metadata": { "status": "Success" },
+  "ai_overview": {
+    "text_blocks": [ { "type": "paragraph", "snippet": "A gooseneck kettle gives a slow, controlled pour for pour-over coffee." },
+                     { "type": "list", "list": [ { "snippet": "Variable temperature control" }, { "snippet": "A counterweighted handle" } ] } ],
+    "references": [
+      { "title": "Gooseneck kettles compared", "link": "https://reviews.example/gooseneck", "source": "Reviews Example", "index": 0 },
+      { "title": "Why pour control matters", "link": "https://www.brightkettle.example/guides/pour", "source": "BrightKettle", "index": 1 },
+      { "title": "Kettle buying guide", "link": "https://steamco.example/guide", "source": "SteamCo", "index": 2 }
+    ]
+  },
+  "answer_box": { "type": "organic_result", "title": "Best gooseneck kettle", "link": "https://reviews.example/gooseneck", "snippet": "Our pick is a variable-temperature model." },
+  "related_questions": [
+    { "question": "Is a gooseneck kettle worth it?", "link": "https://www.brightkettle.example/faq", "title": "FAQ" },
+    { "question": "What temperature for pour-over?", "text_blocks": [ { "snippet": "About 93 °C." } ], "type": "ai_overview" }
+  ],
+  "local_results": { "places": [ { "title": "Corner Coffee Supply", "rating": 4.6, "reviews": 120 } ] },
+  "knowledge_graph": { "title": "Gooseneck kettle", "type": "Kitchen appliance" },
+  "inline_videos": [ { "title": "How to pour", "link": "https://video.example/watch?v=1" } ],
+  "shopping_results": [ { "title": "BrightKettle Pro", "source": "Shop Example", "price": "$89.00" } ],
+  "discussions_and_forums": [ { "title": "Which kettle?", "link": "https://forum.example/t/1" } ],
+  "ads": [ { "block_position": "top", "title": "Ad" }, { "block_position": "bottom", "title": "Ad 2" } ],
+  "related_searches": [ { "query": "gooseneck kettle electric" } ],
+  "organic_results": [
+    { "position": 1, "title": "Gooseneck kettles compared", "link": "https://reviews.example/gooseneck" },
+    { "position": 2, "title": "SteamCo gooseneck", "link": "https://steamco.example/gooseneck" },
+    { "position": 3, "title": "BrightKettle gooseneck", "link": "https://www.brightkettle.example/gooseneck?utm_source=x" }
+  ]
+}

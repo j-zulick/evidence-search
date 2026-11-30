@@ -1,0 +1,108 @@
+// Browser checks (axe WCAG 2.1 AA, keyboard, XSS, mobile overflow, live re-check badges) + screenshots, against the
+// replay demo. Needs dev deps:  cd app && npm i && npx playwright install chromium && node test/browser-checks.mjs
+const OUT = process.env.SHOTS_DIR || 'shots';
+import { chromium } from 'playwright-core';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+const { createApp } = await import(new URL('../server.mjs', import.meta.url).href);
+const { replayGateway, JOB_ID } = await import(new URL('../demo/replay-gateway.mjs', import.meta.url).href);
+const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+
+const srv = createApp({ gateway: replayGateway({ stepMs: 500 }), pollMs: 300 });
+await new Promise(r => srv.listen(8792, '127.0.0.1', r));
+const base = 'http://127.0.0.1:8792/';
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox'] });
+mkdirSync(OUT + '/frames', { recursive: true });
+const results = [];
+const check = (name, ok, extra = '') => { results.push([ok ? 'PASS' : 'FAIL', name, extra]); };
+
+async function axeRun(page, label) {
+  await page.addScriptTag({ content: axe });
+  const r = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map(v => v.id + ':' + v.nodes.length));
+  check('axe WCAG 2.1 AA ' + label, r.length === 0, r.join(','));
+}
+
+for (const scheme of ['light', 'dark']) {
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: scheme, deviceScaleFactor: 2, bypassCSP: true });
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(base);
+  await axeRun(page, scheme + ' (search, empty)');
+  // search page: compare mode shows Google ranks next to the other engines, links first, no AI text
+  await page.fill('#q', 'PEP 779 free-threaded Python');
+  await page.click('#search-btn');
+  await page.locator('#results .result').first().waitFor({ timeout: 5000 });
+  check('search renders 8 results ' + scheme, (await page.locator('#results .result').count()) === 8);
+  const sb = await page.locator('#results .result').first().locator('.badge').allTextContents();
+  check('search shows Google rank beside other engines ' + scheme, sb.includes('Google #1') && sb.some(b => b.startsWith('Bing #')) && sb.includes('Google and others agree'), sb.join(' / '));
+  check('search meta reports what was left out ' + scheme, /left out: AI Overview, 2 ads/.test(await page.locator('#search-meta').textContent()));
+  check('search URL is shareable ' + scheme, /^#search\?q=PEP\+779/.test(await page.evaluate(() => location.hash)));
+  await axeRun(page, scheme + ' (search results)');
+  if (scheme === 'light') await page.screenshot({ path: `${OUT}/search-${scheme}.png`, fullPage: true });
+  // More filters: only one site
+  await page.click('#more-filters summary'); await page.fill('#site', 'python.org'); await page.click('#search-btn');
+  await page.waitForFunction(() => document.querySelectorAll('#results .result').length && [...document.querySelectorAll('#results .result .where')].every(e => /python\.org/.test(e.textContent)), null, { timeout: 5000 });
+  check('site filter keeps only that site ' + scheme, (await page.locator('#results .result').count()) === 2);
+  check('filters are in the shareable URL ' + scheme, (await page.evaluate(() => location.hash)).includes('site=python.org'));
+  await page.fill('#site', ''); await page.click('#search-btn'); await page.waitForTimeout(300);
+  await page.click('#next-btn'); await page.waitForTimeout(300);
+  check('next page updates the page number ' + scheme, (await page.locator('#page-no').textContent()) === 'Page 2');
+  await page.click('#research-this');
+  check('cited-answer button carries the query over ' + scheme, (await page.inputValue('#objective')) === 'PEP 779 free-threaded Python');
+  await page.goto(base + '#research');
+  await axeRun(page, scheme + ' (research, empty)');
+  let f = 0; const frame = async () => { if (scheme === 'light') await page.screenshot({ path: `${OUT}/frames/f${String(f++).padStart(3, '0')}.png` }); };
+  await frame();
+  await page.fill('#objective', 'What did PEP 779 change about free-threaded (no-GIL) Python in Python 3.14, and is the GIL-free build still optional?');
+  await frame();
+  await page.click('#plan-btn');
+  await page.locator('#plan-list li').first().waitFor({ timeout: 5000 });
+  check('plan preview lists queries ' + scheme, (await page.locator('#plan-list li').count()) === 3);
+  await frame();
+  await page.click('#start-btn');
+  for (let i = 0; i < 14; i++) { await page.waitForTimeout(400); await frame(); }
+  await page.waitForSelector('#report:not([hidden]) .finding', { timeout: 20000 });
+  await page.waitForTimeout(300); await frame();
+  check('report renders 4 findings ' + scheme, (await page.locator('.finding').count()) === 4);
+  check('no console errors ' + scheme, errors.length === 0, errors.join(' | '));
+  // Re-check the first citation of finding 2 (PEP 779 itself, S1): real verify_citation result.
+  const btn = page.locator('.finding').nth(1).locator('button', { hasText: 'Re-check live' }).first();
+  await btn.scrollIntoViewIfNeeded(); await frame();
+  await btn.click();
+  await page.locator('.finding').nth(1).locator('.badge', { hasText: 'Live page unchanged' }).first().waitFor({ timeout: 5000 });
+  for (let i = 0; i < 4; i++) { await page.waitForTimeout(250); await frame(); }
+  const badges = await page.locator('.finding').nth(1).locator('.cite').first().locator('.badge').allTextContents();
+  check('live re-check badges ' + scheme, badges.includes('Live page unchanged') && badges.some(b => b.startsWith('✓ Snapshot intact')), badges.join(' / '));
+  await axeRun(page, scheme + ' (report)');
+  await page.screenshot({ path: `${OUT}/report-${scheme}.png`, fullPage: true });
+  await page.locator('.finding').nth(1).screenshot({ path: `${OUT}/citation-${scheme}.png` });
+  // keyboard: Tab reaches the mode tabs, then the search box
+  await page.goto(base); await page.keyboard.press('Tab');
+  const first = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+  check('keyboard focus starts at the mode tabs ' + scheme, first === 'tab-search', first);
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+  const second = await page.evaluate(() => document.activeElement?.id);
+  check('then the search box ' + scheme, second === 'q', second);
+  await ctx.close();
+}
+
+// mobile + XSS: a hostile objective is rendered as text
+const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true });
+const mp = await m.newPage();
+await mp.goto(base + '#job=' + JOB_ID);
+await mp.waitForSelector('#report:not([hidden]) .finding', { timeout: 20000 });
+const overflow = await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+check('no horizontal overflow at 390px', !overflow);
+await mp.screenshot({ path: OUT + '/report-mobile.png', fullPage: false });
+await mp.evaluate(() => { try { localStorage.setItem('es-history', JSON.stringify([{ id: 'rj_' + 'b'.repeat(24), q: '<img src=x onerror=alert(1)>', at: 1 }])); } catch {} });
+await mp.goto(base + '#search?q=PEP+779&mode=compare&page=1&lang=en&safe=1');
+await mp.locator('#results .result').first().waitFor({ timeout: 5000 });
+check('search: no horizontal overflow at 390px', !(await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
+await mp.goto(base + '#research'); await mp.click('.history-wrap summary');
+const injected = await mp.evaluate(() => document.querySelectorAll('#history img').length);
+check('history renders hostile text as text (no element injection)', injected === 0);
+await m.close();
+
+await browser.close(); srv.close();
+for (const r of results) console.log(r.join('  '));
+console.log(results.every(r => r[0] === 'PASS') ? 'ALL BROWSER CHECKS PASS' : 'SOME CHECKS FAILED');

@@ -1,0 +1,22 @@
+# Minimal SearXNG configuration for the gateway. JSON output is required; the gateway reads /config to learn
+# which engines are enabled and what each supports. The secret comes from SEARXNG_SECRET (see deploy/.env).
+use_default_settings:
+  engines:
+    keep_only: [brave, bing, duckduckgo, google, wikipedia, arxiv, semantic scholar]
+general:
+  instance_name: evidence-search
+search:
+  formats: [html, json]
+  safe_search: 0
+server:
+  limiter: false          # only the gateway talks to this instance, on a private network
+  image_proxy: false
+  public_instance: false
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 8.0
+engines:
+  - name: duckduckgo
+    disabled: true        # challenged from datacenter IPs; the gateway uses the browser route instead
+  - name: google
+    disabled: true        # same; see google_search / RESEARCH_BROWSER_ROUTING

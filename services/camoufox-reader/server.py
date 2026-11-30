@@ -1,0 +1,309 @@
+# Minimal private Camoufox reader: POST /read {"url":..., "timeout_ms":..., "max_chars":...}
+# Fresh browser context per request, no persisted profile, no CAPTCHA solving, 1 at a time.
+# v2 (20261107): optional clearance cookies/user_agent supplied by the gateway (Byparr) per request; POST /serp for direct Google search.
+import asyncio, ipaddress, json, socket, time, urllib.parse
+from aiohttp import web
+from camoufox.async_api import AsyncCamoufox
+LOCK = asyncio.Lock(); BROWSER = None; CM = None; VERSION = "camoufox-0.4.11+ssrf-20261108+goto-ddg-20261109+device-20261126"
+# v3 (ssrf-20261108): address policy = only globally routable unicast (ipaddress.is_global), IPv4-mapped/6to4/NAT64 unwrapped,
+# ports 80/443 only (CAMOUFOX_ALLOWED_PORTS for tests), and every request the browser makes - including redirect hops, which
+# Playwright's route() does not see - is checked after the load, by URL and by the peer IP actually connected to; any non-public hop -> blocked_url, no content returned.
+# The network layer (ops/egress-lock.sh) is what stops the hop itself; this layer guarantees nothing private is returned.
+import os
+PORTS = {int(p) for p in os.environ.get("CAMOUFOX_ALLOWED_PORTS", "80,443").split(",") if p.strip()}
+def _addr_ok(a):
+    try: ip = ipaddress.ip_address(a.split('%')[0])
+    except ValueError: return False
+    if ip.version == 6:
+        for inner in (ip.ipv4_mapped, ip.sixtofour, (ip.teredo or (None, None))[1]):
+            if inner is not None: return _addr_ok(str(inner))
+        if ip in ipaddress.ip_network("64:ff9b::/96"): return _addr_ok(str(ipaddress.ip_address(int(ip) & 0xffffffff)))
+    return ip.is_global and not ip.is_multicast
+def host_ok(host, port):
+    if port not in PORTS: return False
+    key = host.lower().rstrip('.')
+    try: addrs = {a[4][0] for a in socket.getaddrinfo(key, None)}
+    except Exception: addrs = set()
+    ok = bool(addrs) and all(_addr_ok(a) for a in addrs) and key not in ("localhost",) and not key.endswith((".localhost", ".local", ".internal"))
+    return ok
+def public(url):
+    try: u = urllib.parse.urlsplit(url); port = u.port or (443 if u.scheme == "https" else 80)
+    except ValueError: return False
+    if u.scheme not in ("http","https") or not u.hostname or u.username or u.password: return False
+    return host_ok(u.hostname, port)
+def chain_ok(urls):
+    """Every http(s) URL the page requested (incl. redirect targets) must be public. data:/blob:/about: are local."""
+    for x in urls:
+        if x.split(':', 1)[0].lower() in ("http", "https") and not public(x): return False
+    return True
+async def peers_ok(responses):
+    """Check the IP the browser ACTUALLY connected to for every response (defeats DNS rebinding and redirect hops)."""
+    for r in responses:
+        try: a = await r.server_addr()
+        except Exception: a = None
+        if a and (not _addr_ok(str(a.get("ipAddress", ""))) or int(a.get("port", 0)) not in PORTS): return False
+    return True
+async def guard(route):
+    ok = await asyncio.get_running_loop().run_in_executor(None, public, route.request.url)
+    await (route.continue_() if ok else route.abort("blockedbyclient"))
+async def read(req):
+    global BROWSER
+    try: body = await req.json()
+    except Exception: return web.json_response({"error":"bad_json"}, status=400)
+    url = str(body.get("url","")); tmo = min(int(body.get("timeout_ms",30000)),45000); mx = min(int(body.get("max_chars",20000)),200000)
+    if not public(url): return web.json_response({"status":"blocked_url","url":url}, status=400)
+    if LOCK.locked(): return web.json_response({"status":"busy"}, status=429)
+    ck, ua = jar(body, url)
+    async with LOCK:
+        try:
+            return await asyncio.wait_for(_read(url, tmo, mx, ck, ua), timeout=tmo/1000 + 20)
+        except asyncio.TimeoutError:
+            await _reset()
+            return web.json_response({"status":"failed","renderer":VERSION,"requested_url":url,"error":"hard_timeout"}, status=504)
+async def _reset():
+    global BROWSER, CM
+    try:
+        if CM: await asyncio.wait_for(CM.__aexit__(None,None,None), 10)
+    except Exception: pass
+    BROWSER = None; CM = None
+async def _read(url, tmo, mx, ck=None, ua=None):
+        global BROWSER, CM
+        t0 = time.time()
+        if BROWSER is None:
+            CM = AsyncCamoufox(headless="virtual", humanize=False, geoip=False, block_webrtc=True, i_know_what_im_doing=True)
+            BROWSER = await CM.__aenter__()
+        ctx = await BROWSER.new_context(**({"user_agent": ua} if ua else {}))
+        if ck: await ctx.add_cookies(ck)
+        seen = []; resps = []
+        ctx.on("request", lambda r: seen.append(r.url)); ctx.on("response", lambda r: resps.append(r))
+        page = await ctx.new_page()
+        try:
+            await page.route("**/*", guard)
+            resp = await page.goto(url, timeout=tmo, wait_until="domcontentloaded")
+            try: await page.wait_for_load_state("networkidle", timeout=min(8000,tmo))
+            except Exception: pass
+            html = await page.content(); text = await page.evaluate("document.body ? document.body.innerText : ''")
+            hops = list(seen) + [page.url]
+            r0 = resp.request if resp else None
+            while r0 is not None: hops.append(r0.url); r0 = r0.redirected_from
+            if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, hops):
+                return web.json_response({"status":"blocked_url","renderer":VERSION,"requested_url":url,"reason":"non_public_hop"}, status=403)
+            return web.json_response({"status":"ok","renderer":VERSION,"requested_url":url,"final_url":page.url,"http_status":resp.status if resp else None,
+              "title":await page.title(),"text":text[:mx],"text_truncated":len(text)>mx,"html_chars":len(html),"elapsed_ms":int((time.time()-t0)*1000)})
+        except Exception as e:
+            return web.json_response({"status":"failed","renderer":VERSION,"requested_url":url,"error":type(e).__name__,"detail":str(e)[:300]}, status=502)
+        finally:
+            try: await asyncio.wait_for(ctx.close(), 10)
+            except Exception: pass
+# device emulation for /serp. Camoufox is Firefox, which has no touch/mobile mode, so a device is the
+# matching Firefox for Android user agent plus its viewport. Google picks its mobile/tablet layout from these. Answers say
+# how the device was produced ("browser_emulation"); a physical phone is a different condition.
+DEVICES = {
+    "desktop": None,
+    "mobile": {"user_agent": "Mozilla/5.0 (Android 14; Mobile; rv:135.0) Gecko/135.0 Firefox/135.0", "viewport": {"width": 412, "height": 915}},
+    "tablet": {"user_agent": "Mozilla/5.0 (Android 14; Tablet; rv:135.0) Gecko/135.0 Firefox/135.0", "viewport": {"width": 800, "height": 1280}},
+}
+def device_context(device, ua=None):
+    """Context options for a device. Unknown devices raise ValueError. A clearance user agent only applies to desktop,
+    because a mobile request must present the mobile user agent."""
+    if device not in DEVICES: raise ValueError("bad_device")
+    d = DEVICES[device]
+    if d is None: return {"user_agent": ua} if ua else {}
+    return {"user_agent": d["user_agent"], "viewport": dict(d["viewport"])}
+def jar(body, url):
+    """Validate gateway-supplied clearance cookies: only for the target's registrable domain, max 30, bounded sizes."""
+    host = (urllib.parse.urlsplit(url).hostname or "").lower(); base = ".".join(host.split(".")[-2:])
+    out = []
+    for c in (body.get("cookies") or [])[:30]:
+        try:
+            d = str(c.get("domain") or "").lower()
+            if not (d.lstrip(".") == base or d.lstrip(".").endswith("." + base)): continue
+            n, v = str(c["name"])[:256], str(c["value"])[:4096]
+            e = float(c.get("expires", -1))
+            out.append({"name": n, "value": v, "domain": d, "path": str(c.get("path") or "/")[:256], "expires": e if e > 0 else -1, "secure": bool(c.get("secure", True)), "httpOnly": bool(c.get("httpOnly", False))})
+        except Exception: continue
+    ua = body.get("user_agent"); ua = str(ua)[:400] if ua else None
+    return out, ua
+# links inside the AI Overview, ads and answer boxes are skipped here too (the gateway re-parses the returned HTML
+# with its tested parser; this list is the fallback when no HTML comes back).
+SERP_JS = """(n) => { const out = []; const seenBox = new Set(); const BAD = '#tads, #tadsb, #bottomads, #taw, #m-x-content, #botstuff, [data-attrid*="AIOverview" i], [data-text-ad], .related-question-pair, .uEierd, .commercial-unit-desktop-top';
+  for (const a of document.querySelectorAll('#search a[href] h3, #rso a[href] h3')) {
+  const link = a.closest('a'); if (!link || link.closest(BAD)) continue; const href = link.href || '';
+  if (/googleadservices\\.com|doubleclick\\.net|\\/aclk\\b/.test(href)) continue; const box = link.closest('div.g, div[data-hveid], div.MjjYud') || link.parentElement;
+  if (seenBox.has(box)) continue; seenBox.add(box);
+  if ([...box.querySelectorAll('span, div')].some(e => e.childElementCount === 0 && /^(sponsored|ad|ads)$/i.test(e.textContent.trim()))) continue;
+  let sec = link; while (sec.parentElement && !['rso', 'search'].includes(sec.parentElement.id)) sec = sec.parentElement;
+  if ([...sec.querySelectorAll('[role="heading"], h2')].some(h => /^(people also ask|ai overview|top stories|related searches)$/i.test(h.textContent.trim()))) continue;
+  const sn = box ? (box.querySelector('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"]') || {}).innerText : '';
+  out.push({url: link.href, sb: link.getAttribute('data-sb') || '', title: a.innerText, snippet: sn || ''}); if (out.length >= n) break; } return out; }"""
+# goto-20261109: Google wraps result links as /goto?url=<opaque token> (seen Nov 6, 2026). Resolve each one inside the SAME
+# browser context with the search page as referer (what a real click sends): one request, max_redirects=0, read Location.
+# Only genuine Google redirect URLs are requested; the destination page is never fetched here. Unresolved links are left
+# as-is (the gateway drops google.* links). Budget-limited so /serp stays within its 60 s limit.
+import re
+_GHOST = re.compile(r"^(www\.)?google\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$")
+_ANYG = re.compile(r"(^|\.)google\.[a-z.]+$")
+def _g_redirect(u):
+    try: p = urllib.parse.urlparse(u); return bool(_GHOST.match((p.hostname or "").lower())) and p.path in ("/goto", "/url")
+    except Exception: return False
+def _dest_ok(u):
+    try: p = urllib.parse.urlparse(u); return p.scheme in ("http", "https") and bool(p.hostname) and not _ANYG.search(p.hostname.lower())
+    except Exception: return False
+async def resolve_links(ctx, page, res, referer, budget_s=25.0):
+    """Cheapest first: (1) one request in this browser context with the search page as referer;
+    (2) scroll the result into view (Google activates links lazily) and retry; (3) a real ctrl-click into a new tab,
+    reading where it lands. Steps 1-2 never fetch the destination; step 3 is the fallback and runs under ctx.route(guard)."""
+    deadline = time.monotonic() + budget_s; stats = {"resolved": 0, "unresolved": 0, "via_click": 0}
+    async def ask(cand):
+        try:
+            resp = await ctx.request.get(cand, max_redirects=0, timeout=6000, headers={"referer": referer})
+            loc = resp.headers.get("location"); await resp.dispose()
+            loc = urllib.parse.urljoin(cand, loc) if loc else None
+            return loc if loc and _dest_ok(loc) else None
+        except Exception: return None
+    links = page.locator("#search a[href] h3, #rso a[href] h3")
+    for i, r in enumerate(res):
+        sb = r.pop("sb", "") or ""
+        if not _g_redirect(r.get("url", "")): continue
+        cands = [r["url"]] + ([urllib.parse.urljoin("https://www.google.com/", sb)] if sb and _g_redirect(urllib.parse.urljoin("https://www.google.com/", sb)) else [])
+        dest = None
+        for c in cands:
+            if time.monotonic() > deadline: break
+            dest = await ask(c)
+            if dest: break
+        if not dest and time.monotonic() < deadline:
+            try:
+                await links.nth(i).scroll_into_view_if_needed(timeout=3000); await asyncio.sleep(0.4)
+                for c in cands:
+                    dest = await ask(c)
+                    if dest: break
+            except Exception: pass
+        if not dest and time.monotonic() + 8 < deadline:
+            try:
+                async with ctx.expect_page(timeout=8000) as np:
+                    await links.nth(i).click(modifiers=["Control"], timeout=3000)
+                tab = await np.value
+                try:
+                    try: await tab.wait_for_url(lambda u: not _ANYG.search((urllib.parse.urlparse(u).hostname or "").lower()), timeout=6000, wait_until="commit")
+                    except Exception: pass
+                    if _dest_ok(tab.url): dest = tab.url; stats["via_click"] += 1
+                finally: await tab.close()
+            except Exception: pass
+        if dest: r["url"] = dest; r["via"] = "google_redirect"; stats["resolved"] += 1
+        else: stats["unresolved"] += 1
+    return res, stats
+async def serp(req):
+    try: body = await req.json()
+    except Exception: return web.json_response({"error":"bad_json"}, status=400)
+    q = str(body.get("query",""))[:300].strip(); n = max(1, min(int(body.get("num",10)), 10)); hl = str(body.get("hl","en"))[:2]
+    if not q: return web.json_response({"status":"bad_query"}, status=400)
+    # paging, time filter, country and SafeSearch (validated), plus the page HTML for the gateway's parser.
+    # session=signed_in uses the dedicated account's cookies (sent by the gateway) and keeps Google's
+    # personalisation on (no pws=0); the page is then checked for a signed-in state before anything is returned.
+    session = str(body.get("session") or "signed_out")
+    if session not in ("signed_out", "signed_in"): return web.json_response({"status":"bad_session"}, status=400)
+    params = {"q": q, "hl": hl, "num": n, **({} if session == "signed_in" else {"pws": 0})}
+    try: start = int(body.get("start", 0))
+    except Exception: start = 0
+    if 0 < start <= 90 and start % n == 0: params["start"] = start
+    tbs = str(body.get("tbs", ""))
+    if tbs in ("qdr:d", "qdr:w", "qdr:m", "qdr:y"): params["tbs"] = tbs
+    gl = str(body.get("gl", "")).lower()
+    if re.fullmatch(r"[a-z]{2}", gl): params["gl"] = gl
+    params["safe"] = "off" if body.get("safe") == "off" else "active"
+    want_html = body.get("want_html") is True
+    device = str(body.get("device") or "desktop")
+    if device not in DEVICES: return web.json_response({"status":"bad_device"}, status=400)
+    url = "https://www.google.com/search?" + urllib.parse.urlencode(params)
+    if LOCK.locked(): return web.json_response({"status":"busy"}, status=429)
+    ck, ua = jar(body, url)
+    if session == "signed_in" and not ck: return web.json_response({"status":"no_session_cookies"}, status=400)
+    async with LOCK:
+        try: return await asyncio.wait_for(_serp(url, n, ck, ua, want_html, device, session), timeout=60)
+        except asyncio.TimeoutError:
+            await _reset(); return web.json_response({"status":"timeout"}, status=504)
+# a Google page offers a sign-in link only when the visitor is signed out.
+SIGNED_OUT_JS = """() => Boolean(document.querySelector('a[href*="accounts.google.com/ServiceLogin"], a[href*="accounts.google.com/v3/signin"], a[href*="accounts.google.com/signin"]'))"""
+async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="signed_out"):
+    global BROWSER, CM
+    if BROWSER is None:
+        CM = AsyncCamoufox(headless="virtual", humanize=False, geoip=False, block_webrtc=True, i_know_what_im_doing=True)
+        BROWSER = await CM.__aenter__()
+    ctx = await BROWSER.new_context(**device_context(device, ua))
+    if ck: await ctx.add_cookies(ck)
+    seen = []; resps = []
+    ctx.on("request", lambda r: seen.append(r.url)); ctx.on("response", lambda r: resps.append(r))
+    page = await ctx.new_page()
+    try:
+        await page.route("**/*", guard)
+        await page.goto(url, timeout=40000, wait_until="domcontentloaded")
+        try: await page.wait_for_selector("#search, #rso, form#captcha-form, #recaptcha", timeout=10000)
+        except Exception: pass
+        cur = page.url; body = (await page.evaluate("document.body ? document.body.innerText.slice(0,3000) : ''")).lower()
+        if "/sorry/" in cur or "consent.google" in cur or "unusual traffic" in body or await page.query_selector("#captcha-form, #recaptcha"):
+            return web.json_response({"status":"captcha","renderer":VERSION})
+        if session == "signed_in" and await page.evaluate(SIGNED_OUT_JS):
+            return web.json_response({"status":"not_signed_in","renderer":VERSION})
+        res = await page.evaluate(SERP_JS, n)
+        await ctx.route("**/*", guard)   # covers the click-fallback tab; this page keeps its own page.route(guard)
+        res, rstats = await resolve_links(ctx, page, res, page.url)
+        if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, seen + [page.url]):
+            return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
+        out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True, "device": device, "device_applied": True,
+               "device_method": "native" if device == "desktop" else "browser_emulation", "session": session, "session_applied": True}
+        if want_html:
+            html = await page.content()
+            if len(html) <= 1_500_000: out["html"] = html
+        return web.json_response(out)
+    except Exception as e:
+        return web.json_response({"status":"failed","renderer":VERSION,"error":type(e).__name__}, status=502)
+    finally:
+        try: await asyncio.wait_for(ctx.close(), 10)
+        except Exception: pass
+# ddg-20261109: DuckDuckGo through the browser. DDG answers this server's IP with a bot challenge (HTTP 202) for plain
+# HTTP clients (SearXNG engine, curl), but serves the normal JS site to the real browser. Same lock/guard/post-load checks as /serp.
+DDG_JS = """(n) => { const out = []; for (const r of document.querySelectorAll('[data-testid="result"], article[data-nrn="result"]')) {
+  const a = r.querySelector('[data-testid="result-title-a"]'); if (!a) continue;
+  const sn = r.querySelector('[data-result="snippet"], [data-testid="result-snippet"]');
+  out.push({url: a.href, title: a.innerText, snippet: sn ? sn.innerText : ''}); if (out.length >= n) break; } return out; }"""
+_KL = re.compile(r"^[a-z]{2}-[a-z]{2}$")
+async def ddg(req):
+    try: body = await req.json()
+    except Exception: return web.json_response({"error":"bad_json"}, status=400)
+    q = str(body.get("query",""))[:300].strip(); n = max(1, min(int(body.get("num",10)), 10))
+    kl = str(body.get("kl","us-en")).lower(); kl = kl if _KL.match(kl) else "us-en"
+    if not q: return web.json_response({"status":"bad_query"}, status=400)
+    url = "https://duckduckgo.com/?" + urllib.parse.urlencode({"q": q, "kl": kl, "ia": "web"})
+    if LOCK.locked(): return web.json_response({"status":"busy"}, status=429)
+    async with LOCK:
+        try: return await asyncio.wait_for(_ddg(url, n), timeout=60)
+        except asyncio.TimeoutError:
+            await _reset(); return web.json_response({"status":"timeout"}, status=504)
+async def _ddg(url, n):
+    global BROWSER, CM
+    if BROWSER is None:
+        CM = AsyncCamoufox(headless="virtual", humanize=False, geoip=False, block_webrtc=True, i_know_what_im_doing=True)
+        BROWSER = await CM.__aenter__()
+    ctx = await BROWSER.new_context()
+    seen = []; resps = []
+    ctx.on("request", lambda r: seen.append(r.url)); ctx.on("response", lambda r: resps.append(r))
+    page = await ctx.new_page()
+    try:
+        await page.route("**/*", guard)
+        await page.goto(url, timeout=40000, wait_until="domcontentloaded")
+        try: await page.wait_for_selector('[data-testid="result-title-a"], .anomaly-modal, form[action*="anomaly"], [data-testid="no-results-message"]', timeout=15000)
+        except Exception: pass
+        if await page.query_selector('.anomaly-modal, form[action*="anomaly"]'):
+            return web.json_response({"status":"captcha","renderer":VERSION})
+        res = await page.evaluate(DDG_JS, n)
+        if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, seen + [page.url]):
+            return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
+        return web.json_response({"status":"ok","renderer":VERSION,"results": res})
+    except Exception as e:
+        return web.json_response({"status":"failed","renderer":VERSION,"error":type(e).__name__}, status=502)
+    finally:
+        try: await asyncio.wait_for(ctx.close(), 10)
+        except Exception: pass
+async def health(_): return web.json_response({"status":"alive","renderer":VERSION})
+app = web.Application(client_max_size=16384); app.add_routes([web.post("/read", read), web.post("/serp", serp), web.post("/ddg", ddg), web.get("/healthz", health)])
+web.run_app(app, host="0.0.0.0", port=8790)

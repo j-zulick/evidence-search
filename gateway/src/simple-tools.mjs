@@ -1,0 +1,244 @@
+// The core tools: nine tools that cover the whole flow, built on the detailed tools.
+//   search   - Google and the open engines in one list (or either alone). Links only; AI Overview and ads left out.
+//   serp     - capture, compare and look back at results pages by device and session; SERP features (AI Overview, PAA).
+//   read     - clean text of one page, PDF or image.
+//   research - ask a question, get a cited answer. Waits for the result (up to wait_seconds), else returns a job_id.
+//   export   - a finished answer as Markdown, JSON, Word or a signed evidence package.
+//   verify   - is a quote still on the saved page (and the live page), and does it support the claim?
+//   crawl    - crawl a site, map its pages, or read its listings.
+//   track    - search-visibility tracking over time (GEO), and page-change checks for cited sources.
+//   status   - what is working right now, in one short summary.
+// The detailed tools from earlier releases stay callable under their old names (aliases) for clients granted them.
+import { urlKey } from './google-results.mjs';
+import { geoSetShape } from './geo-tracker.mjs';
+
+const host = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
+const domain = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/i;
+
+export function simpleSchemas(z) {
+  return {
+    search: z.object({
+      query: z.string().trim().min(2).max(300).describe('What to search for.'),
+      sources: z.enum(['both', 'google', 'open']).default('both').describe('both = Google next to the open engines (default); google = Google only; open = open engines only (Brave, Bing, DuckDuckGo, …).'),
+      num: z.number().int().min(1).max(10).default(10),
+      page: z.number().int().min(1).max(10).default(1),
+      time_range: z.enum(['day', 'week', 'month', 'year']).optional(),
+      site: z.string().trim().toLowerCase().regex(domain).optional().describe('Only results from this site, e.g. python.org'),
+      exclude_sites: z.array(z.string().trim().toLowerCase().regex(domain)).max(10).optional().describe('Leave out results from these sites.'),
+      filetype: z.enum(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt']).optional(),
+      language: z.string().regex(/^[a-z]{2}$/).default('en'),
+      safe: z.enum(['moderate', 'strict', 'off']).default('moderate'),
+      engines: z.union([z.enum(['free', 'all']), z.array(z.string().trim().min(1).max(40)).min(1).max(8)]).optional().describe('Merge these engines into one record per page: free, all (adds paid fallbacks) or a list of engine names. Setting engines, device, location or session returns each page once with its rank on every engine and the capture tags.'),
+      device: z.enum(['desktop', 'mobile', 'tablet']).optional().describe('Search as this device sees it. Engines that cannot do that are listed in left_out.'),
+      location: z.string().trim().min(2).max(80).optional().describe('Search as seen from this place (only engines that support it).'),
+      session: z.enum(['signed_out', 'signed_in']).optional().describe('signed_out (default) or signed_in (only engines with a signed-in profile).'),
+    }).strict(),
+    read: z.object({ url: z.string().min(1).max(4096), max_chars: z.number().int().min(500).max(12000).default(6000), start_char: z.number().int().min(0).max(2097152).default(0) }).strict(),
+    research: z.object({
+      question: z.string().trim().min(5).max(2000).describe('The question to answer with cited sources.'),
+      depth: z.number().int().min(1).max(3).default(2).describe('1 = quick, 2 = default (one follow-up round), 3 = thorough.'),
+      wait_seconds: z.number().int().min(0).max(300).default(120).describe('How long to wait for the answer. 0 = start and return a job_id at once.'),
+      job_id: z.string().regex(/^rj_[a-f0-9]{24}$/).optional().describe('Check on (or collect) a job started earlier instead of starting a new one.'),
+    }).strict(),
+    verify: z.object({
+      job_id: z.string().regex(/^rj_[a-f0-9]{24}$/), source_id: z.string().regex(/^S\d{1,4}$/), quote: z.string().min(12).max(600),
+      claim: z.string().max(1500).optional(), check_live: z.boolean().default(true),
+    }).strict(),
+    status: z.object({}).strict(),
+    serp: z.object({
+      query: z.string().trim().min(1).max(300).describe('The query, exactly as a person would type it.'),
+      action: z.enum(['capture', 'compare', 'history', 'features']).default('capture').describe('capture = search now under each condition, save and compare; compare = compare the latest saved searches; history = saved searches for this query; features = AI Overview, People Also Ask and other SERP blocks (one billed SERP API call per look).'),
+      devices: z.array(z.enum(['desktop', 'mobile', 'tablet'])).min(1).max(3).default(['desktop']),
+      sessions: z.array(z.enum(['signed_out', 'signed_in'])).min(1).max(2).default(['signed_out']),
+      engines: z.union([z.enum(['free', 'all']), z.array(z.string().trim().min(1).max(40)).min(1).max(8)]).default(['google']),
+      location: z.string().trim().min(2).max(80).optional().describe('The market to ask for (where the searcher wants results for).'),
+      language: z.string().regex(/^[a-z]{2}$/).default('en'),
+      country: z.string().regex(/^[a-z]{2}$/).optional().describe('features only: Google country code.'),
+      num: z.number().int().min(1).max(10).default(10),
+      samples: z.number().int().min(1).max(3).default(1).describe('features only: looks per query (AI Overviews vary between looks).'),
+      target_domain: z.string().toLowerCase().regex(domain).optional().describe('features only: is this domain cited in the AI Overview?'),
+      limit: z.number().int().min(1).max(50).default(10).describe('history only.'),
+    }).strict(),
+    export: z.object({
+      job_id: z.string().regex(/^rj_[a-f0-9]{24}$/),
+      format: z.enum(['markdown', 'json', 'docx', 'package']).default('markdown').describe('package = report, evidence and WARC captures with a signed manifest (needs a server signing key).'),
+    }).strict(),
+    crawl: z.object({
+      url: z.string().url().max(2048).describe('Where to start. Crawling stays on this hostname.'),
+      action: z.enum(['site', 'map', 'listings']).default('site').describe('site = crawl and return page records; map = list the site\'s pages without reading them; listings = vehicle listings as normalised records.'),
+      follow: z.enum(['page', 'crawl', 'sitemap']).default('crawl').describe('site and listings: page = only url; crawl = follow links; sitemap = read /sitemap.xml.'),
+      include_patterns: z.array(z.string().max(300)).max(20).optional(),
+      exclude_patterns: z.array(z.string().max(300)).max(20).optional(),
+      max_pages: z.number().int().min(1).max(300).default(50),
+      max_depth: z.number().int().min(0).max(3).default(2),
+      selectors: z.record(z.string(), z.string().max(300)).optional(),
+      search: z.string().min(2).max(200).optional().describe('map only: keep pages matching this.'),
+      limit: z.number().int().min(1).max(500).default(100).describe('map only.'),
+    }).strict(),
+    track: z.object({
+      action: z.enum(['run', 'report', 'page_changes']).default('run').describe('run = run a tracked set now; report = trend report; page_changes = has a cited page changed since it was read?'),
+      set: geoSetShape(z).optional().describe('run: create or update a tracked set (target domain, competitors, queries, devices).'),
+      name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/).optional().describe('run or report: a saved set.'),
+      format: z.enum(['markdown', 'csv']).default('markdown'),
+      runs: z.number().int().min(1).max(100).default(10),
+      job_id: z.string().regex(/^rj_[a-f0-9]{24}$/).optional().describe('page_changes: the research job.'),
+      source_id: z.string().regex(/^S\d{1,4}$/).optional().describe('page_changes: the source in that job.'),
+    }).strict(),
+  };
+}
+
+export const simpleDescriptions = {
+  search: 'Search Google and the open web together (default) or either one alone. Returns links, titles and snippets only: no AI Overview, no ads. Each result shows its Google rank and its rank on the other engines. Filters: time_range, site, exclude_sites, filetype, language, safe. Optional engines, device, location and session return each page once with its rank on every engine and the capture tags.',
+  read: 'Read one web page, PDF or image and return its clean text (saved as evidence). Use start_char to continue a long page.',
+  research: 'Answer a question with cited sources: searches, reads the best pages and returns findings where every claim quotes a saved page. Waits up to wait_seconds; if not finished, returns job_id - call research again with that job_id to collect the answer.',
+  verify: 'Re-check one citation from a research answer: is the quote still in the saved copy and on the live page, and does it support the claim?',
+  status: 'What is working right now: search engines, Google, reading and research, in one short summary.',
+  serp: 'Google results pages as data, by device (desktop, mobile, tablet) and session (signed out, signed in). capture searches now under every condition, saves each and returns them side by side; compare and history read saved searches; features returns the AI Overview, its cited sources, People Also Ask and other blocks.',
+  export: 'Export a finished research answer as Markdown, JSON, Word or a signed evidence package that anyone can verify offline.',
+  crawl: 'Crawl one public site and return page records, map its pages without reading them, or read its vehicle listings as normalised records.',
+  track: 'Track search visibility over time: run a tracked set (target domain, competitors, queries, devices), report its trend, or check whether a cited page changed since it was read.',
+};
+
+export const CORE_TOOLS = Object.freeze(['search', 'serp', 'read', 'research', 'export', 'verify', 'crawl', 'track', 'status']);
+
+function withOperators(a) {
+  return [a.query, a.site ? `site:${a.site}` : '', ...(a.exclude_sites || []).map(s => `-site:${s}`), a.filetype ? `filetype:${a.filetype}` : ''].filter(Boolean).join(' ');
+}
+function keep(a) {   // post-filter: engines that ignore operators still honour the request
+  return url => {
+    const h = host(url); if (!h) return false;
+    if (a.site && !(h === a.site || h.endsWith('.' + a.site))) return false;
+    if ((a.exclude_sites || []).some(s => h === s || h.endsWith('.' + s))) return false;
+    if (a.filetype && !new URL(url).pathname.toLowerCase().endsWith('.' + a.filetype)) return false;
+    return true;
+  };
+}
+const SAFE = { moderate: '1', strict: '2', off: '0' };
+
+export function createSimpleTools({ call, registry = null, store = () => null, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
+  // Rebuild S1: engines / device / location / session switch search to the provider registry (one record per page).
+  async function unified(id, a, signal) {
+    if (!registry) return { status: 'engines_unavailable', error: true };
+    const ok = keep(a);
+    let r;
+    try {
+      r = await registry.search({ query: withOperators(a), engines: a.engines, device: a.device, location: a.location, language: a.language,
+        session: a.session, num: a.num, page: a.page, safe: a.safe, ...(a.time_range ? { time_range: a.time_range } : {}) }, { signal, clientID: id });
+    } catch (e) { return { status: e?.code || 'search_failed', error: true }; }
+    const results = r.results.filter(x => ok(x.url)).map((x, i) => ({ ...x, fused_rank: (a.page - 1) * a.num + i + 1 }));
+    return { ...r, query: a.query, page: a.page, status: results.length ? r.status : (r.status === 'ok' || r.status === 'partial' ? 'no_results' : r.status), results };
+  }
+  async function search(id, a, signal) {
+    if (a.engines !== undefined || a.device !== undefined || a.location !== undefined || a.session !== undefined) return unified(id, a, signal);
+    const query = withOperators(a), ok = keep(a);
+    if (a.sources === 'google') {
+      const r = await call(id, 'google_search', { query, num: a.num, page: a.page, language: a.language, safe: a.safe === 'off' ? 'off' : 'active', ...(a.time_range ? { time_range: a.time_range } : {}) }, signal);
+      const results = (r.results || []).filter(x => ok(x.url)).map((x, i) => ({ rank: (a.page - 1) * a.num + i + 1, title: x.title, url: x.url, snippet: x.snippet ?? x.content ?? null, google_rank: x.rank, other_ranks: {}, found_by: ['google'], ...(x.google_url ? { google_url: x.google_url } : {}) }));
+      return { status: r.error ? r.status : results.length ? 'ok' : 'no_results', query: a.query, sources: 'google', page: a.page, google: { status: r.status, provider: r.provider || null, cached: Boolean(r.cached) }, left_out: r.left_out || {}, results, ...(r.hint ? { hint: r.hint } : {}) };
+    }
+    if (a.sources === 'open') {
+      const r = await call(id, 'research_search', { query, pageno: a.page, language: a.language, safesearch: SAFE[a.safe], num_results: Math.min(20, a.num * 2), ...(a.time_range ? { time_range: a.time_range === 'week' ? 'month' : a.time_range } : {}) }, signal);
+      const seen = new Set(), results = [];
+      for (const x of r.results || []) {
+        const k = urlKey(x.url); if (!k || seen.has(k) || !ok(x.url)) continue; seen.add(k);
+        const obs = x.ranking?.observations?.length ? x.ranking.observations : (x.engines || []).map(e => ({ engine: e, rank: x.source_rank || results.length + 1 }));
+        const other = Object.fromEntries(obs.filter(o => !/^google/i.test(o.engine)).map(o => [o.engine, o.rank]));
+        results.push({ rank: (a.page - 1) * a.num + results.length + 1, title: x.title, url: x.url, snippet: x.content ?? x.snippet ?? null, google_rank: null, other_ranks: other, found_by: Object.keys(other) });
+        if (results.length >= a.num) break;
+      }
+      return { status: results.length ? 'ok' : (r.error ? r.status : 'no_results'), query: a.query, sources: 'open', page: a.page, engines: [...new Set(results.flatMap(x => x.found_by))], left_out: {}, results };
+    }
+    const r = await call(id, 'compare_search', { query, num: a.num, page: a.page, language: a.language, safesearch: SAFE[a.safe], ...(a.time_range ? { time_range: a.time_range } : {}) }, signal);
+    const results = (r.results || []).filter(x => ok(x.url)).slice(0, a.num).map((x, i) => ({ rank: (a.page - 1) * a.num + i + 1, title: x.title, url: x.url, snippet: x.snippet ?? null, google_rank: x.google_rank ?? null, other_ranks: x.ranks || {},
+      found_by: [...(x.google_rank != null ? ['google'] : []), ...Object.keys(x.ranks || {})], agreement: x.agreement, ...(x.google_url ? { google_url: x.google_url } : {}) }));
+    return { status: results.length ? (r.status === 'partial' ? 'partial' : 'ok') : (r.status === 'failed' ? 'failed' : 'no_results'), query: a.query, sources: 'both', page: a.page,
+      google: { status: r.google?.status ?? 'unknown', provider: r.google?.provider ?? null, cached: Boolean(r.google?.cached), ...(r.google?.hint ? { hint: r.google.hint } : {}) },
+      engines: r.others?.engines || [], summary: r.summary, left_out: r.google?.left_out || {}, results };
+  }
+
+  function answer(rep) {
+    const r = rep.report || {};
+    const sources = Object.fromEntries((r.sources || []).map(s => [s.source_id, { title: s.title || null, url: s.url, captured_at: s.captured_at }]));
+    return { status: 'ok', job_id: r.job_id, question: r.objective, summary: r.summary || null,
+      findings: (r.findings || []).map(f => ({ claim: f.claim, citations: (f.citations || []).map(c => ({ source_id: c.source_id, url: c.url, quote: c.quote, support: c.semantic_support?.label || null })) })),
+      sources, gaps: r.gaps || [], contradictions: r.contradictions || [], limitations: r.limitations || [], report_sha256: rep.report_sha256,
+      next: 'verify any citation with verify(job_id, source_id, quote); export with research_export if granted.' };
+  }
+  async function research(id, a, signal) {
+    let jobId = a.job_id;
+    if (!jobId) {
+      const s = await call(id, 'research_start', { objective: a.question, depth: a.depth }, signal);
+      if (s.error || !s.job_id) return s;
+      jobId = s.job_id;
+    }
+    const deadline = now() + a.wait_seconds * 1000;
+    for (;;) {
+      const p = await call(id, 'research_progress', { job_id: jobId, after_seq: 1e9 }, signal);
+      if (p.error) return p;
+      if (p.report_ready) return answer(await call(id, 'research_report', { job_id: jobId }, signal));
+      if (['failed', 'cancelled'].includes(p.state)) return { status: p.state, job_id: jobId, stop_reason: p.stop_reason, warnings: p.warnings };
+      if (now() >= deadline || signal?.aborted) return { status: 'running', job_id: jobId, state: p.state, elapsed_seconds: p.elapsed_seconds, usage: p.usage, next: 'call research with this job_id to collect the answer' };
+      await sleep(Math.min(2000, Math.max(200, deadline - now())));
+    }
+  }
+  async function status(id, signal) {
+    const s = await call(id, 'research_status', {}, signal);
+    if (s.error) return s;
+    const g = s.google || {}, sr = s.search || {};
+    const providers = Object.fromEntries(Object.entries(g.providers || {}).filter(([, v]) => v.configured).map(([k, v]) => [k, { used_today: v.used_today, daily_limit: v.daily_limit }]));
+    return { status: 'ok', version: s.version,
+      search: { engines: sr.engines || sr.configured_engines || null, cooling_down: sr.cooldowns || sr.cooling_down || null },
+      google: { providers, cached_queries: g.cache_entries ?? 0 },
+      reading: { formats: s.page_formats, firecrawl: Boolean(s.firecrawl?.enabled), browser: Boolean(s.camoufox?.enabled) },
+      research: { enabled: Boolean(s.research_jobs?.enabled), model: s.model_mode ?? s.model ?? null },
+      crawler: Boolean(s.crawler?.enabled) };
+  }
+  // serp, export, crawl and track — one entry point each over the detailed tools and the SERP store.
+  async function serp(id, a, signal) {
+    if (a.action === 'features') return call(id, 'serp_features', { query: a.query, language: a.language, device: a.devices[0], samples: a.samples,
+      ...(a.country ? { country: a.country } : {}), ...(a.target_domain ? { target_domain: a.target_domain } : {}) }, signal);
+    const st = store();
+    if (!st) return { status: 'serp_store_disabled', error: true };
+    if (a.action === 'history') return { status: 'ok', query: a.query, searches: st.history(id, { query: a.query, limit: a.limit }) };
+    const conditions = a.devices.flatMap(device => a.sessions.map(session => ({ device, session, location: a.location ?? null, language: a.language })));
+    if (a.action === 'compare') return conditions.length < 2 ? { status: 'invalid_arguments', error: true, reason: 'compare needs at least two devices or sessions' } : st.compare(id, { query: a.query, conditions });
+    if (!registry) return { status: 'search_unavailable', error: true };
+    const captured = [];
+    for (const c of conditions) {
+      if (signal?.aborted) break;
+      let r;
+      try { r = await registry.search({ query: a.query, engines: a.engines, device: c.device, session: c.session, location: c.location, language: c.language, num: a.num }, { signal, clientID: id }); }
+      catch (e) { captured.push({ condition: `${c.device}/${c.session}`, status: e?.code || 'search_failed' }); continue; }
+      const search_id = r.results.length || r.status === 'no_results' ? st.saveSearch(id, r, { source: 'serp' }) : null;
+      captured.push({ condition: `${c.device}/${c.session}`, status: r.status, search_id, coverage: r.coverage, engines: r.engines, left_out: r.left_out, ...(conditions.length === 1 ? { results: r.results } : {}) });
+    }
+    if (conditions.length === 1) return { status: captured[0]?.status || 'cancelled', query: a.query, ...captured[0] };
+    return { ...st.compare(id, { query: a.query, conditions }), captured };
+  }
+  async function crawl(id, a, signal) {
+    if (a.action === 'map') return call(id, 'map_site', { url: a.url, limit: a.limit, ...(a.search ? { search: a.search } : {}) }, signal);
+    const shared = { start_urls: [a.url], mode: a.follow, max_pages: a.max_pages, max_depth: a.max_depth,
+      ...(a.include_patterns ? { include_patterns: a.include_patterns } : {}), ...(a.exclude_patterns ? { exclude_patterns: a.exclude_patterns } : {}), ...(a.selectors ? { selectors: a.selectors } : {}) };
+    return call(id, a.action === 'listings' ? 'crawl_inventory' : 'crawl_site', shared, signal);
+  }
+  async function track(id, a, signal) {
+    if (a.action === 'page_changes') return a.job_id && a.source_id ? call(id, 'page_changes', { job_id: a.job_id, source_id: a.source_id }, signal) : { status: 'invalid_arguments', error: true, reason: 'page_changes needs job_id and source_id' };
+    if (a.action === 'report') return a.name ? call(id, 'geo_report', { name: a.name, format: a.format, runs: a.runs }, signal) : { status: 'invalid_arguments', error: true, reason: 'report needs name' };
+    if (Boolean(a.set) === Boolean(a.name)) return { status: 'invalid_arguments', error: true, reason: 'run needs exactly one of set or name' };
+    return call(id, 'geo_track_run', a.set ? { set: a.set } : { name: a.name }, signal);
+  }
+  return {
+    async handle(id, name, args, signal) {
+      if (name === 'search') return search(id, args, signal);
+      if (name === 'serp') return serp(id, args, signal);
+      if (name === 'export') return call(id, 'research_export', args, signal);
+      if (name === 'crawl') return crawl(id, args, signal);
+      if (name === 'track') return track(id, args, signal);
+      if (name === 'read') return call(id, 'read_page', { url: args.url, max_chars: args.max_chars, start_char: args.start_char }, signal);
+      if (name === 'research') return research(id, args, signal);
+      if (name === 'verify') return call(id, 'verify_citation', args, signal);
+      if (name === 'status') return status(id, signal);
+      return { status: 'unknown_tool', error: true };
+    },
+  };
+}

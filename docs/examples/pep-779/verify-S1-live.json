@@ -1,0 +1,37 @@
+{
+  "status": "ok",
+  "job_id": "rj_b43cf8b078a85f8401e1d1a5",
+  "archived": true,
+  "schema_version": "citation-verification/1.0.0",
+  "checked_at": "2026-11-08T05:07:54.757Z",
+  "source_id": "S1",
+  "url": "https://peps.python.org/pep-0779/",
+  "captured_at": "2026-11-08T05:06:05.059Z",
+  "verifiable": true,
+  "integrity": {
+    "cleaned_ok": true,
+    "warc_ok": true,
+    "warc_matches_evidence": true,
+    "raw_ok": null,
+    "problems": []
+  },
+  "quote": {
+    "status": "present_at_locator",
+    "locator": [
+      1543,
+      1689
+    ]
+  },
+  "drift": "unchanged",
+  "live_error": null,
+  "support": {
+    "verdict": "unsupported",
+    "score": 0.2209,
+    "method": "nli:MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
+  },
+  "evidence_available": {
+    "live": true,
+    "local_snapshot": true,
+    "wayback": null
+  }
+}

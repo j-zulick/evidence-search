@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Obvious fake credentials used by unit tests to prove keys never leak into outputs"
+regexes = ['''sk-supersecret''', '''sk-secret''', '''this\.policy\.[A-Za-z0-9]+''']
+paths = ['''gateway/test/.*\.test\.mjs''']

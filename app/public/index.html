@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evidence Search</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">◆</span> Evidence Search</div>
+    <p class="tag">Search finds candidates; scraping produces evidence.</p>
+  </header>
+
+  <nav class="tabs" aria-label="Mode">
+    <a id="tab-search" class="tab" href="#search" aria-current="page">Search</a>
+    <a id="tab-research" class="tab" href="#research">Research</a>
+  </nav>
+
+  <main>
+    <section id="search-view" class="search" aria-labelledby="search-h">
+      <h1 id="search-h">Search the web</h1>
+      <p class="small muted">Google and the open web in one list. Each result shows where Google and the other engines rank it.</p>
+      <form id="search-form" role="search" novalidate>
+        <label for="q">Search</label>
+        <div class="searchbar">
+          <input id="q" name="q" type="search" minlength="2" maxlength="300" required autocomplete="off" spellcheck="false" placeholder="e.g. free-threaded python 3.14">
+          <button type="submit" id="search-btn" class="primary">Search</button>
+        </div>
+        <div class="row filters">
+          <label for="mode">Sources</label>
+          <select id="mode" name="mode">
+            <option value="compare" selected>Google + open web</option>
+            <option value="google">Google only</option>
+            <option value="others">Open web only</option>
+          </select>
+          <span class="small muted">AI Overview and ads are always left out.</span>
+        </div>
+        <details id="more-filters" class="more">
+          <summary>More filters</summary>
+          <div class="row filters">
+            <label for="time">Time</label>
+            <select id="time" name="time">
+              <option value="">Any time</option><option value="day">Past day</option><option value="week">Past week</option>
+              <option value="month">Past month</option><option value="year">Past year</option>
+            </select>
+            <label for="filetype">File type</label>
+            <select id="filetype" name="filetype">
+              <option value="">Any</option><option value="pdf">PDF</option><option value="docx">Word</option><option value="xlsx">Excel</option>
+              <option value="pptx">PowerPoint</option><option value="csv">CSV</option>
+            </select>
+            <label for="lang">Language</label>
+            <select id="lang" name="lang">
+              <option value="en" selected>English</option><option value="de">Deutsch</option><option value="es">Español</option>
+              <option value="fr">Français</option><option value="it">Italiano</option><option value="nl">Nederlands</option>
+              <option value="pt">Português</option><option value="pl">Polski</option><option value="ja">日本語</option><option value="zh">中文</option>
+            </select>
+            <label for="safe">SafeSearch</label>
+            <select id="safe" name="safe"><option value="1" selected>Moderate</option><option value="2">Strict</option><option value="0">Off</option></select>
+          </div>
+          <div class="row filters">
+            <label for="site">Only this site</label>
+            <input id="site" name="site" type="text" inputmode="url" maxlength="253" placeholder="python.org" autocomplete="off" spellcheck="false">
+            <label for="exclude">Leave out sites</label>
+            <input id="exclude" name="exclude" type="text" maxlength="600" placeholder="pinterest.com, quora.com" autocomplete="off" spellcheck="false">
+          </div>
+        </details>
+        <p id="search-error" class="error" role="alert" hidden></p>
+      </form>
+      <div id="search-results" hidden>
+        <p id="search-meta" class="small muted" aria-live="polite"></p>
+        <ol id="results" class="results"></ol>
+        <nav class="pager" aria-label="Result pages">
+          <button type="button" id="prev-btn" class="ghost">Previous</button>
+          <span id="page-no" class="small muted"></span>
+          <button type="button" id="next-btn" class="ghost">Next</button>
+          <button type="button" id="research-this" class="ghost">Get a cited answer</button>
+        </nav>
+      </div>
+    </section>
+
+    <div id="research-view" hidden>
+    <section class="ask" aria-labelledby="ask-h">
+      <h1 id="ask-h">Ask a research question</h1>
+      <form id="ask-form" novalidate>
+        <label for="objective">Question</label>
+        <textarea id="objective" name="objective" rows="3" minlength="5" maxlength="2000" required
+          placeholder="e.g. What did PEP 779 change about free-threaded Python in 3.14?"></textarea>
+        <div class="row">
+          <label for="pages">Pages to read</label>
+          <select id="pages" name="pages">
+            <option value="5">5 · quick</option>
+            <option value="8" selected>8 · standard</option>
+            <option value="15">15 · thorough</option>
+          </select>
+          <label for="depth">Depth</label>
+          <select id="depth" name="depth">
+            <option value="1">1 · single pass</option>
+            <option value="2" selected>2 · one follow-up round</option>
+            <option value="3">3 · two follow-up rounds</option>
+          </select>
+          <button type="button" id="plan-btn" class="ghost">Preview plan</button>
+          <button type="button" id="grounded-btn" class="ghost" title="Ask Gemini with Grounding with Google Search. Shown as Google returns it, separately from the verified report.">Ask Google (grounded)</button>
+          <button type="submit" id="start-btn" class="primary">Research</button>
+        </div>
+        <div id="plan" class="plan" hidden aria-live="polite">
+          <p class="small muted" id="plan-note"></p>
+          <ol id="plan-list" class="plain"></ol>
+        </div>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+      <details class="history-wrap">
+        <summary>Recent jobs</summary>
+        <ul id="history" class="history"></ul>
+      </details>
+    </section>
+
+    <section id="job" class="job" hidden aria-labelledby="job-h">
+      <div class="job-head">
+        <h2 id="job-h">Research job</h2>
+        <code id="job-id"></code>
+        <span id="job-state" class="pill"></span>
+        <button type="button" id="cancel-btn" class="ghost" hidden>Cancel</button>
+      </div>
+      <div id="usage" class="usage"></div>
+      <ol id="log" class="log" aria-live="polite" aria-label="Progress" tabindex="0"></ol>
+    </section>
+
+    <section id="grounded" class="grounded" hidden aria-labelledby="grounded-h">
+      <div class="head"><h2 id="grounded-h">Google-grounded answer</h2><span class="pill">Gemini · Grounding with Google Search</span></div>
+      <p class="small muted">Shown exactly as returned. Not checked by Evidence Search: use <strong>Research</strong> for quotes verified against saved copies.</p>
+      <p id="grounded-answer" class="summary"></p>
+      <ol id="grounded-sources" class="sources"></ol>
+      <iframe id="grounded-suggestions" title="Google Search Suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" hidden></iframe>
+      <p id="grounded-meta" class="muted small"></p>
+    </section>
+
+    <section id="report" class="report" hidden aria-labelledby="report-h">
+      <div class="report-head">
+        <h2 id="report-h">Report</h2>
+        <div class="exports" role="group" aria-label="Export">
+          <a id="exp-md" class="btn ghost" download>Markdown</a>
+          <a id="exp-json" class="btn ghost" download>JSON</a>
+          <a id="exp-docx" class="btn ghost" download>Word</a>
+          <a id="exp-package" class="btn ghost" download title="Report, evidence and WARC captures with a signed manifest; verify offline with gateway/bin/verify-package.mjs">Signed package</a>
+        </div>
+      </div>
+      <p class="legend">Every quote below was found character-for-character in a hashed copy of the page.
+        <strong>Re-check live</strong> compares it with the page today and scores whether the passage supports the claim.</p>
+      <p id="summary" class="summary"></p>
+      <ol id="findings" class="findings"></ol>
+      <div id="contradictions-wrap" hidden><h3>Contradictions</h3><ul id="contradictions" class="plain"></ul></div>
+      <div id="unsupported-wrap" hidden><h3>Dropped: no exact supporting quote</h3><ul id="unsupported" class="plain muted"></ul></div>
+      <div id="gaps-wrap" hidden><h3>Gaps</h3><ul id="gaps" class="plain"></ul></div>
+      <h3>Sources</h3>
+      <ol id="sources" class="sources"></ol>
+      <p id="limitations" class="muted small"></p>
+    </section>
+    </div>
+  </main>
+
+  <footer class="foot small muted">Self-hosted · exact-quote citations · WARC evidence · <a href="https://github.com/j-zulick/evidence-search" rel="noopener noreferrer">source</a></footer>
+</body>
+</html>
