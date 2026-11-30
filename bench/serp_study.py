@@ -117,7 +117,7 @@ def open_engine_lists(search):
     """{engine: [url, ...] in that engine's rank order} from a `search` answer."""
     out = {}
     for r in search.get("results", []) or []:
-        ranks = r.get("ranks") or r.get("engine_ranks") or {}
+        ranks = dict(r.get("other_ranks") or r.get("ranks") or r.get("engine_ranks") or {})
         if isinstance(ranks, dict):
             for eng, rank in ranks.items():
                 if isinstance(rank, int):
@@ -128,6 +128,16 @@ def open_engine_lists(search):
 def feature_summary(f):
     if not isinstance(f, dict) or f.get("error"):
         return {"status": (f or {}).get("status", "not_captured")}
+    snaps = [x for x in (f.get("snapshots") or []) if isinstance(x, dict)]
+    if snaps:   # the gateway's features answer: one snapshot per look, each with present{block: bool}
+        snap = snaps[-1]
+        ai = snap.get("ai_overview") or {}
+        refs = ai.get("references") or []
+        present = snap.get("present") or {}
+        return {"status": f.get("status"), "provider": f.get("provider"), "coverage": snap.get("coverage") or f.get("coverage"),
+                "ai_overview": bool(present.get("ai_overview") or ai.get("text") or refs),
+                "ai_overview_cited_domains": sorted({domain_of(r.get("url", "")) for r in refs if r.get("url")})[:12],
+                "blocks": sorted(k for k, v in present.items() if v and k != "ai_overview")}
     ai = f.get("ai_overview") or {}
     refs = ai.get("references") or []
     keys = [k for k in ("people_also_ask", "top_stories", "videos", "shopping", "local_pack", "images", "related_searches", "discussions")
@@ -174,7 +184,7 @@ def to_markdown(meta, rows):
             L.append(f"- {e} vs Google desktop: {s['shared']} shared of {s['b']} (top domains: {', '.join(r['open_engines'].get(e, [])) or 'none'})")
         for d, f in r["features"].items():
             if f.get("status") in ("ok", "partial"):
-                L.append(f"- Features, {d}: AI Overview {'yes' if f['ai_overview'] else 'no'}"
+                L.append(f"- Features, {d} ({f.get('coverage') or 'parsed'}): AI Overview {'yes' if f['ai_overview'] else 'no'}"
                          + (f" (cites {', '.join(f['ai_overview_cited_domains'])})" if f["ai_overview_cited_domains"] else "")
                          + (f"; blocks: {', '.join(f['blocks'])}" if f["blocks"] else ""))
             else:
@@ -212,6 +222,18 @@ def run(gateway, token, queries, out, title, language="en", country="us", gap=22
     return rows
 
 
+def resummarize(out):
+    """Rebuild study.md and the summary from the saved answers in <out>/study.json (no new searches)."""
+    path = os.path.join(out, "study.json")
+    d = json.load(open(path, encoding="utf-8"))
+    d["summary"] = [summarize(q) for q in d["answers"]]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=1, sort_keys=True)
+    with open(os.path.join(out, "study.md"), "w", encoding="utf-8") as f:
+        f.write(to_markdown(d["meta"], d["summary"]))
+    return d["summary"]
+
+
 def read_queries(path):
     out = []
     for line in open(path, encoding="utf-8"):
@@ -224,15 +246,21 @@ def read_queries(path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--gateway", required=True)
-    ap.add_argument("--token-file", required=True)
-    ap.add_argument("--queries-file", required=True)
+    ap.add_argument("--gateway")
+    ap.add_argument("--token-file")
+    ap.add_argument("--queries-file")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--resummarize", action="store_true", help="only rebuild study.md from <out>/study.json")
     ap.add_argument("--title", default="query set")
     ap.add_argument("--language", default="en")
     ap.add_argument("--country", default="us")
     ap.add_argument("--gap", type=int, default=22, help="seconds between Google searches (the free route allows about one per 20 s)")
     a = ap.parse_args(argv)
+    if a.resummarize:
+        print(f"{len(resummarize(a.out))} queries re-summarized; wrote {a.out}/study.md")
+        return 0
+    if not (a.gateway and a.token_file and a.queries_file):
+        ap.error("--gateway, --token-file and --queries-file are required to run a study")
     token = open(a.token_file, encoding="utf-8").read().strip()
     rows = run(a.gateway, token, read_queries(a.queries_file), a.out, a.title, a.language, a.country, a.gap)
     print(f"{len(rows)} queries; wrote {a.out}/study.md and study.json")

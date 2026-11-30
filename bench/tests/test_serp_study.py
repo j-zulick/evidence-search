@@ -45,6 +45,15 @@ class SerpStudy(unittest.TestCase):
         self.assertEqual(s["features"]["desktop"]["blocks"], ["people_also_ask"])
         self.assertEqual(s["features"]["mobile"]["status"], "rate_limited")
 
+    def test_gateway_shapes(self):
+        """The live answers: search results carry other_ranks; features carry snapshots with present{}."""
+        search = {"results": [{"url": "https://www.autotrader.example/fl", "other_ranks": {"bing": 1}, "found_by": ["bing"]}]}
+        self.assertEqual(ss.open_engine_lists(search), {"bing": ["https://www.autotrader.example/fl"]})
+        feat = {"status": "ok", "provider": "browser", "snapshots": [{"coverage": "presence_only", "ai_overview": None,
+                "present": {"ai_overview": False, "people_also_ask": True, "local_pack": True, "ads": False}}]}
+        f = ss.feature_summary(feat)
+        self.assertEqual((f["ai_overview"], f["blocks"], f["coverage"]), (False, ["local_pack", "people_also_ask"], "presence_only"))
+
     def test_run_writes_files_without_titles(self):
         answers = {"capture": CAPTURE, "signed_in": SIGNED_IN}
         def fake(gw, tok, tool, args, timeout=300):
@@ -59,8 +68,9 @@ class SerpStudy(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertIn("## q one  (transactional)", md)
             self.assertIn("desktop/mobile: 2 of the top pages shared", md)
-            self.assertIn("AI Overview yes (cites ford.com, kbb.com)", md)
+            self.assertIn("AI Overview yes (cites ford.com, kbb.com)", md.replace("(parsed): ", ""))
             self.assertTrue(os.path.exists(os.path.join(d, "study.json")))
+            self.assertEqual(len(ss.resummarize(d)), 1)
 
     def test_read_queries(self):
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
