@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-11-30
+
+### Fixed
+
+- **NHTSA recall data arrived unshaped when a fallback reader fetched it.** On the live server NHTSA's API refused the
+  native reader, and the Firecrawl fallback returned the JSON inside a Markdown code fence with no raw body, so the
+  0.8.0 reshaping never ran and the page was cut at the budget. The JSON is now also taken from the reader's text.
+
+### Changed
+
+- `deploy/komodo/serpvet.stack.yaml` is now the exact compose the live stack runs, including the one-time state seed;
+  server-specific values (directories, internal addresses, allowed hosts) come from the stack's Environment.
+- New `deploy/komodo/serpvet-ops.stack.yaml`: the run-once jobs stack, with the job code in `bench/ops_jobs.py`
+  (check, research run with exports and live verify, SERP study, page import, three-way signed-in comparison, …).
+
 ## [0.8.0] - 2026-11-30
 
 ### Added

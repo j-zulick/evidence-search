@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Run-once operations jobs against a running SerpVet gateway (the `serpvet-ops` Komodo stack runs this file).
+
+Each job reads its inputs from the environment, writes JSON results to OUT_DIR/<job>-<UTC time>/ and prints a short
+summary. The client token is read from TOKEN_FILE and never printed. Standard library only.
+
+    JOB=check     one status, one search (QUERY) and one read (READ_URL)
+    JOB=auto      one research job for QUESTION: markdown and JSON exports, one live verify, one failed read (FAIL_URL)
+    JOB=report    findings, sources and gaps of a finished research job, from its JSON export in PEEK (a run directory)
+    JOB=events    the event log of research job PEEK (a job id)
+    JOB=compare   bench/comparison_case.py for QUERY (and LOCATION)
+    JOB=study     bench/serp_study.py over QFILE (one query per line), every device
+    JOB=run1      bench/run_gateway.py over bench/questions.jsonl, then bench/scorer.py
+    JOB=lfpush    bench/langfuse_scores.py --push for RUN_DIR (needs LANGFUSE_HOST and keys)
+    JOB=import    serp action=import for IMPORT_PAGES ("<query>|||<gzip+base64 page>" items joined by ";;;"),
+                  under IMP_DEVICE / IMP_SESSION / IMP_METHOD / IMP_ACCOUNT
+    JOB=compare3  serp action=compare for each query in QUERIES (";;;"-separated): signed in, personalisation off and
+                  signed out, desktop, with pairwise overlap
+    JOB=peek      print part of a saved JSON file: PEEK (path), PEEK_KEYS (comma-separated keys or list indexes)
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import run_gateway as rg  # noqa: E402
+
+ROOT = os.path.dirname(HERE)
+ENV = os.environ
+
+
+def env(name, default=""):
+    return ENV.get(name) or default
+
+
+def first_citation(o):
+    if isinstance(o, dict):
+        if isinstance(o.get("source_id"), str) and isinstance(o.get("quote"), str) and len(o["quote"]) >= 12:
+            return o
+        vals = o.values()
+    elif isinstance(o, list):
+        vals = o
+    else:
+        return None
+    for v in vals:
+        c = first_citation(v)
+        if c:
+            return c
+    return None
+
+
+def split_items(s):
+    return [x.strip() for x in (s or "").split(";;;") if x.strip()]
+
+
+class Job:
+    def __init__(self, name, gw, token, out, token_file):
+        self.name, self.gw, self.token, self.out, self.token_file = name, gw, token, out, token_file
+
+    def call(self, tool, args, timeout=120):
+        return rg.call(self.gw, self.token, tool, args, timeout=timeout)
+
+    def save(self, fname, obj):
+        with open(os.path.join(self.out, fname), "w") as f:
+            json.dump(obj, f, indent=1, sort_keys=True, default=str)
+
+    def script(self, *args):
+        return subprocess.run([sys.executable, *args], capture_output=True, text=True)
+
+
+def job_check(j):
+    st = j.call("status", {})
+    se = j.call("search", {"query": env("QUERY", "python 3.14 free threading")})
+    rd = j.call("read", {"url": env("READ_URL", "https://peps.python.org/pep-0779/")})
+    j.save("check.json", {"status": st, "search": se, "read": rd})
+    return {"version": st.get("version"), "status": st.get("status"),
+            "search": {"status": se.get("status"), "results": len(se.get("results") or []), "left_out": se.get("left_out")},
+            "read": {k: rd.get(k) for k in ("status", "final_url", "http_status", "chars", "reader") if k in rd}}
+
+
+def job_auto(j):
+    q, t0 = env("QUESTION"), time.time()
+    if not q:
+        return {"status": "invalid_arguments", "reason": "set QUESTION"}
+    r = j.call("research", {"question": q, "depth": int(env("DEPTH", "2")), "wait_seconds": 240}, timeout=300)
+    jid = r.get("job_id")
+    while jid and not r.get("report_sha256") and r.get("status") not in ("completed", "failed", "cancelled", "error") \
+            and not r.get("error") and time.time() - t0 < 1200:
+        time.sleep(20)
+        r = j.call("research", {"question": q, "job_id": jid, "wait_seconds": 60})
+    j.save("research.json", r)
+    md = j.call("export", {"job_id": jid, "format": "markdown"}) if jid else {}
+    js = j.call("export", {"job_id": jid, "format": "json"}) if jid else {}
+    j.save("export-markdown.json", md)
+    j.save("export-json.json", js)
+    c = first_citation(js) or first_citation(r)
+    ver = j.call("verify", {"job_id": jid, "source_id": c["source_id"], "quote": c["quote"], "check_live": True}) if c else {"status": "no_citation"}
+    j.save("verify-live.json", ver)
+    fail = j.call("read", {"url": env("FAIL_URL")}) if env("FAIL_URL") else {}
+    j.save("failed-read.json", fail)
+    return {"job_id": jid, "status": r.get("status"), "wall_s": round(time.time() - t0, 1), "export_md": md.get("status"),
+            "export_json": js.get("status"), "verify": {k: ver.get(k) for k in ("status", "verdict") if k in ver},
+            "citation": c and c.get("source_id"), "failed_read": {k: fail.get(k) for k in ("status", "http_status") if k in fail}}
+
+
+def report_of(export):
+    rep = export.get("content") if isinstance(export, dict) else None
+    if isinstance(rep, str):
+        try:
+            rep = json.loads(rep)
+        except ValueError:
+            return None
+    rep = rep.get("report", rep) if isinstance(rep, dict) else None
+    return rep if isinstance(rep, dict) and "findings" in rep else None
+
+
+def job_report(j):
+    with open(os.path.join(env("PEEK"), "export-json.json")) as f:
+        rep = report_of(json.load(f))
+    if not rep:
+        return {"status": "no_report"}
+    keep = ("job_id", "status", "stop_reason", "usage", "summary", "gaps", "uncertainty", "limitations", "source_quality")
+    return {**{k: rep.get(k) for k in keep},
+            "findings": [{"claim": f.get("claim"), "cites": [c.get("source_id") for c in f.get("citations") or []]} for f in rep.get("findings") or []],
+            "sources": [{k: s.get(k) for k in ("id", "type", "url", "coverage")} for s in rep.get("sources") or []]}
+
+
+def job_events(j):
+    p = j.call("research_progress", {"job_id": env("PEEK"), "after_seq": 0})
+    ev = p.get("events") or []
+    j.save("events.json", p)
+    return {"state": p.get("state"), "stop_reason": p.get("stop_reason"), "usage": p.get("usage"), "warnings": p.get("warnings"),
+            "events": [{"seq": e.get("seq"), "type": e.get("type") or e.get("event"), "data": e.get("data") or e.get("payload")} for e in ev[-60:]]}
+
+
+def job_compare(j):
+    cmd = [os.path.join(HERE, "comparison_case.py"), "--gateway", j.gw, "--token-file", j.token_file, "--query", env("QUERY"), "--out", j.out]
+    if env("LOCATION"):
+        cmd += ["--location", env("LOCATION")]
+    p = j.script(*cmd)
+    return {"returncode": p.returncode, "stderr": p.stderr[-800:], "case": os.path.exists(os.path.join(j.out, "case.md"))}
+
+
+def job_study(j):
+    qf = env("QFILE", os.path.join(ROOT, "docs/examples/f150-sarasota/queries.txt"))
+    p = j.script(os.path.join(HERE, "serp_study.py"), "--gateway", j.gw, "--token-file", j.token_file, "--queries-file", qf,
+                 "--out", j.out, "--title", env("TITLE", "query set"), "--gap", env("GAP", "22"))
+    return {"returncode": p.returncode, "stderr": p.stderr[-800:], "study": os.path.exists(os.path.join(j.out, "study.md"))}
+
+
+def job_run1(j):
+    qs = os.path.join(HERE, "questions.jsonl")
+    p = j.script(os.path.join(HERE, "run_gateway.py"), "--gateway", j.gw, "--token-file", j.token_file, "--questions", qs, "--out", j.out)
+    with open(os.path.join(j.out, "scores.json"), "w") as f:
+        sc = subprocess.run([sys.executable, os.path.join(HERE, "scorer.py"), "--questions", qs, "--results", os.path.join(j.out, "results.jsonl"),
+                             "--md", os.path.join(j.out, "scores.md")], stdout=f, stderr=subprocess.PIPE, text=True)
+    return {"run": p.returncode, "scorer": sc.returncode, "files": sorted(os.listdir(j.out))}
+
+
+def job_lfpush(j):
+    run_dir = env("RUN_DIR")
+    p = j.script(os.path.join(HERE, "langfuse_scores.py"), "--scores", os.path.join(run_dir, "scores.json"),
+                 "--run", os.path.basename(run_dir.rstrip("/")), "--out", run_dir, "--push")
+    return {"returncode": p.returncode, "stdout": p.stdout[-2000:], "stderr": p.stderr[-800:]}
+
+
+def job_import(j):
+    rows = []
+    for part in split_items(env("IMPORT_PAGES")):
+        if "|||" not in part:
+            continue
+        q, b = part.split("|||", 1)
+        args = {"action": "import", "query": q.strip(), "devices": [env("IMP_DEVICE", "desktop")], "sessions": [env("IMP_SESSION", "signed_out")],
+                "capture_method": env("IMP_METHOD", "other"), "html_gz_b64": b.strip()}
+        if env("IMP_ACCOUNT"):
+            args["account"] = env("IMP_ACCOUNT")
+        r = j.call("serp", args)
+        rows.append({"query": q.strip(), "status": r.get("status"), "reason": r.get("reason"), "search_id": r.get("search_id"), "label": r.get("label"),
+                     "results": len(r.get("results") or []), "seen": (r.get("page") or {}).get("session_seen_on_page"), "ai_overview": r.get("ai_overview")})
+    j.save("import.json", rows)
+    return rows
+
+
+SESSIONS3 = ["signed_in", "signed_in_unpersonalized", "signed_out"]
+
+
+def overlap(pages, a, b):
+    sa = {p["url_key"] for p in pages if p["ranks"][a] is not None}
+    sb = {p["url_key"] for p in pages if p["ranks"][b] is not None}
+    return round(len(sa & sb) / len(sa | sb), 3) if sa | sb else None
+
+
+def top(pages, i, k=3):
+    hit = sorted((p for p in pages if p["ranks"][i] is not None), key=lambda p: p["ranks"][i])
+    return [p["url_key"].split("/")[0] for p in hit[:k]]
+
+
+def job_compare3(j):
+    rows = []
+    for q in split_items(env("QUERIES")):
+        cmp = j.call("serp", {"action": "compare", "query": q, "devices": ["desktop"], "sessions": SESSIONS3})
+        pages = cmp.get("pages") or []
+        rows.append({"query": q, "status": cmp.get("status"), "ids": [c.get("search_id") for c in cmp.get("conditions") or []],
+                     "in_vs_off": overlap(pages, 0, 1), "in_vs_out": overlap(pages, 0, 2), "off_vs_out": overlap(pages, 1, 2),
+                     "top3": {n: top(pages, i) for i, n in enumerate(SESSIONS3)}, "pages": pages})
+    j.save("compare3.json", rows)
+    return [{k: v for k, v in r.items() if k != "pages"} for r in rows]
+
+
+def job_peek(j):
+    with open(env("PEEK")) as f:
+        o = json.load(f)
+    for part in env("PEEK_KEYS").split(","):
+        if part:
+            o = o[int(part)] if part.isdigit() else o[part]
+    return o
+
+
+JOBS = {"check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
+        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek}
+
+
+def main():
+    name = env("JOB", "check")
+    if name not in JOBS:
+        print(json.dumps({"status": "unknown_job", "job": name, "jobs": sorted(JOBS)}))
+        return 2
+    token_file = env("TOKEN_FILE", "/run/token")
+    with open(token_file) as f:
+        token = f.read().strip()
+    out = os.path.join(env("OUT_DIR", "/out"), f"{name}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}")
+    os.makedirs(out, exist_ok=True)
+    print("out:", out, flush=True)
+    result = JOBS[name](Job(name, env("GATEWAY_URL", "http://gateway:8788"), token, out, token_file))
+    print(json.dumps(result, indent=1, default=str)[:20000], flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,13 +1,20 @@
-# Komodo stack "serpvet": the released images, run by Komodo (https://komo.do) from a UI-defined compose file.
-# This is the layout the project's own live deployment uses, without its host-specific mounts.
+# Komodo stack "serpvet": the released images, run by Komodo (https://komo.do). This file is the compose the project's
+# own live deployment runs, unchanged: everything specific to one server comes from the stack's Environment.
 #
 # In Komodo:
 #   1. Settings > Variables: add secrets SERPVET_SEARXNG_SECRET (random, 32+ chars) and, for research answers,
 #      SERPVET_OPENROUTER_API_KEY. Secret variables are write-only in the UI and are never stored in this file.
-#   2. Stacks > New Stack on your server, "UI Defined", paste this file.
-#   3. Stack > Environment:
+#   2. Stacks > New Stack on your server: point it at this file in your fork (Git) or paste it (UI Defined).
+#   3. Stack > Environment (the first two are required; the rest have defaults or switch a feature off when empty):
 #        SEARXNG_SECRET=[[SERPVET_SEARXNG_SECRET]]
 #        OPENROUTER_API_KEY=[[SERPVET_OPENROUTER_API_KEY]]
+#        SERPVET_SECRETS_DIR=/srv/serpvet/secrets       clients.json (required), provider.env and crawl.token (optional)
+#        SERPVET_APP_SECRETS_DIR=/srv/serpvet/app        app.token for the web app
+#        SERPVET_SEED_STATE_DIR=/srv/serpvet/seed        state copied into the gateway volume once, on first start
+#        RESEARCH_ALLOWED_HOSTS=localhost,127.0.0.1,gateway,search.example.com
+#        CRAWLEE_URL=                                     a crawlee-server, for the crawl tools
+#        RESEARCH_SUPPORT_NLI_URL=                        a claim-support scorer
+#        RESEARCH_WORKER_SOCKET= / RESEARCH_BROKER_SOCKET=  the render / PDF / OCR extractor, with SERPVET_EXTRACTOR_DIR
 #   4. Deploy. Komodo shows the gateway and app as healthy when /healthz answers.
 # Upgrade: change the version in the three image lines, Deploy, wait for "healthy".
 # Roll back: put the previous version back and Deploy. State lives in the gateway-state volume and is kept.
@@ -21,9 +28,22 @@ x-hardened: &hardened
   networks: [research]
 
 services:
+  # Copies SERPVET_SEED_STATE_DIR into the gateway's state volume once (first start only), read-only, so a previous
+  # deployment's state carries over and the old directory is never written. An empty or missing directory is fine.
+  state-seed:
+    image: alpine:3.22
+    command: ["sh", "-c", "[ -e /to/.seeded ] || { cp -a /from/. /to/ && touch /to/.seeded; }"]
+    volumes:
+      - ${SERPVET_SEED_STATE_DIR:-/srv/serpvet/seed}:/from:ro
+      - gateway-state:/to
+    restart: "no"
+    network_mode: none
+
   gateway:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-gateway:0.5.0
+    image: ghcr.io/j-zulick/serpvet-gateway:0.8.1
+    # provider.env holds optional provider keys (one NAME=value per line); it may be absent.
+    command: ["node", "--env-file-if-exists=/run/secrets/provider.env", "src/server.mjs"]
     environment:
       PORT: "8788"
       RESEARCH_BIND: 0.0.0.0
@@ -31,19 +51,29 @@ services:
       RESEARCH_STATE_DIR: /state
       RESEARCH_CLIENTS_FILE: /run/secrets/clients.json      # one hashed token per client; see docs/DEPLOY.md
       SEARXNG_URL: http://searxng:8080
-      RESEARCH_ENGINES: brave,bing                           # open engines through SearXNG
-      RESEARCH_BROWSER_ROUTING: "on"                         # Google through the browser service
-      RESEARCH_BROWSER_AUTO_ENGINES: ""
-      RESEARCH_BROWSER_FALLBACK_ENGINES: google              # asked when the open engines come back weak
-      RESEARCH_GOOGLE_DIRECT_DEVICES: desktop,mobile,tablet
-      RESEARCH_CAMOUFOX_ENABLED: "true"
-      RESEARCH_CAMOUFOX_URL: http://camoufox-reader:8790
+      RESEARCH_ENGINES: brave,bing                           # open engines through SearXNG; Google and DuckDuckGo use the browser route
       MODEL_MODE: openrouter
       OPENROUTER_MODEL: anthropic/claude-haiku-5.5
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY in the Komodo stack Environment}
+      RESEARCH_BROWSER_ROUTING: "on"
+      RESEARCH_ROUTING_ENABLED: "true"
+      RESEARCH_INDEPENDENT_ENABLED: "true"
+      RESEARCH_HTML_ENABLED: "false"
+      RESEARCH_SYNTHESIS_REASONING_EFFORT: low
+      RESEARCH_GOOGLE_DIRECT_DEVICES: desktop,mobile,tablet
+      RESEARCH_BROWSER_FALLBACK_ENGINES: google              # asked when the open engines come back weak
+      RESEARCH_CAMOUFOX_ENABLED: "true"
+      RESEARCH_CAMOUFOX_URL: http://camoufox-reader:8790
+      RESEARCH_ALLOWED_HOSTS: ${RESEARCH_ALLOWED_HOSTS:-localhost,127.0.0.1,gateway}
+      CRAWLEE_URL: ${CRAWLEE_URL:-}
+      CRAWLEE_TOKEN_FILE: /run/secrets/crawl.token
+      RESEARCH_SUPPORT_NLI_URL: ${RESEARCH_SUPPORT_NLI_URL:-}
+      RESEARCH_WORKER_SOCKET: ${RESEARCH_WORKER_SOCKET:-}
+      RESEARCH_BROKER_SOCKET: ${RESEARCH_BROKER_SOCKET:-}
     volumes:
-      - /srv/serpvet/secrets/clients.json:/run/secrets/clients.json:ro
-      - gateway-state:/state
+      - ${SERPVET_SECRETS_DIR:-/srv/serpvet/secrets}:/run/secrets:ro
+      - gateway-state:/state          # seeded once by state-seed
+      - ${SERPVET_EXTRACTOR_DIR:-/srv/serpvet/extractor}:/extractor
     tmpfs: [/tmp]
     healthcheck:   # Komodo shows this as the container's health; an upgrade is done when it reads "healthy"
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
@@ -53,7 +83,10 @@ services:
       start_period: 30s
     ports: ["127.0.0.1:8788:8788"]    # put your reverse proxy in front; never publish this port directly
     mem_limit: 1g
-    depends_on: [searxng, camoufox-reader]
+    depends_on:
+      state-seed: { condition: service_completed_successfully }
+      searxng: { condition: service_started }
+      camoufox-reader: { condition: service_started }
 
   searxng:
     <<: *hardened
@@ -69,21 +102,21 @@ services:
 
   camoufox-reader:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.5.0
+    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.8.1
     read_only: false            # the browser needs a writable profile directory
     shm_size: 512m
     mem_limit: 1500m
 
   app:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-app:0.5.0
+    image: ghcr.io/j-zulick/serpvet-app:0.8.1
     environment:
       PORT: "8792"
       GATEWAY_URL: http://gateway:8788
       GATEWAY_TOKEN_FILE: /run/secrets/app.token
       BIND: 0.0.0.0
     volumes:
-      - /srv/serpvet/secrets/app.token:/run/secrets/app.token:ro
+      - ${SERPVET_APP_SECRETS_DIR:-/srv/serpvet/app}:/run/secrets:ro
     ports: ["127.0.0.1:8792:8792"]
     mem_limit: 256m
     depends_on: [gateway]
@@ -91,14 +124,14 @@ services:
 configs:
   searxng_settings:
     # Same as deploy/searxng/settings.yml. Current SearXNG ships Bing and Brave off; keep_only alone does not turn
-    # them on. To add your own YaCy index, set its base_url (a private-network address) and login here.
+    # them on. YaCy is listed and off until base_url points at your own instance.
     content: |
       use_default_settings:
         engines:
           keep_only: [brave, bing, duckduckgo, google, yacy, wikipedia, arxiv, semantic scholar]
       general:
         instance_name: serpvet
-        contact_url: https://github.com/j-zulick/serpvet
+        contact_url: https://github.com/j-zulick/serpvet   # SearXNG needs one for its Wikipedia engine
       search:
         formats: [html, json]
         safe_search: 0
@@ -118,6 +151,10 @@ configs:
           disabled: true
         - name: google
           disabled: true
+        - name: yacy
+          disabled: true
+          base_url: http://yacy:8090
+          search_mode: local
 
 volumes:
   gateway-state:

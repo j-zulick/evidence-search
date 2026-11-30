@@ -33,6 +33,17 @@ export function officialText(url, body) {
   return { title: `NHTSA recalls: ${what}`, text: [head, ...blocks].join('\n\n') };
 }
 
+// A read result -> the reshaped text, or null. The JSON comes from the raw response when the native reader fetched it,
+// or from the reader's text when a fallback did (seen live: the API refused the native reader, and Firecrawl returned the
+// JSON inside a Markdown code fence, with no raw body).
+export function officialFromRead(url, rawBody, text) {
+  if (!NHTSA_RECALLS.test(String(url))) return null;
+  const fromRaw = rawBody ? officialText(url, String(rawBody)) : null;
+  if (fromRaw) return fromRaw;
+  const t = String(text || '').trim().replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '');
+  return officialText(url, t);
+}
+
 // Research: direct reads for a vehicle-recall question that names a make, a model and model years.
 const MAKES = ['Acura', 'Audi', 'BMW', 'Buick', 'Cadillac', 'Chevrolet', 'Chrysler', 'Dodge', 'Ford', 'GMC', 'Honda', 'Hyundai', 'Infiniti', 'Jeep', 'Kia', 'Lexus',
   'Lincoln', 'Mazda', 'Mercedes-Benz', 'Mitsubishi', 'Nissan', 'Porsche', 'Ram', 'Rivian', 'Subaru', 'Tesla', 'Toyota', 'Volkswagen', 'Volvo'];
