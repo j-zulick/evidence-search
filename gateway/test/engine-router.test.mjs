@@ -16,10 +16,11 @@ const ARGS = { query: 'postgres merge returning', language: 'en', categories: 'g
 
 test('policy: off by default, validates values', () => {
   assert.equal(engineRouterPolicy({}), null);
-  assert.deepEqual(engineRouterPolicy({ RESEARCH_BROWSER_ROUTING: 'on' }), { auto: ['duckduckgo'], cacheMs: 300000 });
+  assert.deepEqual(engineRouterPolicy({ RESEARCH_BROWSER_ROUTING: 'on' }), { auto: ['duckduckgo'], cacheMs: 300000, fallback: ['google'], fallbackWaitS: 25 });
   assert.throws(() => engineRouterPolicy({ RESEARCH_BROWSER_ROUTING: 'yes' }), /invalid_browser_routing/);
   assert.throws(() => engineRouterPolicy({ RESEARCH_BROWSER_ROUTING: 'on', RESEARCH_BROWSER_AUTO_ENGINES: 'bing' }), /invalid_browser_routing/);
-  assert.deepEqual(engineRouterPolicy({ RESEARCH_BROWSER_ROUTING: 'on', RESEARCH_BROWSER_AUTO_ENGINES: 'duckduckgo,google', RESEARCH_BROWSER_CACHE_MS: '0' }), { auto: ['duckduckgo', 'google'], cacheMs: 0 });
+  assert.deepEqual(engineRouterPolicy({ RESEARCH_BROWSER_ROUTING: 'on', RESEARCH_BROWSER_AUTO_ENGINES: 'duckduckgo,google', RESEARCH_BROWSER_CACHE_MS: '0', RESEARCH_BROWSER_FALLBACK_ENGINES: '' }), { auto: ['duckduckgo', 'google'], cacheMs: 0, fallback: [], fallbackWaitS: 25 });
+  assert.throws(() => engineRouterPolicy({ RESEARCH_BROWSER_ROUTING: 'on', RESEARCH_BROWSER_FALLBACK_ENGINES: 'bing' }), /invalid_browser_routing/);
 });
 
 test('off: research_search is passed through untouched (identical object)', async () => {
@@ -140,4 +141,56 @@ test('query-routing patch: off = unchanged; on = google/duckduckgo omitted as br
   assert.ok(!r.initial.includes('duckduckgo') && !r.reserve.includes('duckduckgo'));
   assert.deepEqual(r.omitted, [{ engine: 'duckduckgo', reason: 'browser_routed' }]);
   delete process.env.RESEARCH_BROWSER_ROUTING;
+});
+
+// Fallback (seen live 30 Nov: the open engines answered a question with dictionary pages for one of its words).
+const JUNK = [
+  { url: 'https://dictionary.example/does', title: 'DOES Definition and Meaning', engines: ['bing'] },
+  { url: 'https://grammar.example/do-vs-does', title: 'Do vs Does in English', engines: ['bing'] },
+  { url: 'https://trucks.example.com/fx4-package', title: 'FX4 package contents explained', engines: ['bing'] },
+];
+const GOOD = [
+  { url: 'https://forum.example.org/fx4-package-include', title: 'What does the FX4 package include', engines: ['google_direct'] },
+  { url: 'https://dealer.example.net/fx4', title: 'FX4 off-road package details', engines: ['google_direct'] },
+  { url: 'https://trucks.example.com/fx4-package', title: 'FX4 package contents explained', engines: ['google_direct'] },
+];
+const FQ = { ...ARGS, query: 'what does the fx4 package include' };
+const ENV = { RESEARCH_BROWSER_ROUTING: 'on', RESEARCH_BROWSER_AUTO_ENGINES: '' };
+
+test('fallback: weak open-engine results bring in Google; its results lead and off-topic ones are left out', async () => {
+  const sx = fakeSearx(JUNK), google = fakeTool('google_direct', { results: GOOD });
+  const r = createEngineRouter({ env: ENV, search: sx, google, ddg: null });
+  const out = await r.search(FQ, 'c1');
+  assert.equal(google.calls.length, 1);
+  assert.deepEqual(out.routing.browser.fallback, { reason: 'few_on_topic_results', on_topic_before: 1, engines: ['google_direct'], open_results_left_out: 2 });
+  assert.deepEqual(out.results.map(x => x.url), ['https://trucks.example.com/fx4-package', 'https://forum.example.org/fx4-package-include', 'https://dealer.example.net/fx4']);
+  assert.deepEqual(out.results[0].engines.sort(), ['bing', 'google_direct']);
+  assert.ok(out.attempts.some(a => a.engine === 'google_direct' && a.status === 'ok'));
+  assert.equal(r.status().browser_routing.counters.fallbacks, 1);
+});
+
+test('fallback: not used when the open engines answer on topic, when turned off, or for an explicit engine list', async () => {
+  const onTopic = R('a.example', 3, 'brave').map((x, i) => ({ ...x, title: 'Postgres merge returning guide ' + i }));
+  let google = fakeTool('google_direct', { results: GOOD });
+  await createEngineRouter({ env: ENV, search: fakeSearx(onTopic), google, ddg: null }).search(ARGS, 'c1');
+  assert.equal(google.calls.length, 0, 'on-topic answer');
+  google = fakeTool('google_direct', { results: GOOD });
+  const off = await createEngineRouter({ env: { ...ENV, RESEARCH_BROWSER_FALLBACK_ENGINES: '' }, search: fakeSearx(JUNK), google, ddg: null }).search(FQ, 'c1');
+  assert.equal(google.calls.length, 0, 'turned off'); assert.equal(off.routing?.browser?.fallback, undefined);
+  google = fakeTool('google_direct', { results: GOOD });
+  await createEngineRouter({ env: ENV, search: fakeSearx(JUNK), google, ddg: null }).search({ ...FQ, engines: ['bing'] }, 'c1');
+  assert.equal(google.calls.length, 0, 'explicit engines are never widened');
+});
+
+test('fallback: a rate-limited Google is waited for once; if it still has nothing, the open results stay', async () => {
+  let n = 0; const slept = [];
+  const google = { async search() { n++; return n === 1 ? { status: 'rate_limited', results: [], retry_after_s: 7 } : { status: 'ok', results: GOOD }; } };
+  const r = new EngineRouter({ search: fakeSearx(JUNK), google, policy: engineRouterPolicy(ENV), sleep: async ms => { slept.push(ms); } });
+  const out = await r.search(FQ, 'c1');
+  assert.deepEqual(slept, [7250]); assert.equal(n, 2); assert.equal(out.results.length, 3);
+  const limited = { async search() { return { status: 'rate_limited', results: [], retry_after_s: 600 }; } };
+  const r2 = new EngineRouter({ search: fakeSearx(JUNK), google: limited, policy: engineRouterPolicy(ENV), sleep: async () => { throw Error('must not wait 600 s'); } });
+  const out2 = await r2.search(FQ, 'c1');
+  assert.equal(out2.results.length, 3, 'open results kept, nothing left out'); assert.equal(out2.routing.browser.fallback.open_results_left_out, 0);
+  assert.equal(out2.status, 'partial');
 });

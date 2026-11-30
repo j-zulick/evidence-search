@@ -1,0 +1,126 @@
+# Komodo stack "serpvet": the released images, run by Komodo (https://komo.do) from a UI-defined compose file.
+# This is the layout the project's own live deployment uses, without its host-specific mounts.
+#
+# In Komodo:
+#   1. Settings > Variables: add secrets SERPVET_SEARXNG_SECRET (random, 32+ chars) and, for research answers,
+#      SERPVET_OPENROUTER_API_KEY. Secret variables are write-only in the UI and are never stored in this file.
+#   2. Stacks > New Stack on your server, "UI Defined", paste this file.
+#   3. Stack > Environment:
+#        SEARXNG_SECRET=[[SERPVET_SEARXNG_SECRET]]
+#        OPENROUTER_API_KEY=[[SERPVET_OPENROUTER_API_KEY]]
+#   4. Deploy. Komodo shows the gateway and app as healthy when /healthz answers.
+# Upgrade: change the version in the three image lines, Deploy, wait for "healthy".
+# Roll back: put the previous version back and Deploy. State lives in the gateway-state volume and is kept.
+name: serpvet
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  networks: [research]
+
+services:
+  gateway:
+    <<: *hardened
+    image: ghcr.io/j-zulick/serpvet-gateway:0.5.0
+    environment:
+      PORT: "8788"
+      RESEARCH_BIND: 0.0.0.0
+      RESEARCH_DEPLOYMENT: server
+      RESEARCH_STATE_DIR: /state
+      RESEARCH_CLIENTS_FILE: /run/secrets/clients.json      # one hashed token per client; see docs/DEPLOY.md
+      SEARXNG_URL: http://searxng:8080
+      RESEARCH_ENGINES: brave,bing                           # open engines through SearXNG
+      RESEARCH_BROWSER_ROUTING: "on"                         # Google through the browser service
+      RESEARCH_BROWSER_AUTO_ENGINES: ""
+      RESEARCH_BROWSER_FALLBACK_ENGINES: google              # asked when the open engines come back weak
+      RESEARCH_GOOGLE_DIRECT_DEVICES: desktop,mobile,tablet
+      RESEARCH_CAMOUFOX_ENABLED: "true"
+      RESEARCH_CAMOUFOX_URL: http://camoufox-reader:8790
+      MODEL_MODE: openrouter
+      OPENROUTER_MODEL: anthropic/claude-haiku-5.5
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY in the Komodo stack Environment}
+    volumes:
+      - /srv/serpvet/secrets/clients.json:/run/secrets/clients.json:ro
+      - gateway-state:/state
+    tmpfs: [/tmp]
+    healthcheck:   # Komodo shows this as the container's health; an upgrade is done when it reads "healthy"
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    ports: ["127.0.0.1:8788:8788"]    # put your reverse proxy in front; never publish this port directly
+    mem_limit: 1g
+    depends_on: [searxng, camoufox-reader]
+
+  searxng:
+    <<: *hardened
+    image: searxng/searxng:2026.11.23-a7163d091
+    read_only: false
+    cap_add: [CHOWN, SETGID, SETUID]
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in the Komodo stack Environment}
+    configs:
+      - source: searxng_settings
+        target: /etc/searxng/settings.yml
+    mem_limit: 512m
+
+  camoufox-reader:
+    <<: *hardened
+    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.5.0
+    read_only: false            # the browser needs a writable profile directory
+    shm_size: 512m
+    mem_limit: 1500m
+
+  app:
+    <<: *hardened
+    image: ghcr.io/j-zulick/serpvet-app:0.5.0
+    environment:
+      PORT: "8792"
+      GATEWAY_URL: http://gateway:8788
+      GATEWAY_TOKEN_FILE: /run/secrets/app.token
+      BIND: 0.0.0.0
+    volumes:
+      - /srv/serpvet/secrets/app.token:/run/secrets/app.token:ro
+    ports: ["127.0.0.1:8792:8792"]
+    mem_limit: 256m
+    depends_on: [gateway]
+
+configs:
+  searxng_settings:
+    # Same as deploy/searxng/settings.yml. Current SearXNG ships Bing and Brave off; keep_only alone does not turn
+    # them on. To add your own YaCy index, set its base_url (a private-network address) and login here.
+    content: |
+      use_default_settings:
+        engines:
+          keep_only: [brave, bing, duckduckgo, google, yacy, wikipedia, arxiv, semantic scholar]
+      general:
+        instance_name: serpvet
+        contact_url: https://github.com/j-zulick/serpvet
+      search:
+        formats: [html, json]
+        safe_search: 0
+      server:
+        limiter: false
+        image_proxy: false
+        public_instance: false
+      outgoing:
+        request_timeout: 4.0
+        max_request_timeout: 8.0
+      engines:
+        - name: bing
+          disabled: false
+        - name: brave
+          disabled: false
+        - name: duckduckgo
+          disabled: true
+        - name: google
+          disabled: true
+
+volumes:
+  gateway-state:
+
+networks:
+  research:

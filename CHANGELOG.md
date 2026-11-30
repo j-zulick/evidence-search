@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Added
+
+- **Google fallback for weak results.** When an automatic search (research jobs included) fails or returns fewer than
+  three on-topic results from the open engines, the gateway asks Google through the browser route, puts its results
+  first and leaves the open engines' off-topic results out. The answer records why (`routing.browser.fallback`). A
+  rate-limited Google is waited for once. `RESEARCH_BROWSER_FALLBACK_ENGINES` (default `google`; empty is off).
+- **Komodo deployment:** a ready stack file ([deploy/komodo](deploy/komodo/serpvet.stack.yaml)) and a guide section
+  for deploying, upgrading and rolling back from Komodo's UI with secrets held as Komodo variables.
+
 ### Security
 
 - The release check's private-name list now includes the server owner's name, so a server or host name like the one
