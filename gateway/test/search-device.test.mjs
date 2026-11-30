@@ -139,3 +139,29 @@ test('browser route: mobile and tablet stay off until RESEARCH_GOOGLE_DIRECT_DEV
   const withApi = new GoogleSearch({ policy: policy({ RESEARCH_GOOGLE_CACHE_TTL_S: '0' }), browser: c.browser, serpapi: s.provider });
   assert.equal((await withApi.search({ query: 'running shoes', device: 'tablet' })).provider, 'serpapi');
 });
+
+// Google's basic layout (what the Firefox for Android emulation actually gets, seen live Nov 30): results and AI
+// Overview citations behind opaque /url?q=<token> links. The route resolves each with one redirect request.
+test('browser route, basic layout: results and AI Overview citations resolved from opaque links', async () => {
+  const { GoogleDirectSearch } = await import('../src/google-direct.mjs');
+  const res = (tok, title) => `<div><div data-hveid="h${tok}"><div class="Gx5Zad"><div class="sHTlR"><a href="/url?opi=1&amp;q=CAES${tok}&amp;sa=U"><h3 class="zBAuLc"><div>${title}</div></h3></a></div><div class="kCrYT"><div class="BNeawe s3v9rd">${title} snippet text</div></div></div></div></div>`;
+  const html = `<html><body><div id="main">
+    <div><div data-hveid="ai"><div class="Gx5Zad"><div><span><div role="heading">AI Overview</div></span></div>
+      <div class="VqtGXb"><a href="/url?opi=1&amp;q=CAESref1">Towing guide... Example Guides</a><a href="/url?opi=1&amp;q=CAESref2">Recall list... Example Agency</a><a href="/url?opi=1&amp;q=CAESgone">Gone</a></div></div></div></div>
+    ${res('r1', 'Used Lariat FX4 for sale')}${res('r2', 'FX4 package explained')}</div></body></html>`;
+  const dest = { CAESr1: 'https://dealer.example.com/lariat', CAESr2: 'https://reviews.example.org/fx4', CAESref1: 'https://guides.example.net/towing', CAESref2: 'https://agency.example.gov/recalls' };
+  const asked = [];
+  const fetchImpl = async (url, init = {}) => {
+    if (String(url).endsWith('/serp')) return new Response(JSON.stringify({ status: 'ok', results: [], html, params_applied: true, device: 'mobile', device_applied: true, device_method: 'browser_emulation' }), { status: 200 });
+    const tok = new URL(url).searchParams.get('q'); asked.push(tok);
+    assert.equal(init.redirect, 'manual');
+    return dest[tok] ? new Response(null, { status: 302, headers: { location: dest[tok] } }) : new Response('notice', { status: 200 });
+  };
+  const direct = new GoogleDirectSearch({ policy: { endpoint: 'http://camoufox.test', minIntervalMs: 5000, dailyLimit: 10, cooldownMs: 60000, devices: ['desktop', 'mobile', 'tablet'] }, fetchImpl, now: (() => { let t = 1e12; return () => (t += 60000); })() });
+  const r = await direct.search({ query: 'used f-150 lariat fx4', device: 'mobile' });
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.results.map(x => x.url), ['https://dealer.example.com/lariat', 'https://reviews.example.org/fx4']);
+  assert.equal(r.results[0].snippet, 'Used Lariat FX4 for sale snippet text');
+  assert.deepEqual(r.ai_overview.references.map(x => [x.index, x.url]), [[0, 'https://guides.example.net/towing'], [1, 'https://agency.example.gov/recalls']], 'the unresolvable citation is dropped, not shown as a google.com address');
+  assert.ok(asked.includes('CAESgone'));
+});

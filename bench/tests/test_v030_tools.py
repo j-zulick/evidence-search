@@ -18,7 +18,10 @@ SCORES = {"aggregate": {"ours": {"items": 5, "completion_rate": 1.0, "completene
 
 class FakeLangfuse(BaseHTTPRequestHandler):
     store = {}
+    scores = {}
     auth_seen = []
+    refuse_traces = False
+    v3 = False
 
     def log_message(self, *a):
         pass
@@ -34,14 +37,31 @@ class FakeLangfuse(BaseHTTPRequestHandler):
     def do_POST(self):
         FakeLangfuse.auth_seen.append(self.headers.get("Authorization"))
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        ok, errors = [], []
         for ev in body["batch"]:
             if ev["type"] == "trace-create":
+                if FakeLangfuse.refuse_traces:   # what current Langfuse does with legacy trace events
+                    errors.append({"id": ev["id"], "status": 410, "message": "gone"}); continue
                 FakeLangfuse.store.setdefault(ev["body"]["id"], [])
             elif ev["type"] == "score-create":
-                FakeLangfuse.store.setdefault(ev["body"]["traceId"], []).append({"name": ev["body"]["name"], "value": ev["body"]["value"]})
-        self._send(207, {"successes": [{"id": e["id"], "status": 201} for e in body["batch"]], "errors": []})
+                if not FakeLangfuse.refuse_traces:
+                    FakeLangfuse.store.setdefault(ev["body"]["traceId"], []).append({"name": ev["body"]["name"], "value": ev["body"]["value"]})
+                FakeLangfuse.scores[ev["body"]["id"]] = {"id": ev["body"]["id"], "name": ev["body"]["name"], "value": ev["body"]["value"]}
+            ok.append({"id": ev["id"], "status": 201})
+        self._send(207, {"successes": ok, "errors": errors})
 
     def do_GET(self):
+        if self.path.startswith("/api/public/v3/scores"):
+            from urllib.parse import urlsplit, parse_qs
+            want = set(parse_qs(urlsplit(self.path).query).get("id", [""])[0].split(","))
+            if not FakeLangfuse.v3:
+                return self._send(404, {"message": "not found"})
+            return self._send(200, {"data": [v for k, v in FakeLangfuse.scores.items() if k in want], "meta": {"limit": 100}})
+        if self.path.startswith("/api/public/scores/"):
+            if FakeLangfuse.v3:   # Langfuse v4: the old reads are gone
+                return self._send(410, {"message": "gone"})
+            sid = self.path.rsplit("/", 1)[-1]
+            return self._send(200, FakeLangfuse.scores[sid]) if sid in FakeLangfuse.scores else self._send(404, {"message": "not found"})
         trace_id = self.path.rsplit("/", 1)[-1]
         if trace_id not in FakeLangfuse.store:
             return self._send(404, {"message": "not found"})
@@ -71,8 +91,22 @@ class LangfuseScores(unittest.TestCase):
             lf.push(lf.build(SCORES, "run1"), env={"LANGFUSE_HOST": "http://127.0.0.1:9"})
         self.assertIn("LANGFUSE_PUBLIC_KEY", str(e.exception))
 
+    def test_trace_event_refused_scores_still_sent_and_read_back(self):
+        FakeLangfuse.store, FakeLangfuse.scores, FakeLangfuse.auth_seen, FakeLangfuse.refuse_traces, FakeLangfuse.v3 = {}, {}, [], True, True
+        srv = HTTPServer(("127.0.0.1", 0), FakeLangfuse)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            env = {"LANGFUSE_HOST": f"http://127.0.0.1:{srv.server_port}", "LANGFUSE_PUBLIC_KEY": "pk-test", "LANGFUSE_SECRET_KEY": "sk-test"}
+            recs = lf.build(SCORES, "run1")
+            out = lf.push(recs, env=env)
+            self.assertEqual((out["status"], out["traces"], out["trace_create"]), ("sent", 0, "refused (HTTP 410)"))
+            self.assertEqual(lf.verify(recs, env=env, tries=1, wait=0)["status"], "verified")
+        finally:
+            FakeLangfuse.refuse_traces = FakeLangfuse.v3 = False
+            srv.shutdown()
+
     def test_push_and_read_back(self):
-        FakeLangfuse.store, FakeLangfuse.auth_seen = {}, []
+        FakeLangfuse.store, FakeLangfuse.scores, FakeLangfuse.auth_seen = {}, {}, []
         srv = HTTPServer(("127.0.0.1", 0), FakeLangfuse)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
@@ -83,7 +117,7 @@ class LangfuseScores(unittest.TestCase):
             self.assertEqual(lf.verify(recs, env=env, tries=1, wait=0)["status"], "verified")
             # a value Langfuse holds differently is reported, not accepted
             tid = recs[0]["traceId"]
-            FakeLangfuse.store[tid][0]["value"] = 0.5
+            FakeLangfuse.scores[recs[0]["id"]]["value"] = 0.5
             out = lf.verify(recs, env=env, tries=1, wait=0)
             self.assertEqual(out["status"], "mismatch")
             self.assertIn("different", out["traces"][tid].values())

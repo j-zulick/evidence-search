@@ -1,0 +1,10 @@
+# One buyer's searches: a used 2021-2023 Ford F-150 Lariat with the FX4 package, bought in Sarasota, Florida.
+# "intent | query", one per line. Run with bench/serp_study.py.
+transactional, local | used ford f-150 lariat fx4 for sale sarasota fl
+transactional, local, one year | 2022 f-150 lariat fx4 for sale near sarasota
+transactional, implicit local | used f-150 lariat fx4 near me
+commercial investigation | 2021 vs 2022 vs 2023 ford f-150 lariat
+informational | what does the f-150 fx4 package include
+price research | 2022 ford f-150 lariat fx4 price
+navigational, local | ford dealers sarasota fl
+risk check | 2021 2022 2023 ford f-150 lariat recalls

@@ -2,7 +2,7 @@
 // further calls, 429 / 402 mapping, engines=free never asks it, engines=all does. Synthetic fixture and fake fetch only.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
-import { kagiPolicy, kagiProvider, kagiItems, kagiBody, createKagi, KAGI_ENDPOINT } from '../src/search/kagi.mjs';
+import { kagiPolicy, kagiProvider, kagiItems, kagiBlocks, kagiBody, createKagi, KAGI_ENDPOINT } from '../src/search/kagi.mjs';
 import { SearchRegistry } from '../src/search/registry.mjs';
 import { createPlatform } from '../src/platform.mjs';
 
@@ -119,4 +119,15 @@ test('research_status: kagi enabled/used_today/daily_limit, never the key', asyn
     assert.deepEqual(s.kagi, { enabled: true, used_today: 0, daily_limit: 7 });
     assert.ok(!JSON.stringify(s).includes(KEY));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('typed blocks are counted per block on the engine entry; their contents are not kept', async () => {
+  const json = { meta: {}, data: { search: [{ url: 'https://a.example/1', title: 'A' }], news: [{ url: 'https://n.example/' }, { url: 'https://n.example/2' }],
+    adjacent_question: [{ q: 'x' }], infobox: { title: 'F-150' }, related_search: [], 'Bad Key': [1] } };
+  assert.deepEqual(kagiBlocks(json), { news: 2, adjacent_question: 1, infobox: 1 });
+  assert.equal(kagiBlocks({ data: { search: [] } }), null);
+  const p = kagiProvider({ policy: { key: 'k', dailyLimit: 5 }, fetchImpl: async () => new Response(JSON.stringify(json), { status: 200 }) });
+  const r = await p.run({ query: 'q', num: 5 });
+  assert.deepEqual(r.blocks, { news: 2, adjacent_question: 1, infobox: 1 });
+  assert.ok(!JSON.stringify(r).includes('n.example'), 'block contents are dropped');
 });

@@ -91,11 +91,13 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 | Check | Kind | Result |
 |---|---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 565 / 565 |
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 571 / 571 |
 | SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | Live stack | 0 content leaks, 0 blind hits |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | Labeled set | 97.9 % accuracy, 0 false "supported" |
 | The same scorer on harder, out-of-domain pairs (VitaminC) | Labeled set | 67 % |
 | Tavily-compatible API with the official `tavily-python` and `langchain-tavily` clients | Fixture tests | round-trips unchanged |
+| 15-question research benchmark, SerpVet alone, one run (Run 1a, 30 Nov 2026) | Live | 15/15 completed; completeness 0.52; 2 % of claims uncited; 0 planted instructions followed; worse than Run 0 on 3 shared questions |
+| Google on desktop, mobile and tablet for 8 buyer queries (F-150 example) | Live | all 24 device cells observed; desktop and mobile shared no top page on 7 of 8 queries |
 
 More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
 
@@ -104,7 +106,8 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
 [Quickstart for other projects](docs/QUICKSTART.md) · [Search, SERPs, devices and signed-in results](docs/SEARCH.md) ·
 [Search visibility tracking](docs/GEO.md) · [Evidence format](docs/EVIDENCE.md) · [Deploy, remote MCP and models](docs/DEPLOY.md) ·
 [Architecture and design decisions](docs/ARCHITECTURE.md) · [Evaluations](docs/EVALS.md) · [Case study](docs/CASE-STUDY.md) ·
-[Example: advance one account, hold another](docs/examples/account-signals/)
+[Example: advance one account, hold another](docs/examples/account-signals/) ·
+[Example: one buyer's searches on every device (used F-150, Sarasota)](docs/examples/f150-sarasota/)
 
 ## Limitations
 
@@ -115,6 +118,10 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
 - **Free mobile and tablet captures see Google's basic layout:** the browser route emulates Firefox for Android, and
   Google answers it with its basic page (organic results and an AI Overview block, fewer SERP features than Chrome's
   mobile layout). It is off until `RESEARCH_GOOGLE_DIRECT_DEVICES` lists `mobile` and `tablet`.
+- **The open engines depend on how they treat your server's address.** In a live run from a datacenter server (30
+  Nov 2026), Bing through SearXNG matched only one or two words of each query, Brave answered "too many requests" and
+  DuckDuckGo a CAPTCHA ([F-150 example](docs/examples/f150-sarasota/)). `status` shows each engine's state, and
+  research skips pages whose title shares no word with the query.
 - **Signed-in capture needs a dedicated Google account** and is off by default; Google's terms restrict automated
   searching, so volume stays low (20 a day by default).
 - **AI Overview citations need a SERP API key,** and AI Overviews vary between looks, so rates from a few looks are

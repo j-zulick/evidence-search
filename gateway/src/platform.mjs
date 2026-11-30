@@ -214,7 +214,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (name === 'read_page') {
         const result = await page.reader.read(args.url, signal, { allowLargeText: true,render:args.render, includeRaw: args.include_raw });
         const raw = args.include_raw && result.raw && Buffer.isBuffer(result.raw.body) && result.raw.body.length <= 2 * 1024 * 1024 ? { http_status: result.raw.http_status, headers: result.raw.headers, body_base64: result.raw.body.toString('base64') } : undefined;
-        return { status: 'ok', ...(raw ? { raw } : {}), source_url: result.source_url, final_url: result.final_url, title: result.title, coverage:result.coverage, content_hash: result.content_hash, fetched_at: new Date().toISOString(), text: result.text.slice(args.start_char, args.start_char + args.max_chars), start_char: args.start_char, next_char: args.start_char + args.max_chars < result.text.length ? args.start_char + args.max_chars : null, limitations: result.limitations };
+        return { status: 'ok', ...(raw ? { raw } : {}), source_url: result.source_url, final_url: result.final_url, ...(result.redirects?.length ? { redirects: result.redirects } : {}), title: result.title, coverage:result.coverage, content_hash: result.content_hash, fetched_at: new Date().toISOString(), text: result.text.slice(args.start_char, args.start_char + args.max_chars), start_char: args.start_char, next_char: args.start_char + args.max_chars < result.text.length ? args.start_char + args.max_chars : null, limitations: result.limitations };
       }
       if (!pageGuard) return await page.service.call(name, args, signal);
       // Guard on: a snapshot saved before the guard was enabled has no guard record; with required=true it is not sent.

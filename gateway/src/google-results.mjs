@@ -137,9 +137,10 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     const refs = [], seen = new Set();
     for (const a of box.querySelectorAll('a[href]')) {
       const l = unwrapGoogleUrl(a.getAttribute('href'), base);
-      if (l.kind !== 'direct' && l.kind !== 'decoded') continue;
-      const k = urlKey(l.url); if (!k || seen.has(k)) continue; seen.add(k);
-      refs.push({ index: refs.length, url: l.url, title: a.text.trim().replace(/\s+/g, ' ').slice(0, 300) || null });
+      if (l.kind !== 'direct' && l.kind !== 'decoded' && l.kind !== 'needs_resolution') continue;
+      // opaque links (the basic layout's /url?q=<token>) keep url null and their google_url; the browser route resolves them
+      const k = l.url ? urlKey(l.url) : l.google_url; if (!k || seen.has(k)) continue; seen.add(k);
+      refs.push({ index: refs.length, url: l.url, ...(l.url ? {} : { google_url: l.google_url }), title: a.text.trim().replace(/\s+/g, ' ').slice(0, 300) || null });
       if (refs.length >= 40) break;
     }
     ai_overview = { text: text || null, references: refs };

@@ -4,7 +4,7 @@ import { llmExtras } from '../llm-extras.mjs';
 // The agent can ONLY call plan_research, research_search and read_page through the gateway's own call()
 // (same SSRF/size/client checks). Model output never becomes a URL fetch: pages come only from search results.
 import { diffText } from './diff.mjs';
-import { classifySource, orderCandidates, citationQuality } from './source-type.mjs';
+import { classifySource, orderCandidates, citationQuality, relevance } from './source-type.mjs';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, renameSync, readFileSync, existsSync, statfsSync } from 'node:fs';
@@ -274,6 +274,15 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
       // primary sources are read first, then reference, unclassified, secondary and low-value pages.
       if (preferPrimary) candidates.splice(0, candidates.length, ...orderCandidates(candidates, job.input.objective));
       else candidates.sort((a, b2) => a.discovery.rank - b2.discovery.rank);
+      // A page whose title and address share no word with the query that found it is not read (seen live: an engine
+      // answering a five-word question with dictionary pages for one of its words). Recorded, so the skip is visible.
+      // Only real titles (three or more words) are judged; a missing or one-word title proves nothing.
+      const offTopic = candidates.filter(c => relevance(c) === 0 && String(c.discovery?.title || '').trim().split(/\s+/).length >= 3);
+      if (offTopic.length) {
+        const skip = new Set(offTopic); candidates.splice(0, candidates.length, ...candidates.filter(c => !skip.has(c)));
+        S().event(job.id, 'skipped', { round, reason: 'no_query_word_in_title_or_address', count: offTopic.length, urls: offTopic.slice(0, 10).map(c => c.url) });
+        warnings.push('skipped_off_topic:' + offTopic.length);
+      }
       for (const c of candidates) {
         let page;
         try { page = await gate.use('read_page', { url: c.url, max_chars: b.max_chars_per_page, ...(warcOn || guard ? { include_raw: true } : {}) }); }

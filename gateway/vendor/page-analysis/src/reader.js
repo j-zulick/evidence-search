@@ -101,6 +101,7 @@ export class PublicReader {
   async read(value, parentSignal, options = {}) {
     const signal = AbortSignal.any([AbortSignal.timeout(this.config.readTimeoutMs), ...(parentSignal ? [parentSignal] : [])]);
     let url = pageURL(value);
+    const redirects = [];   // each hop: the address that redirected, its status, and where it pointed
     for (let hop = 0; hop <= 5; hop++) {
       signal.throwIfAborted();
       const address = await resolvePublic(url, this.resolver, signal);
@@ -110,10 +111,12 @@ export class PublicReader {
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         if (hop === 5) fail('redirect_limit', 'Too many page redirects.');
         if (!response.headers.location) fail('read_error', 'Redirect has no destination.');
-        url = pageURL(new URL(response.headers.location, url).href);
+        const next = pageURL(new URL(response.headers.location, url).href);
+        redirects.push({ url: url.href, status: response.status, location: next.href });
+        url = next;
         continue;
       }
-      return { ...extractPage(response, url.href, options), source_url: pageURL(value).href };
+      return { ...extractPage(response, url.href, options), source_url: pageURL(value).href, redirects };
     }
   }
 }

@@ -5,16 +5,16 @@ import{pageURL,resolvePublic,pinnedRequest,extractPage}from'../vendor/page-analy
 import{hash,fail,ToolError}from'../vendor/page-analysis/src/common.js';
 
 export async function safeFetch(value,parent,{resolver,transport=pinnedRequest,allowRedirects=true}={}){
- const signal=AbortSignal.any([AbortSignal.timeout(15000),...(parent?[parent]:[])]);let url=pageURL(value);
+ const signal=AbortSignal.any([AbortSignal.timeout(15000),...(parent?[parent]:[])]);let url=pageURL(value);const redirects=[];
  for(let hop=0;hop<=5;hop++){
   signal.throwIfAborted();const address=await resolvePublic(url,resolver,signal);const r=await transport(url,address,signal);
   if([301,302,303,307,308].includes(r.status)){
    if(!allowRedirects)fail('read_error','Redirects are disabled for this provider.');
-   if(hop===5)fail('redirect_limit','Too many redirects.');if(!r.headers.location)fail('read_error','Redirect has no destination.');url=pageURL(new URL(r.headers.location,url).href);continue;
+   if(hop===5)fail('redirect_limit','Too many redirects.');if(!r.headers.location)fail('read_error','Redirect has no destination.');const next=pageURL(new URL(r.headers.location,url).href);redirects.push({url:url.href,status:r.status,location:next.href});url=next;continue;
   }
   if(r.status<200||r.status>=300)throw Object.assign(new ToolError('page_http_error','Source returned a failed response.'),{http_status:r.status});
   if(String(r.headers['content-encoding']||'identity')!=='identity')fail('unsupported_content','Compressed representations are unsupported.');
-  return{...r,final_url:url.href};
+  return{...r,final_url:url.href,redirects};
  }
 }
 export function socketCall(path,body,signal){
@@ -70,7 +70,7 @@ export class ExtendedReader{
   else{
    const response=await this.controller.fetcher(source,signal);final=response.final_url;const type=String(response.headers['content-type']||'').toLowerCase();
    if(type.startsWith('application/pdf')||type.startsWith('image/png')||type.startsWith('image/jpeg'))result=await this.controller.extract({kind:type.startsWith('application/pdf')?'pdf':'image',body:response.body.toString('base64')},signal);
-   else return{...extractPage(response,final,options),source_url:source};
+   else return{...extractPage(response,final,options),source_url:source,redirects:response.redirects||[]};
   }
   if(result.text.length>200000&&!options.allowLargeText)fail('page_too_large','Extraction exceeds the analysis limit.');
   const text=result.text.trim();return{source_url:source,final_url:final,title:result.title,text,paragraphs:text.split(/\n\s*\n/).filter(x=>x.trim()).map((text,i)=>({id:'p'+(i+1),text})),content_hash:hash(text),reader_version:'isolated-extraction-1',publication_date:null,coverage:{mode:result.mode,truncated:!!result.truncated,pages:result.pages||null,total_pages:result.total_pages||null},limitations:result.limitations};

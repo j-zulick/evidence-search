@@ -6,6 +6,41 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Added
+
+- **SERP study runner** (`bench/serp_study.py`): a set of related queries, each captured on Google desktop, mobile and
+  tablet, asked of the open engines, and checked for SERP features (AI Overview and its cited domains, People Also Ask
+  and other blocks). Writes which cells were observed and why not, top domains by page type, pages shared between
+  devices, the biggest rank moves and each open engine's agreement with Google. Pages are reported by domain only.
+- **Redirect steps in `read`:** each hop (address, HTTP status, where it pointed) is listed in the answer's
+  `redirects`, next to the final address.
+- **AI Overview citations on mobile and tablet:** citations behind Google's opaque links (the basic layout) are
+  resolved with one redirect request each, so the AI Overview audit and SERP features get real addresses on every
+  device; a citation that can't be resolved is dropped, never shown as a google.com address.
+- **Kagi result blocks:** the typed blocks Kagi returns besides organic results (news, adjacent questions, infobox and
+  the rest) are counted on its engine entry. Contents are not kept. Kagi stays off without a key.
+- **Example: one buyer's searches on every device** ([docs/examples/f150-sarasota](docs/examples/f150-sarasota/)):
+  eight searches for a used F-150 in Sarasota, captured live on Google desktop, mobile and tablet with the open engines
+  and SERP features, plus a research job with exact-quote citations, a live re-check and one failed read.
+- **Evaluation Run 1a** ([docs/EVALS.md](docs/EVALS.md)): all 15 benchmark questions on the live service, with every
+  loss listed and the scores pushed to Langfuse and read back.
+
+### Changed
+
+- Research reading order weighs names and model codes in the query double ("Ford", "F-150", "FX4", "Sarasota") and
+  uses four relevance bands, so a maker's site pages and generic listing pages for another town come after product
+  pages.
+- Research no longer reads a page whose title (three or more words) shares no word with the query that found it; the
+  skip is recorded as an event and a warning.
+- Google redirect links are resolved three at a time instead of all at once.
+
+### Fixed
+
+- Langfuse scores are read back through Scores API v3. Langfuse v4 answers the older reads and legacy trace events with
+  410 Gone; a refused trace event no longer fails the push.
+
 ## [0.3.2] - 2026-11-30
 
 ### Fixed
