@@ -162,3 +162,24 @@ test('research job runs the primary-source searches and records them', async () 
   assert.deepEqual(kinds, ['official_site_for_topic', 'named_organisation']);
   jobs.close();
 });
+
+test('front pages are recognised, one organisation gets two pages first, official record pages are never skipped as off-topic', async () => {
+  const { isHomepage, orderCandidates, exemptFromTopicSkip } = await import('../src/research-jobs/source-type.mjs');
+  for (const u of ['https://corporate.example.com/homepage/', 'https://www.example.com/us/en/home.html', 'https://shareholder.example.com/home/default.aspx', 'https://www.example.com/us/en/', 'https://shop.example.com/showroom/?gnav=header', 'https://example.com/'])
+    assert.equal(isHomepage(u), true, u);
+  for (const u of ['https://www.example.com/trucks/roadster/models/lariat/', 'https://www.example.com/home-insurance/quotes', 'https://www.example.com/en/specs.pdf'])
+    assert.equal(isHomepage(u), false, u);
+  const obj = 'Which recalls apply to the Acme Roadster X5?';
+  const c = (url, title, rank) => ({ url, discovery: { query: 'Acme Roadster X5 recalls', title, rank } });
+  const order = orderCandidates([
+    c('https://www.acme.com/roadster-x5/recalls', 'Acme Roadster X5 recalls', 1),
+    c('https://owners.acme.com/roadster-x5/recalls-faq', 'Acme Roadster X5 recalls FAQ', 2),
+    c('https://news.acme.com/roadster-x5-recalls', 'Acme Roadster X5 recalls news', 3),
+    c('https://guides.example.org/acme-roadster-x5-recalls', 'Acme Roadster X5 recalls guide', 4),
+  ], obj).map(x => new URL(x.url).hostname);
+  assert.deepEqual(order.slice(0, 3).sort(), ['guides.example.org', 'owners.acme.com', 'www.acme.com'].sort(), 'a third acme.com page waits for other sites');
+  assert.equal(order[3], 'news.acme.com');
+  assert.equal(exemptFromTopicSkip({ url: 'https://static.nhtsa.gov/odi/rcl/2023/RCMN-23V000-0000.pdf', discovery: { query: 'Acme recalls', title: 'RCMN-23V000-0000 Part 573 report' } }, obj), true, 'official site');
+  assert.equal(exemptFromTopicSkip({ url: 'https://www.acme.com/x', discovery: { query: 'site:acme.com Acme recalls', title: 'Owner notice number 12' } }, obj), true, 'found by a site-limited search');
+  assert.equal(exemptFromTopicSkip({ url: 'https://en.wikipedia.org/wiki/2021', discovery: { query: 'Acme recalls', title: 'Events of the year' } }, obj), false);
+});

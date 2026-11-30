@@ -83,22 +83,34 @@ export function relevance(c) {
   for (const [t, w] of weights) { all += w; if (have.has(t)) got += w; }
   return Math.round(got / all * 1000) / 1000;
 }
-const isHomepage = url => { try { const u = new URL(url); return (u.pathname === '/' || u.pathname === '') && !u.search; } catch { return false; } };
-const PER_HOST = 2;
+// A site's front door rather than a page about anything: "/", "/homepage/", "/home/default.aspx", "/us/en/home.html",
+// "/us/en/" (a locale root), "/showroom/". Seen live: five Ford front pages read for one F-150 question.
+const HOME_SEG = /^(home|homepage|default|index|welcome|main|showroom)(\.[a-z]{2,5})?$/i;
+const LOCALE_SEG = /^([a-z]{2}|[a-z]{2}[-_][a-z]{2})$/i;
+export const isHomepage = url => {
+  try {
+    const segs = new URL(url).pathname.split('/').filter(Boolean);
+    const rest = segs.filter(x => !LOCALE_SEG.test(x));
+    return rest.length === 0 || (rest.length <= 2 && rest.every(x => HOME_SEG.test(x)));
+  } catch { return false; }
+};
+const PER_SITE = 2;
 
 // Reading order. Pages whose title and address match the query come first, in four bands (half or more of the query,
 // a quarter or more, some, none; a home page drops one band), then source type (primary first), then search rank. At most two pages per site are read
-// before every other site has had its turn, so one site's navigation pages cannot use the page budget.
+// before every other site has had its turn (subdomains count as one site), so one organisation's navigation pages
+// cannot use the page budget.
 export function orderCandidates(candidates, objective) {
   const scored = candidates.map(c => {
     const rel = relevance(c);
     const tier = rel === null ? 1 : Math.min(3, (rel >= 0.5 ? 0 : rel >= 0.25 ? 1 : rel > 0 ? 2 : 3) + (isHomepage(c.url) ? 1 : 0));
     return { ...c, source_type: classifySource(c.url, objective), relevance: rel, tier };
   }).sort((a, b) => (a.tier - b.tier) || (ORDER[a.source_type.type] - ORDER[b.source_type.type]) || (a.discovery.rank - b.discovery.rank));
-  const perHost = new Map(), first = [], later = [];
+  // Two pages per organisation (corporate.ford.com and shop.ford.com count as one site) before others get a turn.
+  const perSite = new Map(), first = [], later = [];
   for (const c of scored) {
-    const h = hostOf(c.url), n = perHost.get(h) || 0; perHost.set(h, n + 1);
-    (n < PER_HOST ? first : later).push(c);
+    const h = registrableDomain(hostOf(c.url)), n = perSite.get(h) || 0; perSite.set(h, n + 1);
+    (n < PER_SITE ? first : later).push(c);
   }
   return [...first, ...later].map(({ tier, ...c }) => c);
 }
@@ -177,4 +189,12 @@ export function brandSiteQueries(candidates = [], objective = '', planned = []) 
     out.push(`site:${d} ${e.query}`.slice(0, 200));
   }
   return out;
+}
+
+// Never skipped as off-topic: pages on an official site (.gov and the like), and pages found by a search limited to
+// one site. Their titles are often record numbers ("RCMN-23V896-0706.pdf"), which share no word with the query.
+export function exemptFromTopicSkip(c, objective = '') {
+  if (/\bsite:\S+/i.test(String(c.discovery?.query || ''))) return true;
+  const t = classifySource(c.url, objective);
+  return t.type === 'primary' && t.reason !== 'named_in_objective';
 }
