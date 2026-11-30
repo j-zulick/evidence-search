@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The open engines work on a fresh install: `deploy/searxng/settings.yml` turns Bing and Brave on. Current SearXNG
+  ships them off, so `search` with the open engines answered `engine_unavailable` and combined searches had Google only.
 - SearXNG now loads its Wikipedia engine: `deploy/searxng/settings.yml` sets `general.contact_url`, which current
   SearXNG requires for Wikipedia (without it the engine was dropped at start-up).
 
