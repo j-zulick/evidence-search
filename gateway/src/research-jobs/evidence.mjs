@@ -84,7 +84,8 @@ export function assertNoSecretFields(value, depth = 0) {
   if (depth > 14) throw Error('output_depth');
   if (Array.isArray(value)) return value.forEach(v => assertNoSecretFields(v, depth + 1));
   if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) {
-    if (/token|password|secret|authorization|cookie|api.?key/i.test(k)) throw Error('secret_field');
+    // A credential name (token, auth_token, client_secret, api_key…), not a count such as max_output_tokens or context_tokens.
+    if (/(^|[_-])token$|password|secret|authorization|cookie|api.?key/i.test(k)) throw Error('secret_field');
     assertNoSecretFields(v, depth + 1);
   }
 }

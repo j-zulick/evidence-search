@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import 
 import { createResearchJobs, ToolGate, AGENT_TOOLS, DEFAULT_BUDGETS, jobSchemas, parseDraft } from '../src/research-jobs/jobs.mjs';
 import { SqliteJobStore } from '../src/research-jobs/store.mjs';
 import { locate, validateCitations, buildEvidence, assertNoSecretFields } from '../src/research-jobs/evidence.mjs';
+import { applyModelMode } from '../src/model-mode.mjs';
 import { toMarkdown, toJSON, toDocx, reportHash, crc32, safeExportName } from '../src/research-jobs/export.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'rj-'));
@@ -210,6 +211,10 @@ test('exports: markdown/json/docx deterministic; tamper detected; docx is a vali
 
 test('output contract: secret-like keys refused; draft parser tolerates think tags only', () => {
   assert.throws(() => assertNoSecretFields({ a: [{ api_key: 1 }] }), /secret_field/);
+  for (const k of ['token', 'auth_token', 'access-token', 'password', 'client_secret', 'Authorization', 'cookie', 'apiKey']) assert.throws(() => assertNoSecretFields({ x: { [k]: 1 } }), /secret_field/, k);
+  // token counts are not credentials: the model summary in every report carries them (MODEL_MODE set)
+  assert.doesNotThrow(() => assertNoSecretFields({ model: { context_tokens: 32768, max_output_tokens: 4000 }, usage: { tokens: 10 } }));
+  assert.doesNotThrow(() => assertNoSecretFields({ model: applyModelMode({ MODEL_MODE: 'local' }).summary }));
   assert.equal(parseDraft('<think>{"x":1}</think>{"summary":"ok"}').summary, 'ok'); assert.equal(parseDraft('nope'), null);
   const ev = [buildEvidence({ sourceId: 'S1', requestedUrl: 'https://a.example/', page: { status: 'ok', text: 'exact sentence that is long enough here', coverage: {} }, capturedAt: 't', maxChars: 100 })];
   const v = validateCitations({ findings: [{ claim: 'c', citations: [{ source_id: 'S9', quote: 'exact sentence that is long' }, { source_id: 'S1', quote: 'short' }] }] }, ev);
