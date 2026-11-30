@@ -146,6 +146,7 @@ queries each:
 | Brave | answers at low volume; "too many requests" after about 30 searches in 25 minutes | on |
 | Yahoo | answers (7 results a query); draws largely on Bing's index | on since 0.9.0, last in every routing list, and not counted as independent agreement with Bing |
 | DuckDuckGo, Google | CAPTCHA / access denied through SearXNG | off in SearXNG; they run through the browser route |
+| DuckDuckGo (browser route) | returned no results on every live check on 30 November, while an ordinary browser got ten | a page it doesn't recognise is reported as `unrecognised_page` (or `challenge`) since 0.10.1; left out of the scheduled engine check until it answers |
 | Qwant | "access denied" | off |
 | Startpage, Marginalia, Presearch | not available in the pinned SearXNG release | off |
 | Mwmbl | answers | left out: its licence (CC BY-NC-SA) has no commercial path |

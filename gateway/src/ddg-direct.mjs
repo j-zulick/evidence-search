@@ -53,6 +53,11 @@ export class DdgDirectSearch {
       if (res.status === 404) { this.counters.failed++; return fail('engine_unavailable', { reason: 'camoufox_without_ddg_endpoint' }); }
       if (res.status === 429 || b.status === 'busy') { this.counters.rate_limited++; return fail('rate_limited', { retry_after_s: 10 }); }
       if (b.status === 'captcha') { this.counters.captcha++; this.cooldownUntil = this.now() + this.policy.cooldownMs; return fail('engine_blocked', { reason: 'challenge' }); }
+      if (b.status === 'unrecognised_page') {   // nothing matched: the renderer says what the page looked like
+        const page = { title: String(b.page?.title || '').slice(0, 120), markers: (Array.isArray(b.page?.markers) ? b.page.markers : []).slice(0, 20).map(m => String(m).slice(0, 40)), challenge_text: b.page?.challenge_text === true };
+        if (page.challenge_text) { this.counters.captcha++; this.cooldownUntil = this.now() + this.policy.cooldownMs; return fail('engine_blocked', { reason: 'challenge', page }); }
+        this.counters.failed++; return fail('engine_unavailable', { reason: 'unrecognised_page', page });
+      }
       if (b.status !== 'ok') { this.counters.failed++; return fail('engine_unavailable', { reason: b.status || 'bad_response' }); }
       this.counters.ok++;
       const results = cleanDdgResults(b.results, 10);

@@ -50,3 +50,18 @@ test('platform exposes duckduckgo_search with strict schema and status', async (
   const p2 = createPlatform({ ...env, RESEARCH_DDG_DIRECT_ENABLED: 'false' }, { searchService: { status: () => ({}), close() {} } });
   assert.equal((await p2.call('c1', 'duckduckgo_search', { query: 'x' })).status, 'engine_unavailable'); p2.close();
 });
+
+test('search: a page the renderer did not recognise is reported as such; challenge wording blocks and cools down (live, 30 Nov 2026)', async () => {
+  let t = 1e12;
+  const page = (challenge) => new DdgDirectSearch({ policy: ddgDirectPolicy({}), now: () => t, fetchImpl: async () =>
+    json(200, { status: 'unrecognised_page', page: { title: 'DuckDuckGo'.repeat(20), markers: ['header', 'x'.repeat(90)], challenge_text: challenge, text: 'never passed on' } }) });
+  const plain = await page(false).search({ query: 'acme roadster' });
+  assert.equal(plain.status, 'engine_unavailable'); assert.equal(plain.reason, 'unrecognised_page');
+  assert.equal(plain.page.title.length, 120); assert.equal(plain.page.markers[1].length, 40); assert.equal(plain.page.challenge_text, false);
+  assert.ok(!('text' in plain.page));
+  const ch = page(true);
+  const blocked = await ch.search({ query: 'acme roadster' });
+  assert.equal(blocked.status, 'engine_blocked'); assert.equal(blocked.reason, 'challenge');
+  t += 15000;
+  assert.equal((await ch.search({ query: 'acme roadster' })).status, 'engine_cooldown');
+});
