@@ -74,3 +74,13 @@ test('research job: NHTSA recall data is read first, and listings for another ci
   assert.ok((st.warnings || []).includes('skipped_other_place:1'));
   jobs.close();
 });
+
+test('the reshaping also works when a fallback reader returned the JSON as text in a code fence (no raw body)', async () => {
+  const { officialFromRead } = await import('../src/read/official-data.mjs');
+  const fenced = '```json\n' + body + '\n```';
+  const o = officialFromRead(api, null, fenced);
+  assert.equal(o.title, 'NHTSA recalls: ACME X5 2022');
+  assert.deepEqual(o, officialFromRead(api, Buffer.from(body), 'ignored when the raw body parses'));
+  assert.equal(officialFromRead(api, null, 'not json at all'), null);
+  assert.equal(officialFromRead('https://example.org/x', null, fenced), null);
+});

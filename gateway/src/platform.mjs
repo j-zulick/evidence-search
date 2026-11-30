@@ -43,7 +43,7 @@ import { llmSupportScorer } from './citations/support.mjs';
 import { crawlToolSchemas, crawlToolDescriptions, CrawlClient, crawlPolicyFromEnv } from './crawl-tools.mjs';
 import { guardPolicy, guardStatus, createPageGuard, guardForModel, guardSummary, guardReason, GuardedReader } from './read/pagevet-guard.mjs';
 import { createHash } from 'node:crypto';
-import { NHTSA_RECALLS, officialText } from './read/official-data.mjs';
+import { NHTSA_RECALLS, officialFromRead } from './read/official-data.mjs';
 
 export const descriptions = {
   ...simpleDescriptions,
@@ -216,10 +216,11 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (name === 'read_page') {
         const official = NHTSA_RECALLS.test(args.url);   // official data read from its API: see src/read/official-data.mjs
         const result = await page.reader.read(args.url, signal, { allowLargeText: true,render:args.render, includeRaw: args.include_raw || official });
-        if (official && Buffer.isBuffer(result.raw?.body)) {
-          const o = officialText(result.final_url || args.url, result.raw.body.toString('utf8'));
+        if (official) {
+          const o = officialFromRead(result.final_url || args.url, Buffer.isBuffer(result.raw?.body) ? result.raw.body.toString('utf8') : null, result.text);
           if (o) Object.assign(result, { title: o.title, text: o.text, content_hash: createHash('sha256').update(o.text).digest('hex'),
-            limitations: ['Derived from the publisher\'s JSON: one block per record, newest first, opening sentence of each summary; the raw JSON is kept in the capture.'] });
+            coverage: { ...(result.coverage || {}), returned_chars: o.text.length, total_chars: o.text.length, truncated: false, derived: 'official_data' },
+            limitations: [...(result.limitations || []), 'Derived from the publisher\'s JSON: one block per record, newest first, opening sentence of each summary; the raw JSON is kept in the capture.'] });
         }
         const raw = args.include_raw && result.raw && Buffer.isBuffer(result.raw.body) && result.raw.body.length <= 2 * 1024 * 1024 ? { http_status: result.raw.http_status, headers: result.raw.headers, body_base64: result.raw.body.toString('base64') } : undefined;
         return { status: 'ok', ...(raw ? { raw } : {}), source_url: result.source_url, final_url: result.final_url, ...(result.redirects?.length ? { redirects: result.redirects } : {}), title: result.title, coverage:result.coverage, content_hash: result.content_hash, fetched_at: new Date().toISOString(), text: result.text.slice(args.start_char, args.start_char + args.max_chars), start_char: args.start_char, next_char: args.start_char + args.max_chars < result.text.length ? args.start_char + args.max_chars : null, limitations: result.limitations };

@@ -74,8 +74,8 @@ with no SSH session.
 | Step | Where | What |
 |---|---|---|
 | Secrets | Settings › Variables | `SERPVET_SEARXNG_SECRET`, `SERPVET_OPENROUTER_API_KEY` as secret variables (write-only in the UI) |
-| Stack | Stacks › New Stack, UI defined | paste [`deploy/komodo/serpvet.stack.yaml`](../deploy/komodo/serpvet.stack.yaml) |
-| Environment | Stack › Environment | `SEARXNG_SECRET=[[SERPVET_SEARXNG_SECRET]]`, `OPENROUTER_API_KEY=[[SERPVET_OPENROUTER_API_KEY]]` |
+| Stack | Stacks › New Stack, Git or UI defined | [`deploy/komodo/serpvet.stack.yaml`](../deploy/komodo/serpvet.stack.yaml) (the file the live stack runs) |
+| Environment | Stack › Environment | `SEARXNG_SECRET=[[SERPVET_SEARXNG_SECRET]]`, `OPENROUTER_API_KEY=[[SERPVET_OPENROUTER_API_KEY]]`, and your server's paths (`SERPVET_SECRETS_DIR`, …; listed at the top of the file) |
 | Deploy | Stack › Deploy | Komodo pulls the public images and starts them; the gateway and app show **healthy** when `/healthz` answers |
 | Upgrade | edit the three image versions, Deploy | done when both read healthy and `status` reports the new version |
 | Roll back | put the previous versions back, Deploy | state stays in the `gateway-state` volume |
@@ -86,9 +86,13 @@ How the pieces fit:
   `release` workflow builds and publishes the images. Komodo only ever pulls published, public images.
 - **Secrets stay in Komodo.** The compose file holds names (`${OPENROUTER_API_KEY:?…}`); Komodo fills them from secret
   variables at deploy time. Nothing secret is in the repository, the stack file or a chat.
-- **One-off jobs as a second stack.** Benchmarks, SERP studies and score pushes run as run-once services in a
-  separate stack on the same Docker network (`serpvet_research`), each with a client token that has only the tools
-  it needs. Their output goes to a mounted folder; Komodo keeps the log.
+- **The repository files are the deployed files.** Everything specific to one server (directories, internal addresses,
+  allowed host names) comes from the stack's Environment, so the stack files in `deploy/komodo/` are exactly what the
+  live stacks run, with no private value in git.
+- **One-off jobs as a second stack.** [`deploy/komodo/serpvet-ops.stack.yaml`](../deploy/komodo/serpvet-ops.stack.yaml)
+  runs one job per deploy (`JOB=check`, `auto`, `study`, `import`, `compare3`, … in
+  [`bench/ops_jobs.py`](../bench/ops_jobs.py)) on the same Docker network (`serpvet_research`), with a client token
+  that has only the tools it needs. Its output goes to a mounted folder; Komodo keeps the log.
 - **A second server over the private network.** An index you run yourself (YaCy) or a local model can sit on another
   server in the same private network; the stack reaches it by private address, and its ports stay closed to the
   internet.
