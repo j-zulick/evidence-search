@@ -1,4 +1,4 @@
-# Evidence Search web app. No runtime dependencies; the gateway token is mounted read-only at /run/secrets/app.token.
+# SerpVet web app. No runtime dependencies; the gateway token is mounted read-only at /run/secrets/app.token.
 FROM node:24-slim
 ENV NODE_ENV=production PORT=8792 BIND=0.0.0.0
 WORKDIR /app

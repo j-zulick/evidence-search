@@ -17,7 +17,7 @@ if [ "$1" = compose ]; then
     ps) [ -f "$S/running" ] && echo gateway; exit 0 ;;
     exec) echo "TARDATA"; exit 0 ;;
     pull) [ -f "$S/pull_fails" ] && exit 1; exit 0 ;;
-    up) v=$(grep -E '^EVIDENCE_VERSION=' .env | cut -d= -f2-); [ "$v" = "$(cat "$S/bad_version" 2>/dev/null)" ] && v="crashed"; printf '%s' "\${v:-1.7.0}" > "$S/running"; exit 0 ;;
+    up) v=$(grep -E '^SERPVET_VERSION=' .env | cut -d= -f2-); [ "$v" = "$(cat "$S/bad_version" 2>/dev/null)" ] && v="crashed"; printf '%s' "\${v:-1.7.0}" > "$S/running"; exit 0 ;;
   esac
 fi
 exit 0`;
@@ -32,11 +32,11 @@ function setup({ envVersion = '1.0.0', running = '1.0.0' } = {}) {
   for (const d of [stub, bin, dir]) mkdirSync(d);
   writeFileSync(join(bin, 'docker'), DOCKER); writeFileSync(join(bin, 'curl'), CURL); writeFileSync(join(bin, 'sleep'), '#!/usr/bin/env bash\nexit 0');
   for (const f of ['docker', 'curl', 'sleep']) chmodSync(join(bin, f), 0o755);
-  writeFileSync(join(dir, 'compose.yaml'), 'name: evidence-search\n');
-  writeFileSync(join(dir, '.env'), `SEARXNG_SECRET=x\n${envVersion ? `EVIDENCE_VERSION=${envVersion}\n` : ''}`);
+  writeFileSync(join(dir, 'compose.yaml'), 'name: serpvet\n');
+  writeFileSync(join(dir, '.env'), `SEARXNG_SECRET=x\n${envVersion ? `SERPVET_VERSION=${envVersion}\n` : ''}`);
   if (running) writeFileSync(join(stub, 'running'), running);
   const run = (...args) => spawnSync('bash', [SCRIPT, ...args, '--dir', dir, '--wait', '2'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STUB_DIR: stub } });
-  const envVer = () => /^EVIDENCE_VERSION=(.*)$/m.exec(readFileSync(join(dir, '.env'), 'utf8'))?.[1];
+  const envVer = () => /^SERPVET_VERSION=(.*)$/m.exec(readFileSync(join(dir, '.env'), 'utf8'))?.[1];
   return { root, stub, dir, run, envVer, log: () => readFileSync(join(stub, 'log'), 'utf8') };
 }
 
@@ -48,7 +48,7 @@ test('deploy.sh --check is read-only and passes when the image exists', () => {
   const bad = t.run('--check', '--version', '0.1');
   assert.equal(bad.status, 1); assert.match(bad.stdout, /--version must be X\.Y\.Z/); assert.match(bad.stdout, /^ASK: /m);
   const missing = t.run('--check', '--version', '9.9.9');
-  assert.equal(missing.status, 1); assert.match(missing.stdout, /image .*evidence-search-gateway:9\.9\.9 is not available/);
+  assert.equal(missing.status, 1); assert.match(missing.stdout, /image .*serpvet-gateway:9\.9\.9 is not available/);
 });
 
 test('deploy.sh --go backs up state, switches the version and waits for /healthz; then --rollback restores the old one', () => {

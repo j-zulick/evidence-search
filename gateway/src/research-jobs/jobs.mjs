@@ -118,7 +118,7 @@ export function signingPolicy(env = {}) {
   const pub = createPublicKey(key);
   return { privateKeyPem: pem, publicKeyPem: pub.export({ type: 'spki', format: 'pem' }), fingerprint: sha(pub.export({ type: 'spki', format: 'der' })) };
 }
-const PACKAGE_README = fp => `Evidence Search research package
+const PACKAGE_README = fp => `SerpVet research package
 
 Contents
   report.json        deterministic report export (report_sha256 inside)

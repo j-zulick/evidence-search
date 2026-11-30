@@ -41,7 +41,7 @@ Engine health, cooldowns and counters are exposed by `research_status`.
 `POST /search` accepts Tavily's request body (`query`, `max_results`, `search_depth`, `topic`, `time_range`/`days`,
 `include_domains`, `exclude_domains`, `include_raw_content`) with the same bearer token and grants as `/v1/call`. It
 maps onto `research_search`, and onto `search_and_read` for raw content or advanced depth. Responses use Tavily's
-shape plus an `evidence_search` block with engine provenance and notes. `answer` is always `null` and `images` always
+shape plus an `serpvet` block with engine provenance and notes. `answer` is always `null` and `images` always
 `[]`; they are reported as unsupported rather than faked.
 
 ## Reading ladder

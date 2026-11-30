@@ -76,6 +76,6 @@ export async function tavilySearch({ platform, clientID, tools, body, now = Date
   return { code: 200, payload: {
     query: t.query, follow_up_questions: null, answer: null, images: [], results: out,
     response_time: Math.round((now() - started) / 10) / 100, request_id: randomUUID(),
-    evidence_search: { search_status: found.status, engines: [...new Set((found.results || []).flatMap(r => r.engines || []))], notes },
+    serpvet: { search_status: found.status, engines: [...new Set((found.results || []).flatMap(r => r.engines || []))], notes },
   } };
 }

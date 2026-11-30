@@ -30,7 +30,7 @@ async function serve(t, gw) {
   const srv = createApp({ gateway: gw, pollMs: 5, pingMs: 1000 });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close());
   const base = `http://127.0.0.1:${srv.address().port}`;
-  const post = (p, body, h = {}) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'evidence-search', ...h }, body: JSON.stringify(body) });
+  const post = (p, body, h = {}) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'serpvet', ...h }, body: JSON.stringify(body) });
   return { base, post };
 }
 
@@ -135,7 +135,7 @@ async function serveWith(t, gw, limits) {
   const srv = createApp({ gateway: gw, pollMs: 5, pingMs: 1000, limits });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close());
   const base = `http://127.0.0.1:${srv.address().port}`;
-  const get = (p, h = {}) => fetch(base + p, { headers: { 'x-requested-with': 'evidence-search', ...h } });
+  const get = (p, h = {}) => fetch(base + p, { headers: { 'x-requested-with': 'serpvet', ...h } });
   return { base, get };
 }
 
@@ -175,7 +175,7 @@ test('per-user limits: named users via header, separate counts, 429 with reset t
   assert.equal((await get('/api/search?q=hello', as('bob'))).status, 200, 'bob has his own count');
   const u = await (await get('/api/usage', as('alice'))).json();
   assert.deepEqual([u.user, u.used.search, u.limits.search], ['alice', 2, 2]);
-  const post = body => fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'evidence-search', ...as('carol') }, body: JSON.stringify(body) });
+  const post = body => fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'serpvet', ...as('carol') }, body: JSON.stringify(body) });
   assert.equal((await post({ objective: 'first question here' })).status, 200);
   assert.equal((await post({ objective: 'second question here' })).status, 429);
   assert.equal(gw.calls.filter(c => c.tool === 'research_start').length, 1);
@@ -212,7 +212,7 @@ test('grounded answer: verbatim pass-through, suggestions served once in their o
 test('grounded answer counts against the per-user search limit', async t => {
   const gw = fakeGateway(); const srv = createApp({ gateway: gw, pollMs: 5, pingMs: 1000, limits: new UserLimits({ searches: 1 }) });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close());
-  const post = body => fetch(`http://127.0.0.1:${srv.address().port}/api/grounded`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'evidence-search' }, body: JSON.stringify(body) });
+  const post = body => fetch(`http://127.0.0.1:${srv.address().port}/api/grounded`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'serpvet' }, body: JSON.stringify(body) });
   assert.equal((await post({ objective: 'When did the trail reopen?' })).status, 200);
   const over = await post({ objective: 'When did the trail reopen?' });
   assert.equal(over.status, 429); assert.equal((await over.json()).status, 'user_quota_exceeded');

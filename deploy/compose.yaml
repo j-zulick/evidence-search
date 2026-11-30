@@ -4,7 +4,7 @@
 #                   --profile crawl      Crawlee site/inventory crawler (crawl_site, crawl_inventory); also set CRAWLEE_URL in .env
 # Usage:  bash scripts/setup.sh me          (creates deploy/.env + deploy/clients.json, prints a token once)
 #         docker compose -f deploy/compose.yaml up -d --build
-name: evidence-search
+name: serpvet
 
 x-hardened: &hardened
   read_only: true
@@ -13,13 +13,13 @@ x-hardened: &hardened
   restart: unless-stopped
   networks: [research]
 
-# Images: with EVIDENCE_VERSION unset, services are built from this checkout (tag `local`). With
-# EVIDENCE_VERSION=1.0.0 the released, prebuilt images are used instead: docker compose pull && docker compose up -d --no-build
+# Images: with SERPVET_VERSION unset, services are built from this checkout (tag `local`). With
+# SERPVET_VERSION=1.0.0 the released, prebuilt images are used instead: docker compose pull && docker compose up -d --no-build
 # (see docs/DEPLOY.md). Private GHCR packages need `docker login ghcr.io` with a read:packages token.
 services:
   gateway:
     <<: *hardened
-    image: ${EVIDENCE_REGISTRY:-ghcr.io/j-zulick}/evidence-search-gateway:${EVIDENCE_VERSION:-local}
+    image: ${SERPVET_REGISTRY:-ghcr.io/j-zulick}/serpvet-gateway:${SERPVET_VERSION:-local}
     build: ../gateway
     env_file: .env
     environment:
@@ -50,7 +50,7 @@ services:
 
   camoufox-reader:
     <<: *hardened
-    image: ${EVIDENCE_REGISTRY:-ghcr.io/j-zulick}/evidence-search-camoufox-reader:${EVIDENCE_VERSION:-local}
+    image: ${SERPVET_REGISTRY:-ghcr.io/j-zulick}/serpvet-camoufox-reader:${SERPVET_VERSION:-local}
     build: ../services/camoufox-reader
     read_only: false            # the browser needs a writable profile directory
     shm_size: 512m
@@ -58,7 +58,7 @@ services:
 
   app:
     <<: *hardened
-    image: ${EVIDENCE_REGISTRY:-ghcr.io/j-zulick}/evidence-search-app:${EVIDENCE_VERSION:-local}
+    image: ${SERPVET_REGISTRY:-ghcr.io/j-zulick}/serpvet-app:${SERPVET_VERSION:-local}
     build: ../app
     environment:
       GATEWAY_URL: http://gateway:8788
@@ -72,7 +72,7 @@ services:
   nli-scorer:
     <<: *hardened
     profiles: [nli]
-    image: ${EVIDENCE_REGISTRY:-ghcr.io/j-zulick}/evidence-search-nli-scorer:${EVIDENCE_VERSION:-local}
+    image: ${SERPVET_REGISTRY:-ghcr.io/j-zulick}/serpvet-nli-scorer:${SERPVET_VERSION:-local}
     build: ../services/nli-scorer
     mem_limit: 1600m
 

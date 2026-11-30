@@ -46,13 +46,13 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository_owner }}/evidence-search-${{ matrix.name }}
+          images: ghcr.io/${{ github.repository_owner }}/serpvet-${{ matrix.name }}
           tags: |
             type=semver,pattern={{version}},value=${{ env.TAG }}
             type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
             type=raw,value=latest,enable=${{ !contains(github.event.inputs.tag || github.ref_name, '-rc.') }}
           labels: |
-            org.opencontainers.image.title=evidence-search-${{ matrix.name }}
+            org.opencontainers.image.title=serpvet-${{ matrix.name }}
             org.opencontainers.image.licenses=Apache-2.0
       - id: build
         uses: docker/build-push-action@v7
@@ -73,7 +73,7 @@ jobs:
       - if: ${{ github.event.repository.visibility == 'public' }}
         uses: actions/attest-build-provenance@v4
         with:
-          subject-name: ghcr.io/${{ github.repository_owner }}/evidence-search-${{ matrix.name }}
+          subject-name: ghcr.io/${{ github.repository_owner }}/serpvet-${{ matrix.name }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 

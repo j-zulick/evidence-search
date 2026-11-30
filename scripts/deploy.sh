@@ -33,12 +33,12 @@ docker compose version >/dev/null 2>&1 || stop "docker compose is not available"
 [ -f "$dir/compose.yaml" ] || stop "no compose.yaml in $dir" "pass --dir with the folder that holds compose.yaml"
 [ -f "$env_file" ] || stop "no .env in $dir" "run scripts/setup.sh first, or pass the right --dir"
 cd "$dir"
-current="$(grep -E '^EVIDENCE_VERSION=' "$env_file" | tail -1 | cut -d= -f2- || true)"
+current="$(grep -E '^SERPVET_VERSION=' "$env_file" | tail -1 | cut -d= -f2- || true)"
 running() { curl -fsS --max-time 5 "$health" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'; }
-set_version() {   # set EVIDENCE_VERSION in .env (adds the line when missing); keeps a copy of the old file
+set_version() {   # set SERPVET_VERSION in .env (adds the line when missing); keeps a copy of the old file
   cp "$env_file" "$env_file.bak"
-  if grep -qE '^EVIDENCE_VERSION=' "$env_file"; then sed -i.tmp -E "s/^EVIDENCE_VERSION=.*/EVIDENCE_VERSION=$1/" "$env_file" && rm -f "$env_file.tmp"
-  else printf '\nEVIDENCE_VERSION=%s\n' "$1" >> "$env_file"; fi
+  if grep -qE '^SERPVET_VERSION=' "$env_file"; then sed -i.tmp -E "s/^SERPVET_VERSION=.*/SERPVET_VERSION=$1/" "$env_file" && rm -f "$env_file.tmp"
+  else printf '\nSERPVET_VERSION=%s\n' "$1" >> "$env_file"; fi
 }
 wait_healthy() {  # $1 = expected version
   local end=$(( $(date +%s) + wait_s )) v=""
@@ -57,7 +57,7 @@ if [ "$mode" = "rollback" ]; then
 fi
 
 [[ "$version" =~ $semver ]] || stop "--version must be X.Y.Z (got '${version}')" "run again with --version X.Y.Z, e.g. --version 0.1.0"
-image="${EVIDENCE_REGISTRY:-ghcr.io/j-zulick}/evidence-search-gateway:$version"
+image="${SERPVET_REGISTRY:-ghcr.io/j-zulick}/serpvet-gateway:$version"
 echo "Deploy folder: $dir"
 echo "Configured:    ${current:-local images}    running: $(running || true)    target: $version"
 docker manifest inspect "$image" >/dev/null 2>&1 || stop "image $image is not available" "check that release v$version finished and its images exist, or run: docker login ghcr.io"

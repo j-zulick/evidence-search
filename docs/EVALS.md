@@ -4,9 +4,9 @@ This page reports what the benchmark kit in [`bench/`](../bench/) measured, incl
 listed with its date, configuration and raw outputs, so every number here can be recomputed with
 `python bench/scorer.py`.
 
-## Run 0: smoke run, Evidence Search only (8 November 2026)
+## Run 0: smoke run, SerpVet only (8 November 2026)
 
-**Scope.** The 5-question `run0` subset (one question each from categories A, B, C, E and G). Only Evidence Search
+**Scope.** The 5-question `run0` subset (one question each from categories A, B, C, E and G). Only SerpVet
 was run. **None of the comparison systems (GPT Researcher, Open Deep Research, dzhng/deep-research, STORM) has been
 run yet**, so this is not a comparison. It checks that the pipeline, adapters and scorer work end to end on the live
 stack, and it shows where this system is weak.

@@ -1,6 +1,6 @@
-# Using Evidence Search as a search engine
+# Using SerpVet as a search engine
 
-Evidence Search can be used as a plain search engine as well as for research. You get links, titles and snippets, with no AI overview and no ads. It works in the web app (`/app`, the **Search** tab), over MCP, and over HTTP.
+SerpVet can be used as a plain search engine as well as for research. You get links, titles and snippets, with no AI overview and no ads. It works in the web app (`/app`, the **Search** tab), over MCP, and over HTTP.
 
 ## Three ways to search
 
@@ -128,27 +128,27 @@ You add the grants by editing the client's `tools`, or by recreating it with `--
 
 ## Google-grounded answers
 
-Evidence Search can show a **Google-grounded answer** next to its own verified report: the same question sent to
+SerpVet can show a **Google-grounded answer** next to its own verified report: the same question sent to
 Gemini with **Grounding with Google Search**, displayed exactly as Google returns it.
 
 ### What you get
 - In the web app, **Ask Google (grounded)** shows Gemini's answer, its sources (direct links), and Google's
-  **Search Suggestions**, in a panel separate from the Evidence Search report.
+  **Search Suggestions**, in a panel separate from the SerpVet report.
 - `grounded_answer` over `/v1/call` returns the raw pieces: `answer`, `sources` (title + link as returned),
   `supports` (which sentence came from which source), `web_search_queries`, `search_suggestions_html`,
   `queries_used`, and the daily budget.
 - `research_status.google_grounded` reports whether it is on, the model, and queries used today.
 
 ### Why the two are kept separate
-The two do different jobs. Google grounding is fast and broad. Evidence Search reads sources itself, saves a hashed
+The two do different jobs. Google grounding is fast and broad. SerpVet reads sources itself, saves a hashed
 copy and only keeps claims it can match to an exact quote. The Gemini API terms for grounding also limit what an app may
-do with grounded results, and Evidence Search follows them:
+do with grounded results, and SerpVet follows them:
 
-| The terms require | How Evidence Search complies |
+| The terms require | How SerpVet complies |
 |---|---|
 | Show grounded results, with their Search Suggestions, to the end user who asked, in an app you own and operate | Only the web app (or another client you grant) gets the tool. The app shows the answer and the suggestions together |
 | Do not modify grounded results or mix other content into them | The answer is shown verbatim in its own panel. The verified report stays in a different section |
-| No interstitials or click tracking on links | Sources link directly (`rel="noopener noreferrer"`), with no redirects added by Evidence Search |
+| No interstitials or click tracking on links | Sources link directly (`rel="noopener noreferrer"`), with no redirects added by SerpVet |
 | Do not cache, analyze, train on or learn from grounded results; store text only for the listed purposes | Nothing is stored. Search Suggestions are held in memory only until the asker's browser loads them once (max 10 minutes) |
 | Do not use grounding to extract or collect links, for example to crawl or build an index | Grounded links are never read, archived, re-checked, ranked or fed into research jobs |
 | — | The tool is **not exposed over MCP**, so an AI client cannot rewrite the grounded answer |
