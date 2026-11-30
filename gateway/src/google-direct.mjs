@@ -25,6 +25,7 @@ export function cleanResults(raw, num) {
     let u; try { u = new URL(r?.url); } catch { continue; }
     if (!['http:', 'https:'].includes(u.protocol)) continue;
     const h = u.hostname.toLowerCase();
+    if (!/\.[a-z0-9-]+$/.test(h.replace(/\.$/, ''))) continue;   // single-label hosts (http://go/v1/…) are redirect stubs, not pages
     if (/(^|\.)google\.[a-z.]+$/.test(h) || h.endsWith('.googleusercontent.com') || h === 'webcache.googleusercontent.com') continue;
     const url = cleanUrl(u.href) || u.href, key = urlKey(url) || url;
     if (seen.has(key)) continue; seen.add(key);

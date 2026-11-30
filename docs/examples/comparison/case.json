@@ -1,0 +1,124 @@
+{
+ "meta": {
+  "query": "used pickup trucks for sale",
+  "location": null,
+  "language": "en",
+  "started": "2026-11-30T04:44:43+00:00",
+  "finished": "2026-11-30T04:45:41+00:00",
+  "deployment": "SerpVet 0.2.0, live server",
+  "browser_route_devices": "desktop,mobile,tablet (enabled for this run only)"
+ },
+ "cells": {
+  "desktop/signed_in": {
+   "observed": false,
+   "status": "no_engines",
+   "search_id": null,
+   "results": 0,
+   "engines_with_results": [],
+   "reason": "no_engines (session_not_supported)"
+  },
+  "desktop/signed_in_unpersonalized": {
+   "observed": false,
+   "status": "no_engines",
+   "search_id": null,
+   "results": 0,
+   "engines_with_results": [],
+   "reason": "no_engines (session_not_supported)"
+  },
+  "desktop/signed_out": {
+   "observed": true,
+   "status": "ok",
+   "search_id": 5,
+   "results": 6,
+   "engines_with_results": [
+    "google"
+   ],
+   "reason": null
+  },
+  "mobile/signed_in": {
+   "observed": false,
+   "status": "no_engines",
+   "search_id": null,
+   "results": 0,
+   "engines_with_results": [],
+   "reason": "no_engines (session_not_supported)"
+  },
+  "mobile/signed_in_unpersonalized": {
+   "observed": false,
+   "status": "no_engines",
+   "search_id": null,
+   "results": 0,
+   "engines_with_results": [],
+   "reason": "no_engines (session_not_supported)"
+  },
+  "mobile/signed_out": {
+   "observed": true,
+   "status": "no_results",
+   "search_id": 6,
+   "results": 0,
+   "engines_with_results": [],
+   "reason": null
+  },
+  "tablet/signed_in": {
+   "observed": false,
+   "status": "no_engines",
+   "search_id": null,
+   "results": 0,
+   "engines_with_results": [],
+   "reason": "no_engines (session_not_supported)"
+  },
+  "tablet/signed_in_unpersonalized": {
+   "observed": false,
+   "status": "no_engines",
+   "search_id": null,
+   "results": 0,
+   "engines_with_results": [],
+   "reason": "no_engines (session_not_supported)"
+  },
+  "tablet/signed_out": {
+   "observed": true,
+   "status": "no_results",
+   "search_id": 7,
+   "results": 0,
+   "engines_with_results": [],
+   "reason": null
+  }
+ },
+ "engines_per_observed_cell": {
+  "desktop/signed_out": {
+   "google": {
+    "status": "ok",
+    "state": "results",
+    "results": 6,
+    "route": "browser"
+   }
+  },
+  "mobile/signed_out": {
+   "google": {
+    "status": "no_results",
+    "state": "zero_results",
+    "results": 0,
+    "route": "browser",
+    "device_method": "browser_emulation"
+   }
+  },
+  "tablet/signed_out": {
+   "google": {
+    "status": "no_results",
+    "state": "zero_results",
+    "results": 0,
+    "route": "browser",
+    "device_method": "browser_emulation"
+   }
+  }
+ },
+ "earlier_run_with_location": {
+  "started": "2026-11-30T04:43:38+00:00",
+  "location": "Pittsburgh, PA",
+  "observed": 0,
+  "desktop/signed_out": "no_engines (location_not_supported)",
+  "mobile and tablet": "no_engines (device_not_supported)",
+  "signed-in rows": "no_engines (session_not_supported)"
+ },
+ "note": "Trimmed from bench/comparison_case.py's case.json: cell summaries only; the result pages (dealer listings) are not republished."
+}

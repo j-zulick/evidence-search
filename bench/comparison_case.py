@@ -64,7 +64,8 @@ def cells_from(answers: dict) -> dict:
             ok = entry.get("status") in OBSERVED and entry.get("search_id") is not None
             engines = entry.get("engines") or {}
             answered = sorted(n for n, e in engines.items() if isinstance(e, dict) and e.get("state") == "results") if isinstance(engines, dict) else []
-            cells[key] = {"observed": ok, "status": entry.get("status"), "search_id": entry.get("search_id"),
+            count = sum(int(e.get("results") or 0) for e in engines.values() if isinstance(e, dict)) if isinstance(engines, dict) else 0
+            cells[key] = {"observed": ok, "status": entry.get("status"), "search_id": entry.get("search_id"), "results": count,
                           "engines_with_results": answered, "reason": None if ok else reason_of(entry)}
     return cells
 
@@ -95,10 +96,13 @@ def to_markdown(query: str, meta: dict, cells: dict, pairs: list[dict]) -> str:
         row = []
         for d in DEVICES:
             c = cells[f"{d}/{s}"]
-            row.append("observed" if c["observed"] else "not observed: " + str(c["reason"]))
+            row.append((f"observed, {c['results']} results" if c["results"] else "observed, 0 results") if c["observed"] else "not observed: " + str(c["reason"]))
         lines.append(f"| {s} | " + " | ".join(row) + " |")
     observed = sum(1 for c in cells.values() if c["observed"])
-    lines += ["", f"{observed} of {len(cells)} cells observed. Cells that were not observed are left empty; none is filled in from another cell.", "",
+    empty = sum(1 for c in cells.values() if c["observed"] and not c["results"])
+    lines += ["", f"{observed} of {len(cells)} cells observed. Cells that were not observed are left empty; none is filled in from another cell."
+              + (f" {empty} observed cell(s) returned 0 results: the search ran and was saved, but nothing came back, which on a"
+                 " common query usually means the page did not parse rather than that nothing exists." if empty else ""), "",
               "## Engines with results per observed cell", ""]
     for k, c in cells.items():
         if c["observed"]:

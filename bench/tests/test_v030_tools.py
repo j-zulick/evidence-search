@@ -106,7 +106,7 @@ def _fake_caller(answers):
 
 class ComparisonCase(unittest.TestCase):
     ANSWERS = {
-        "signed_out": {"status": "ok", "captured": [_entry(d, "signed_out", search_id=i + 1) for i, d in enumerate(cc.DEVICES)],
+        "signed_out": {"status": "ok", "captured": [_entry(d, "signed_out", search_id=i + 1, engines={"google": {"state": "results", "results": 7}} if d == "desktop" else {"google": {"state": "zero_results", "results": 0}}) for i, d in enumerate(cc.DEVICES)],
                        "conditions": [{"condition": f"{d}/signed_out/any/en"} for d in cc.DEVICES],
                        "pages": [{"url_key": "a", "ranks": [1, 2, None]}, {"url_key": "b", "ranks": [2, 1, 1]}]},
         "signed_in": {"status": "no_saved_searches",
@@ -120,12 +120,15 @@ class ComparisonCase(unittest.TestCase):
             cells = cc.run("http://gw", "t", "trail shoes", d, caller=_fake_caller(self.ANSWERS))
             self.assertTrue(all(cells[f"{dev}/signed_out"]["observed"] for dev in cc.DEVICES))
             self.assertEqual(cells["desktop/signed_out"]["engines_with_results"], ["google"])
+            self.assertEqual((cells["desktop/signed_out"]["results"], cells["mobile/signed_out"]["results"]), (7, 0))
             self.assertFalse(cells["mobile/signed_in"]["observed"])
             self.assertEqual(cells["mobile/signed_in"]["reason"], "no_engines (session_not_supported)")
             self.assertFalse(cells["tablet/signed_in_unpersonalized"]["observed"])
             self.assertTrue(cells["tablet/signed_in_unpersonalized"]["reason"].startswith("http_401"))
             md = open(os.path.join(d, "case.md"), encoding="utf-8").read()
             self.assertIn("3 of 9 cells observed", md)
+            self.assertIn("| observed, 7 results | observed, 0 results | observed, 0 results |", md)
+            self.assertIn("2 observed cell(s) returned 0 results", md)
             self.assertIn("not observed: no_engines (session_not_supported)", md)
             self.assertIn("cannot identify its cause", md)
             saved = json.load(open(os.path.join(d, "case.json"), encoding="utf-8"))

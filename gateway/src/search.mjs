@@ -34,7 +34,8 @@ export function cleanResults(results, sites, engine) {
     if (!provenance.includes(engine) || provenance.some(e=>e!==engine)) { rejected++; continue; }
     let u;
     try { u = new URL(r.url); } catch { rejected++; continue; }
-    if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password || (sites.length && !sites.some(s => u.hostname === s || u.hostname.endsWith('.' + s)))) { rejected++; continue; }
+    // A public page has a dotted host. Single-label hosts (http://go/v1/…) are engine redirect stubs that can't be read.
+    if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password || !/\.[a-z0-9-]+$/i.test(u.hostname.replace(/\.$/, '')) || (sites.length && !sites.some(s => u.hostname === s || u.hostname.endsWith('.' + s)))) { rejected++; continue; }
     u.hash = '';
     if (seen.has(u.href)) continue;
     seen.add(u.href);
