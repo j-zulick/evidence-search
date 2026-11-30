@@ -4,6 +4,15 @@ This page reports what the benchmark kit in [`bench/`](../bench/) measured, incl
 listed with its date, configuration and raw outputs, so every number here can be recomputed with
 `python bench/scorer.py`.
 
+## At a glance
+
+| Run | Date | Scope | Completeness (regex answer key) | Claims without a citation | Comparison systems run |
+|---|---|---|---|---|---|
+| [Run 1a](#run-1a-serpvet-only-all-15-questions-live-30-november-2026) | 30 November 2026 | 15 questions, SerpVet only | 0.523 mean | 0.021 rate | none |
+| [Run 0](#run-0-smoke-run-serpvet-only-8-november-2026) | 8 November 2026 | 5 questions, SerpVet only | 0.81 mean (4 keyed questions) | 0 of 22 | none |
+
+Run 1a is the newest. No comparison system has been run yet; the full Run 1 is described at the end.
+
 ## Run 0: smoke run, SerpVet only (8 November 2026)
 
 **Scope.** The 5-question `run0` subset (one question each from categories A, B, C, E and G). Only SerpVet

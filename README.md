@@ -7,9 +7,16 @@
 
 **Compare what search engines showed, and reopen the exact passage behind each finding, even after the source page changes.**
 
+SerpVet is a self-hosted search and research service. It records what each search engine showed for a query, on each
+device and session, and it backs every research claim with a quote from a saved copy of the page.
+
 [Replay a saved research job](#try-it-with-no-keys) · [Inspect an example](docs/examples/pep-779/) · [Read the limitations](#limitations)
 
 ## TL;DR
+
+*Terms:* a **SERP** is a search engine results page. **WARC** is the standard web-archive file format. **SHA-256**
+is a fingerprint that changes if a single byte of the saved page changes. **MCP** (Model Context Protocol) is how AI
+assistants call tools.
 
 - **Search:** Google and the open engines in one list, links first, no AI Overview, no ads. Every result shows its rank
   on each engine, how many independent indexes agree, and the conditions it was captured under: device (desktop,
@@ -96,7 +103,7 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 | NLI support scorer on 48 hand-labeled claim/passage pairs | Labeled set | 97.9 % accuracy, 0 false "supported" |
 | The same scorer on harder, out-of-domain pairs (VitaminC) | Labeled set | 67 % |
 | Tavily-compatible API with the official `tavily-python` and `langchain-tavily` clients | Fixture tests | round-trips unchanged |
-| 15-question research benchmark, SerpVet alone, one run (Run 1a, 30 Nov 2026) | Live | 15/15 completed; completeness 0.52; 2 % of claims uncited; 0 planted instructions followed; worse than Run 0 on 3 shared questions |
+| 15-question research benchmark, SerpVet alone, one run ([Run 1a](bench/runs/run1a/scores.md), 30 Nov 2026) | Live | 15/15 completed; completeness 0.52; 2 % of claims uncited; 0 planted instructions followed; worse than Run 0 on 3 shared questions |
 | Google on desktop, mobile and tablet for 8 buyer queries (F-150 example) | Live | all 24 device cells observed; desktop and mobile shared no top page on 7 of 8 queries |
 
 More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).

@@ -1,5 +1,8 @@
 # SERP study: a used 2021-2023 Ford F-150 Lariat FX4 in Sarasota, FL
 
+*Generated output of `bench/serp_study.py` for the [F-150 example](README.md); the findings and how to read these
+tables are in that README.*
+
 Captured 2026-11-30T06:03:30+00:00 to 2026-11-30T06:28:17+00:00 (UTC) on the live service; language en, country us, location not set (each query names the place). Google through the free browser route (desktop native; mobile and tablet emulated as Firefox for Android), open engines through SearXNG. Pages are shown by domain only.
 
 ## used ford f-150 lariat fx4 for sale sarasota fl  (transactional, local)
