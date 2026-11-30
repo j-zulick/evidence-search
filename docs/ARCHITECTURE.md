@@ -58,6 +58,9 @@ shape plus an `serpvet` block with engine provenance and notes. `answer` is alwa
 
 PDF and image OCR run in a separate worker with no network access when it is configured.
 
+When a PageVet server is configured, every page is cleaned by its guard before any model reads it; see
+[Guarding pages before a model reads them](EVIDENCE.md#guarding-pages-before-a-model-reads-them).
+
 **Crawling is a separate path, not a ladder rung.** The ladder reads one page as well as possible; the crawler
 (`crawl_site`, `crawl_inventory`) reads many pages of one known site quickly, with no model: plain HTTP first, and Firecrawl rendering (when `FIRECRAWL_URL` is set) for pages built by JavaScript or blocked for plain HTTP. The service is [crawlee-server](https://github.com/j-zulick/crawlee-server) 2.0. It
 extracts JSON-LD first, then microdata, then CSS selectors, and records which layer produced each field so a site

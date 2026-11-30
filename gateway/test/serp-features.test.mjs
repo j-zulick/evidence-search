@@ -117,3 +117,45 @@ test('tracker with serp_features: per-query segments, citation shares for target
   assert.deepEqual(serpOf({ status: 'daily_limit' }, set), { status: 'daily_limit' });
   assert.equal(summarizeSerp([{ status: 'ok', serp: { status: 'daily_limit' } }], set).queries_failed, 1);
 });
+
+test('SerpApi shopping: shopping, inline and immersive product blocks -> one record list; direct URLs only; ads stay a count', () => {
+  const s = featuresFromSerpApi(fx('serpapi-shopping.json'));
+  assert.equal(s.present.shopping, true);
+  assert.deepEqual(s.shopping.map(p => [p.position, p.title, p.source]), [[1, 'BrightKettle Pro 1L', 'BrightKettle Store'], [2, 'SteamCo Pour 900', 'SteamCo'], [3, 'Potline Slim Kettle', 'Potline'], [4, 'Kettlehaus Mini', 'Kettlehaus']], 'duplicate card and untitled card dropped');
+  assert.deepEqual(s.shopping[0], { position: 1, title: 'BrightKettle Pro 1L', price: '$89.00', extracted_price: 89, source: 'BrightKettle Store', url: 'https://www.brightkettle.example/pro', rating: 4.6, reviews: 1280, sponsored: true });
+  assert.equal(s.shopping[1].url, null, 'a Google product page is not a merchant URL'); assert.equal(s.shopping[1].extracted_price, 1249.99); assert.equal(s.shopping[1].sponsored, false);
+  assert.equal(s.shopping[2].url, 'https://potline.example/slim', 'Google redirect unwrapped');
+  assert.deepEqual([s.shopping[3].price, s.shopping[3].extracted_price, s.shopping[3].rating, s.shopping[3].reviews], ['€39,90', null, null, null], 'price kept as shown; unclear numbers are null');
+  assert.deepEqual(s.ads, { top: 1, bottom: 0, total: 1 });
+  const many = featuresFromSerpApi({ shopping_results: Array.from({ length: 30 }, (_, i) => ({ title: `Kettle ${i}`, source: 'Shop', price: `$${i}.00` })) });
+  assert.equal(many.shopping.length, 20);
+  assert.equal(featuresFromSerpApi({ organic_results: [] }).present.shopping, false);
+});
+
+test('Serper shopping: its shopping array maps to the same record shape (ratingCount -> reviews, price parsed)', () => {
+  const s = featuresFromSerper(fx('serper-shopping.json'));
+  assert.equal(s.present.shopping, true);
+  assert.deepEqual(s.shopping[0], { position: 1, title: 'BrightKettle Pro 1L', price: '$89.00', extracted_price: 89, source: 'BrightKettle Store', url: 'https://www.brightkettle.example/pro', rating: 4.6, reviews: 1280, sponsored: false });
+  assert.deepEqual([s.shopping[1].url, s.shopping[1].extracted_price, s.shopping[1].reviews], [null, 1249.99, null]);
+  assert.equal(featuresFromSerper(fx('serper-features.json')).present.shopping, false);
+});
+
+test('browser route: a Shopping block is presence only; tracker counts shopping queries and the report mentions it only when shown', async () => {
+  const b = featuresFromLeftOut({ shopping: 1 }, []);
+  assert.equal(b.present.shopping, true); assert.deepEqual(b.shopping, []);
+  assert.equal(featuresFromLeftOut({}, []).present.shopping, false);
+  const set = { name: 'kettles-shop', target_domain: 'brightkettle.example', competitors: [], top_n: 5,
+    queries: [{ query: 'buy gooseneck kettle' }, { query: 'kettle history' }], track_pages: [], serp_features: true, serp_samples: 1, language: 'en' };
+  const snaps = { 'buy gooseneck kettle': featuresFromSerpApi(fx('serpapi-shopping.json')), 'kettle history': featuresFromSerper(fx('serper-features.json')) };
+  const features = async a => ({ status: 'ok', provider: 'serpapi', coverage: 'full', target: domainView(snaps[a.query], a.target_domain), summary: combineSamples([snaps[a.query]], a.target_domain), snapshots: [{ ...snaps[a.query], raw_sha256: 'e'.repeat(64) }] });
+  const search = async () => ({ status: 'ok', results: [{ url: 'https://brightkettle.example/b' }] });
+  const t = new GeoTracker({ root: mkdtempSync(join(tmpdir(), 'geo-shop-')) });
+  const r = await t.run('consultant', { set }, { search, read: async () => ({}), features });
+  assert.deepEqual(r.queries.map(q => q.serp.shopping_shown), [true, false]);
+  assert.deepEqual([r.summary.serp.shopping_queries, r.summary.serp.shopping_share], [1, 0.5]);
+  assert.match(t.report('consultant', { name: 'kettles-shop' }).content, /Shopping results shown for 1 of 2 queries \(50%\)/);
+  const none = { ...set, name: 'kettles-noshop', queries: [{ query: 'kettle history' }] };
+  await t.run('consultant', { set: none }, { search, read: async () => ({}), features });
+  assert.doesNotMatch(t.report('consultant', { name: 'kettles-noshop' }).content, /Shopping/);
+  assert.equal(summarizeSerp([], set).shopping_queries, 0);
+});

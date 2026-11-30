@@ -126,7 +126,7 @@ test('GatewayClient sends the bearer token only to the gateway and maps 401 to g
 });
 
 // ---- search page and per-user limits ----
-import { UserLimits, searchArgs } from '../server.mjs';
+import { UserLimits, searchArgs, readArgs } from '../server.mjs';
 function searchGateway() {
   const calls = [];
   return { calls, async call(tool, args) { calls.push({ tool, args }); return { status: 'ok', tool, results: [{ url: 'https://a.example/', title: 'A' }] }; } };
@@ -217,4 +217,140 @@ test('grounded answer counts against the per-user search limit', async t => {
   const over = await post({ objective: 'When did the trail reopen?' });
   assert.equal(over.status, 429); assert.equal((await over.json()).status, 'user_quota_exceeded');
   assert.equal(gw.calls.filter(c => c.tool === 'grounded_answer').length, 1);
+});
+
+// ---- AI Overview audit page ----
+import { auditArgs } from '../server.mjs';
+import { readFileSync } from 'node:fs';
+const EVAL = { status: 'ok', evaluation_id: 7, overview_id: 3, query: 'best gooseneck kettle', captured_at: '2026-11-26T12:00:00.000Z', provider: 'browser', method: 'split:sentences match:exact+overlap',
+  summary: { claims: 2, checked: 2, supported_by_citation: 1, supported_elsewhere_only: 1, unsupported: 0, contradicted: 0, unchecked: 0, citation_fidelity: 0.5, support_rate: 1 },
+  claims: [{ claim: 'Gooseneck kettles pour slowly and precisely.', verdict: 'supported_by_citation', citation: { url: 'https://coffee.example/guide', verdict: 'supported', method: 'exact', quote: 'Gooseneck kettles pour slowly and precisely.' }, elsewhere: null }] };
+function auditGateway({ granted = true, store = true, evaluations = [EVAL] } = {}) {
+  const calls = [];
+  return { calls, async call(tool, args) {
+    calls.push({ tool, args });
+    if (tool !== 'serp') return { status: 'unknown_tool', error: true };
+    if (!granted) return { status: 'tool_not_granted', error: true, http: 403 };
+    if (!store) return { status: 'serp_store_disabled', error: true };
+    if (args.action === 'audit') return { ...EVAL, query: args.query };
+    if (args.action === 'audit_report') return evaluations.length ? { status: 'ok', format: 'json', evaluations } : { status: 'no_evaluations', error: true };
+    return { status: 'invalid_arguments', error: true };
+  } };
+}
+async function serveAudit(t, gw, limits) {
+  const srv = createApp({ gateway: gw, pollMs: 5, pingMs: 1000, limits });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close());
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const hdr = { 'x-requested-with': 'serpvet' };
+  return { base,
+    get: (p, h = {}) => fetch(base + p, { headers: { ...hdr, ...h } }),
+    post: (p, body, h = {}) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...hdr, ...h }, body: JSON.stringify(body) }) };
+}
+
+test('audit page: POST /api/audit runs serp action audit; GET /api/audits reads audit_report as JSON; CSRF and validation first', async t => {
+  const gw = auditGateway(); const { base, get, post } = await serveAudit(t, gw);
+  assert.equal((await fetch(base + '/api/audit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"query":"best kettle"}' })).status, 403);
+  assert.equal((await fetch(base + '/api/audits?query=best%20kettle')).status, 403);
+  assert.equal((await post('/api/audit', { query: 'x' })).status, 400);
+  assert.equal((await post('/api/audit', { query: 'best kettle', overview_id: -1 })).status, 400);
+  assert.equal((await get('/api/audits?query=')).status, 400);
+  assert.equal(gw.calls.length, 0, 'nothing reaches the gateway before validation');
+  const r = await post('/api/audit', { query: '  best gooseneck kettle ', evil: 1 });
+  assert.equal(r.status, 200); const a = await r.json();
+  assert.equal(a.evaluation_id, 7); assert.equal(a.summary.citation_fidelity, 0.5);
+  assert.deepEqual(gw.calls.at(-1), { tool: 'serp', args: { query: 'best gooseneck kettle', action: 'audit' } });
+  await post('/api/audit', { query: 'best gooseneck kettle', overview_id: 3, device: 'mobile' });
+  assert.deepEqual(gw.calls.at(-1).args, { query: 'best gooseneck kettle', action: 'audit', overview_id: 3, devices: ['mobile'] });
+  const past = await get('/api/audits?query=best%20gooseneck%20kettle');
+  assert.equal(past.status, 200); assert.equal((await past.json()).evaluations.length, 1);
+  assert.deepEqual(gw.calls.at(-1), { tool: 'serp', args: { query: 'best gooseneck kettle', action: 'audit_report', format: 'json' } });
+  const st = await (await get('/api/audits/status')).json();
+  assert.deepEqual([st.enabled, st.reason], [true, null]);
+  assert.deepEqual(auditArgs({ query: 'ab', device: 'watch' }), { query: 'ab', action: 'audit' });
+  // no past audits is an empty list, not an error; no AI Overview shown is a 200 with its status
+  const { get: get2 } = await serveAudit(t, auditGateway({ evaluations: [] }));
+  assert.deepEqual(await (await get2('/api/audits?query=quiet%20kettle')).json(), { status: 'ok', evaluations: [] });
+  const gw3 = auditGateway(); gw3.call = async () => ({ status: 'no_ai_overview', query: 'quiet kettle' });
+  const { post: post3 } = await serveAudit(t, gw3);
+  const none = await post3('/api/audit', { query: 'quiet kettle' });
+  assert.equal(none.status, 200); assert.equal((await none.json()).status, 'no_ai_overview');
+});
+
+test('audit page: not enabled when the app token is not granted serp (or the SERP store is off); nothing is counted', async t => {
+  const limits = new UserLimits({ searches: 5 });
+  const gw = auditGateway({ granted: false }); const { get, post } = await serveAudit(t, gw, limits);
+  const st = await (await get('/api/audits/status')).json();
+  assert.deepEqual([st.enabled, st.reason], [false, 'not_granted']);
+  const r = await post('/api/audit', { query: 'best gooseneck kettle' });
+  assert.equal(r.status, 403); assert.equal((await r.json()).status, 'tool_not_granted');
+  assert.equal(gw.calls.filter(c => c.args.action === 'audit').length, 0, 'known not granted: no gateway call');
+  const past = await get('/api/audits?query=best%20kettle');
+  assert.equal(past.status, 403); assert.equal((await past.json()).status, 'tool_not_granted');
+  assert.equal((await (await get('/api/usage')).json()).used.search, 0, 'a refused audit is not counted');
+  const { get: g2 } = await serveAudit(t, auditGateway({ store: false }));
+  const s2 = await (await g2('/api/audits/status')).json();
+  assert.deepEqual([s2.enabled, s2.reason], [false, 'store_disabled']);
+  // unknown grant state: a refused first audit is refunded
+  const l3 = new UserLimits({ searches: 5 }); const { get: g3, post: p3 } = await serveAudit(t, auditGateway({ granted: false }), l3);
+  assert.equal((await p3('/api/audit', { query: 'best gooseneck kettle' })).status, 403);
+  assert.equal((await (await g3('/api/usage')).json()).used.search, 0);
+});
+
+test('GatewayClient: a 403 tool_not_allowed is tool_not_granted (403), any other 403 is still gateway_auth_failed', async () => {
+  const mk = body => new GatewayClient({ url: 'http://gw:8788', token: 't'.repeat(40), fetchImpl: async () => ({ status: 403, ok: false, json: async () => body }) });
+  const r = await mk({ error: 'tool_not_allowed' }).call('serp', {});
+  assert.deepEqual([r.status, r.http], ['tool_not_granted', 403]);
+  const r2 = await mk({ error: 'insufficient_scope' }).call('serp', {});
+  assert.deepEqual([r2.status, r2.http], ['gateway_auth_failed', 502]);
+});
+
+test('audit page: a new audit counts against the per-user search limit (shared with search); reading past audits does not', async t => {
+  const limits = new UserLimits({ header: 'X-Remote-User', searches: 2 });
+  const gw = auditGateway(); const { get, post } = await serveAudit(t, gw, limits);
+  const as = { 'x-remote-user': 'alice' };
+  assert.equal((await post('/api/audit', { query: 'best gooseneck kettle' }, as)).status, 200);
+  for (let i = 0; i < 3; i++) assert.equal((await get('/api/audits?query=best%20gooseneck%20kettle', as)).status, 200);
+  gw.call = async (tool, args) => { gw.calls.push({ tool, args }); return { status: 'ok', results: [] }; };
+  assert.equal((await get('/api/search?q=kettle', as)).status, 200);
+  const over = await post('/api/audit', { query: 'best gooseneck kettle' }, as);
+  assert.equal(over.status, 429); assert.equal((await over.json()).status, 'user_quota_exceeded');
+  assert.equal(gw.calls.filter(c => c.args?.action === 'audit').length, 1);
+  assert.equal((await post('/api/audit', { query: 'best gooseneck kettle' }, { 'x-remote-user': 'bob' })).status, 200, 'bob has his own count');
+});
+
+test('audit page: hostile claim, quote, query and URL text pass through as data; the client renders text only and never with innerHTML', async t => {
+  const evil = '<img src=x onerror=alert(1)><script>alert(2)</script>';
+  const hostile = { ...EVAL, query: evil, method: evil, claims: [{ claim: evil, verdict: '<b>bad</b>', citation: { url: 'javascript:alert(3)', quote: evil, method: evil }, elsewhere: { url: 'https://x.example/"><svg onload=alert(4)>', quote: evil } }] };
+  const gw = auditGateway({ evaluations: [hostile] }); gw.call = async (tool, args) => args.action === 'audit' ? hostile : { status: 'ok', format: 'json', evaluations: [hostile] };
+  const { get, post } = await serveAudit(t, gw);
+  const r = await post('/api/audit', { query: evil.slice(0, 120) });
+  assert.equal(r.headers.get('content-type'), 'application/json; charset=utf-8'); assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal((await r.json()).claims[0].citation.quote, evil, 'JSON carries the text unchanged; the browser never parses it as HTML');
+  const p = await get('/api/audits?query=' + encodeURIComponent(evil.slice(0, 120)));
+  assert.equal(p.headers.get('content-type'), 'application/json; charset=utf-8');
+  const js = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  const audit = js.slice(js.indexOf('// ---- AI Overview audit page'), js.indexOf('// ---- routing'));
+  assert.match(audit, /safeHref\(d\.url\)/, 'source links go through safeHref (http/https only)');
+  assert.match(audit, /el\('td', \{ text: c\.claim \}\)/); assert.match(audit, /el\('q', \{ class: 'quote', text: clip\(d\.quote/);
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  for (const id of ['tab-audit', 'audit-view', 'audit-form', 'audit-q', 'audit-claims', 'audit-history']) assert.match(html, new RegExp(`id="${id}"`));
+});
+
+test('POST /api/read: a pasted page address is validated and read; a failed source keeps its HTTP status', async t => {
+  assert.deepEqual(readArgs(' https://docs.example.org/guide?x=1 '), { tool: 'read', args: { url: 'https://docs.example.org/guide?x=1', max_chars: 4000 } });
+  for (const bad of ['', 'free threaded python', 'ftp://files.example.org/a', 'javascript:alert(1)', 'https://user:pw@site.example/', 'http://localhost/', 'https://a.example/ b', 'https://a.example/' + 'x'.repeat(2000)])
+    assert.equal(readArgs(bad), null, bad.slice(0, 40));
+  const calls = [];
+  const gw = { async call(tool, args) { calls.push({ tool, args }); return args.url.includes('gone') ? { status: 'page_http_error', error: true, http_status: 404 } : { status: 'ok', final_url: args.url, title: 'Guide', text: 'Hello', fetched_at: '2026-11-26T10:00:00.000Z', next_char: null }; } };
+  const { base } = await serveWith(t, gw);
+  const post = (body, h = {}) => fetch(base + '/api/read', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'serpvet', ...h }, body: JSON.stringify(body) });
+  assert.equal((await fetch(base + '/api/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 403);
+  assert.equal((await fetch(base + '/api/read', { headers: { 'x-requested-with': 'serpvet' } })).status, 405);
+  assert.equal((await post({ url: 'not a url' })).status, 400);
+  const ok = await post({ url: 'https://docs.example.org/guide' });
+  assert.equal(ok.status, 200); assert.equal((await ok.json()).title, 'Guide');
+  assert.deepEqual(calls[0], { tool: 'read', args: { url: 'https://docs.example.org/guide', max_chars: 4000 } });
+  const gone = await post({ url: 'https://docs.example.org/gone' });
+  assert.equal(gone.ok, false); assert.equal((await gone.json()).http_status, 404);
 });

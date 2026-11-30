@@ -98,3 +98,16 @@ test('registry and store: signed-in vs signed-out side by side; without the feat
   const r = await new SearchRegistry({ providers: createProviders({ google: off }) }).search({ query: 'q', engines: ['google'], session: 'signed_in' });
   assert.deepEqual(r.left_out, { google: 'session_not_supported' });
 });
+
+test('browser route: signed_in_unpersonalized uses the same account and cap, is sent and tagged as its own session, and never falls to a SERP API', async () => {
+  const b = browser();
+  const r = await b.google.search({ query: 'gooseneck kettle', session: 'signed_in_unpersonalized' });
+  assert.equal(r.status, 'ok'); assert.equal(r.session, 'signed_in_unpersonalized'); assert.equal(r.provider, 'browser');
+  assert.equal(b.bodies[0].session, 'signed_in_unpersonalized'); assert.deepEqual(b.bodies[0].cookies.map(c => c.name), ['SID', 'NID']);
+  const personalised = await b.google.search({ query: 'gooseneck kettle', session: 'signed_in' });
+  assert.equal(personalised.session, 'signed_in'); assert.equal(b.bodies.length, 2, 'the two signed-in sessions are cached apart');
+  assert.equal(b.signedIn.status().used_today, 2, 'both count against the signed-in daily cap');
+  assert.ok(b.google.supportsSessions.includes('signed_in_unpersonalized'));
+  const old = browser({ supportsSession: false });
+  assert.notEqual((await old.google.search({ query: 'kettle', session: 'signed_in_unpersonalized' })).status, 'ok', 'a browser service that cannot confirm the session is refused');
+});

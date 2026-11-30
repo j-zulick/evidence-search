@@ -6,17 +6,42 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Added
+## [0.2.0] - 2026-11-30
 
-- Optional YaCy engine: point SearXNG at your own YaCy index, a search engine with its own crawler, as one more
-  independent source ([docs/SEARCH.md](docs/SEARCH.md#your-own-index-yacy)).
+### Added
+- **Signed in with personalisation off** (`session: signed_in_unpersonalized`): the dedicated account's results with
+  Google's personalisation switched off for that search, saved and compared apart from `signed_in` and `signed_out`.
+  It shares the signed-in daily cap. Signed-out captures already use a fresh browser context each time, which is what a
+  private window gives.
+- **A worked account example** ([docs/examples/account-signals](docs/examples/account-signals/)): two fictional
+  companies, one advanced on a dated quote and one held because a condition is unknown, with what would reverse each.
+- **Paste a page address into the search box** in the web app to read and check that page instead of searching: final
+  address, time checked, an excerpt, and the source's HTTP status when the page cannot be read.
+- **AI Overview audit** (`serp` actions `audit` and `audit_report`): the AI Overview captured as shown (from the browser
+  page or a SerpApi answer) and every claim graded against the pages it cites, then independently without Google;
+  verdicts, citation fidelity and support rate, with an optional blind LLM judge for borderline claims.
+- **Search refinements:** lenses, per-client domain rules (block, lower, raise, pin, host rewrites), listicle grouping,
+  small-web tagging, Wayback archive links, and Marginalia Search as an opt-in engine.
+- **Keyword-list import** (`track` action `keywords`): plain, CSV or TSV lists, including Ahrefs and Semrush exports.
+- **AI Overview audit page** in the web app, and an "AI Overview audits" section in tracked-set reports.
+- **Ad/tracker-heavy site penalty** (`search` with `penalize_trackers`), from the gateway's own page reads, with a
+  homegrown host list; `RESEARCH_TRACKER_SIGNALS=false` turns recording off. `ops/fetch-smallweb.sh` builds the
+  small-web host list.
+- **Kagi** as an optional paid engine (off without a key; daily cap; only URL, title and rank kept).
+- **Google Shopping blocks** in SERP features (SerpApi and Serper; presence on the browser route), and shopping share in
+  tracked-set reports.
+- **PageVet guard:** with `RESEARCH_PAGEVET_URL` set, every page a model reads (research synthesis, live re-checks,
+  `analyze_page`, `ask_saved_page`, the audit's scorer and judge) is cleaned by PageVet first; blocked pages stay out of
+  the model's context, and each capture keeps the guard record and receipt.
+- **Optional YaCy engine:** point SearXNG at your own YaCy index, a search engine you run yourself with its own crawler
+  (not a front end for Google or Bing), as one more independent source ([docs/SEARCH.md](docs/SEARCH.md#your-own-index-yacy)).
 
 ### Changed
-
-- Renamed to SerpVet (was Evidence Search): repository `j-zulick/serpvet`, images
-  `ghcr.io/j-zulick/serpvet-{gateway,app,nli-scorer,camoufox-reader}`, compose project `serpvet`, deploy variables
-  `SERPVET_VERSION`, `SERPVET_REGISTRY` and `SERPVET_TOKEN`. The Tavily-compatible `/search` extension key is now
-  `serpvet`, and guard records use the schema id `serpvet.guard/1`.
+- **Renamed to SerpVet** (was Evidence Search): repository `j-zulick/serpvet`, images `ghcr.io/j-zulick/serpvet-{gateway,app,nli-scorer,camoufox-reader}`,
+  compose project `serpvet`, deploy variables `SERPVET_VERSION`, `SERPVET_REGISTRY` and `SERPVET_TOKEN`. The Tavily-compatible
+  `/search` extension key is now `serpvet`, and guard records use the schema id `serpvet.guard/1`.
+- **Releases tag themselves:** merging a release PR to `main` tags the newest CHANGELOG version once CI passes and starts the
+  release workflow (`tag-on-merge`).
 
 ## [0.1.0] - 2026-11-30
 

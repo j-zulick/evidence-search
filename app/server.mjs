@@ -1,6 +1,7 @@
 // SerpVet web app: a thin, dependency-free server in front of the gateway.
 // The browser never sees the gateway token. All gateway calls go through /v1/call with a dedicated client id
-// whose grants are limited to the job tools below (plus the `search` tool for the search page; plus `grounded_answer` when Gemini grounding is on). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
+// whose grants are limited to the job tools below (plus the `search` tool for the search page; plus `grounded_answer` when Gemini grounding is on;
+// AI Overview audit page: plus `serp`, used only with action audit / audit_report). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -52,11 +53,20 @@ export class UserLimits {
     if (c[kind] >= this.limits[kind]) return { status: 'user_quota_exceeded', kind, limit: this.limits[kind], resets_at: this.resetsAt() };
     c[kind]++; this.used.set(u, c); if (this.used.size > 100000) this.used.delete(this.used.keys().next().value); return null;
   }
+  refund(req, kind) { this.#roll(); const c = this.used.get(this.user(req)); if (c && c[kind] > 0) c[kind]--; }
   usage(req) { this.#roll(); const u = this.user(req); const c = this.used.get(u) || { search: 0, job: 0 }; return { user: u.startsWith('ip:') ? 'anonymous' : u.replace(/^u:/, ''), used: { ...c }, limits: { ...this.limits }, resets_at: this.resetsAt() }; }
 }
 
 const SEARCH_MODES = { compare: 'both', both: 'both', google: 'google', others: 'open', open: 'open' };
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
+// A pasted page address (search box): http(s) only, no embedded credentials, bounded length; null when invalid.
+export function readArgs(input) {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (raw.length < 10 || raw.length > 2000 || /\s/.test(raw)) return null;
+  let u; try { u = new URL(raw); } catch { return null; }
+  if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || !u.hostname.includes('.')) return null;
+  return { tool: 'read', args: { url: u.href, max_chars: 4000 } };
+}
 // Validate /api/search query parameters into arguments for the gateway's `search` tool; null when invalid.
 export function searchArgs(params) {
   const q = String(params.get('q') || '').trim();
@@ -82,6 +92,8 @@ export class GatewayClient {
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.token, host: 'localhost' }, body: JSON.stringify({ tool, arguments: args }) });
     } catch { return { status: 'gateway_unreachable', error: true, http: 502 }; }
     // 401/403 from the gateway mean OUR credential is wrong; never let the browser think its own login failed.
+    // A 403 tool_not_allowed means the credential is fine but this app's client is not granted that tool.
+    if (res.status === 403) { let b = null; try { b = await res.json(); } catch { /* no body */ } if (b?.error === 'tool_not_allowed') return { status: 'tool_not_granted', error: true, http: 403 }; }
     if (res.status === 401 || res.status === 403) return { status: 'gateway_auth_failed', error: true, http: 502 };
     if (res.status === 429) return { status: 'rate_limited', error: true, http: 429 };
     let body; try { body = await res.json(); } catch { return { status: 'gateway_bad_response', error: true, http: 502 }; }
@@ -92,8 +104,32 @@ export class GatewayClient {
 // Google's Search Suggestions HTML for a grounded answer is shown in its own frame (it carries inline styles,
 // which the app's CSP forbids). It is held in memory only until the asker's browser loads it once, or 10 minutes.
 export const SUGGESTIONS_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+// AI Overview audit page: the gateway's `serp` tool with action audit (capture now, or grade a saved overview_id) and
+// audit_report (format json). A new audit counts as a search against the per-user limit; reading past audits does not.
+const AUDIT_REFUSED = { daily_limit: 429, serp_store_disabled: 503, tool_not_granted: 403 };   // nothing ran: the search is not counted
+export function auditArgs(b) {
+  const query = typeof b?.query === 'string' ? b.query.trim() : '';
+  if (query.length < 2 || query.length > 300) return null;
+  const args = { query, action: 'audit' };
+  if (b.overview_id !== undefined) { if (!Number.isInteger(b.overview_id) || b.overview_id < 1 || b.overview_id > 2 ** 31) return null; args.overview_id = b.overview_id; }
+  if (['desktop', 'mobile', 'tablet'].includes(b.device)) args.devices = [b.device];
+  return args;
+}
 export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = join(HERE, 'public'), maxBody = 16384, limits = new UserLimits(), now = () => Date.now() }) {
   const suggestions = new Map();   // id -> { html, expires }
+  // Whether this app's gateway client may call `serp`: learned from the gateway (a cheap audit_report read), kept 10 minutes.
+  let serpGrant = { enabled: null, reason: null, at: 0 };
+  const noteSerp = r => {
+    if (r?.status === 'tool_not_granted') serpGrant = { enabled: false, reason: 'not_granted', at: now() };
+    else if (r?.status === 'serp_store_disabled') serpGrant = { enabled: false, reason: 'store_disabled', at: now() };
+    else if (r && !(r.error && ['gateway_unreachable', 'gateway_auth_failed', 'gateway_bad_response', 'rate_limited'].includes(r.status))) serpGrant = { enabled: true, reason: null, at: now() };
+  };
+  const auditReply = (res, r, refund = null) => {
+    noteSerp(r);
+    if (r?.status === 'no_evaluations') return send(res, 200, { status: 'ok', evaluations: [] });
+    if (Object.hasOwn(AUDIT_REFUSED, r?.status ?? '')) { refund?.(); return send(res, AUDIT_REFUSED[r.status], { ...stripHttp(r), error: true }); }
+    return fromGateway(res, r);   // ok, or no_ai_overview / ai_overview_not_readable (200: the look happened)
+  };
   const files = Object.fromEntries(Object.entries(STATIC).map(([p, [f, t]]) => [p, [readFileSync(join(staticDir, f)), t]]));
   const send = (res, code, data, extra = {}) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
@@ -160,6 +196,14 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
         const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
         return fromGateway(res, await gateway.call(s.tool, s.args));
       }
+      if (path === '/api/read') {   // a pasted page address: read and check that page instead of searching
+        if (req.method !== 'POST') return send(res, 405, { status: 'method_not_allowed' });
+        if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+        const r = readArgs((await readJSON(req)).url);
+        if (!r) return send(res, 400, { status: 'invalid_url' });
+        const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
+        return fromGateway(res, await gateway.call(r.tool, r.args));
+      }
       if (path === '/api/plan') {   // plan preview: the queries the planner would run, before starting a job
         if (req.method !== 'POST') return send(res, 405, { status: 'method_not_allowed' });
         if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
@@ -183,6 +227,27 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
         let suggestions_url = null;
         if (html && suggestions.size < 200) { const sid = randomBytes(16).toString('hex'); suggestions.set(sid, { html, expires: now() + 600000 }); suggestions_url = 'api/grounded/suggestions/' + sid; }
         return send(res, 200, { ...rest, suggestions_url });
+      }
+      if (path === '/api/audits/status' && req.method === 'GET') {   // is the audit page enabled for this app's gateway client?
+        if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+        if (serpGrant.enabled === null || now() - serpGrant.at > 600000) noteSerp(await gateway.call('serp', { query: 'audit page availability check', action: 'audit_report', format: 'json' }));
+        return send(res, 200, { status: 'ok', enabled: serpGrant.enabled, reason: serpGrant.reason });
+      }
+      if (path === '/api/audits') {   // past audits for a query, newest first
+        if (req.method !== 'GET') return send(res, 405, { status: 'method_not_allowed' });
+        if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+        const query = String(url.searchParams.get('query') || '').trim();
+        if (query.length < 2 || query.length > 300) return send(res, 400, { status: 'invalid_query' });
+        return auditReply(res, await gateway.call('serp', { query, action: 'audit_report', format: 'json' }));
+      }
+      if (path === '/api/audit') {   // run a new audit (or grade a saved overview_id); counts as a search
+        if (req.method !== 'POST') return send(res, 405, { status: 'method_not_allowed' });
+        if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+        const args = auditArgs(await readJSON(req));
+        if (!args) return send(res, 400, { status: 'invalid_query' });
+        if (serpGrant.enabled === false && now() - serpGrant.at <= 600000) return send(res, serpGrant.reason === 'not_granted' ? 403 : 503, { status: serpGrant.reason === 'not_granted' ? 'tool_not_granted' : 'serp_store_disabled', error: true });
+        const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
+        return auditReply(res, await gateway.call('serp', args), () => limits.refund(req, 'search'));
       }
       const sm = /^\/api\/grounded\/suggestions\/([a-f0-9]{32})$/.exec(path);
       if (sm && req.method === 'GET') {

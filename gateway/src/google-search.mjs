@@ -130,7 +130,7 @@ export class BrowserProvider {
   async search(args, opts) { if (!this.direct) return { status: 'not_configured' }; return this.direct.search(args, opts); }
 }
 
-class DailyUsage {
+export class DailyUsage {
   constructor({ file = null, now = Date.now }) { this.file = file; this.now = now; this.day = null; this.counts = {}; if (file) { try { const j = JSON.parse(readFileSync(file, 'utf8')); this.day = j.day; this.counts = j.counts || {}; } catch {} } }
   #roll() { const d = new Date(this.now()).toISOString().slice(0, 10); if (d !== this.day) { this.day = d; this.counts = {}; } }
   used(p) { this.#roll(); return this.counts[p] || 0; }
@@ -162,20 +162,20 @@ export class GoogleSearch {
   }
   #browserDevice(d) { const list = this.providers.browser?.direct?.policy?.devices; return !d || !list || list.includes(d); }
   // signed-in results come only from the browser route, with the dedicated account's session, when enabled.
-  get supportsSessions() { return this.providers.browser?.direct?.signedIn && this.policy.order.includes('browser') ? ['signed_out', 'signed_in'] : ['signed_out']; }
+  get supportsSessions() { return this.providers.browser?.direct?.signedIn && this.policy.order.includes('browser') ? ['signed_out', 'signed_in', 'signed_in_unpersonalized'] : ['signed_out']; }
   // args: { query, num=10, language='en', country, page=1, time_range, safe='active', prefer='auto'|'free'|'api', fresh=false, device='desktop'|'mobile'|'tablet', session='signed_out'|'signed_in' }
   async search(input, { signal } = {}) {
     this.counters.calls++;
     const args = { query: String(input.query || '').trim().slice(0, 300), num: Math.min(10, Math.max(1, input.num ?? 10)), language: /^[a-z]{2}$/.test(input.language || '') ? input.language : 'en',
       country: /^[a-z]{2}$/.test(input.country || '') ? input.country : null, page: Math.min(10, Math.max(1, input.page ?? 1)), time_range: TBS[input.time_range] ? input.time_range : null,
-      safe: input.safe === 'off' ? 'off' : 'active', prefer: ['free', 'api'].includes(input.prefer) ? input.prefer : 'auto', device: ['mobile', 'tablet'].includes(input.device) ? input.device : null, session: input.session === 'signed_in' ? 'signed_in' : 'signed_out' };
+      safe: input.safe === 'off' ? 'off' : 'active', prefer: ['free', 'api'].includes(input.prefer) ? input.prefer : 'auto', device: ['mobile', 'tablet'].includes(input.device) ? input.device : null, session: ['signed_in', 'signed_in_unpersonalized'].includes(input.session) ? input.session : 'signed_out' };
     if (args.query.length < 1) return { status: 'invalid_arguments', error: true };
     const key = JSON.stringify([args.query.toLowerCase(), args.num, args.language, args.country, args.page, args.time_range, args.safe, args.device, args.session]);
     const hit = !input.fresh && this.policy.cacheTtlMs > 0 && this.cache.get(key);
     if (hit && this.now() - hit.at < this.policy.cacheTtlMs) { this.counters.cache_hits++; return { ...hit.value, cached: true, cache_age_s: Math.round((this.now() - hit.at) / 1000) }; }
     let order = this.policy.order.filter(p => this.providers[p].configured);
     if (args.device) order = order.filter(p => DEVICE_PROVIDERS.has(p) && (p !== 'browser' || this.#browserDevice(args.device)));   // Serper has no device setting; browser devices are opt-in
-    if (args.session === 'signed_in') order = order.filter(p => p === 'browser');   // SERP APIs are always signed out
+    if (args.session !== 'signed_out') order = order.filter(p => p === 'browser');   // SERP APIs are always signed out
     if (args.prefer === 'free') order = order.filter(p => p === 'browser');
     if (args.prefer === 'api') order = order.filter(p => p !== 'browser').concat(order.filter(p => p === 'browser'));
     // auto: don't make the caller wait for the browser's pacing when an API with budget left can answer now
@@ -195,8 +195,8 @@ export class GoogleSearch {
       this.counters.by_provider[p] = (this.counters.by_provider[p] || 0) + 1;
       if (r.status === 'ok' || r.status === 'no_results') {
         const results = (r.results || []).map((x, i) => ({ ...x, rank: (args.page - 1) * args.num + i + 1, url: cleanUrl(x.url) || x.url }));
-        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), ...(args.session === 'signed_in' ? { session: 'signed_in' } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
-          results, ...(r.left_out ? { left_out: r.left_out } : {}), attempts, cached: false,
+        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), ...(args.session !== 'signed_out' ? { session: args.session } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
+          results, ...(r.left_out ? { left_out: r.left_out } : {}), ...(r.ai_overview ? { ai_overview: r.ai_overview } : {}), attempts, cached: false,
           notes: ['Organic Google results only: the AI Overview, ads and answer boxes are left out.', p === 'browser' ? 'Fetched by a private browser (free, rate limited).' : `Fetched through the ${p} SERP API (counts against its daily cap).`] };
         this.counters[results.length ? 'ok' : 'no_results']++;
         if (results.length && this.policy.cacheTtlMs > 0) { this.cache.delete(key); this.cache.set(key, { at: this.now(), value }); while (this.cache.size > 1000) this.cache.delete(this.cache.keys().next().value); }
@@ -215,7 +215,7 @@ export class GoogleSearch {
 
   // SERP features for one query (AI Overview with citations, PAA, featured snippet and the rest), optionally
   // sampled up to 3 times. SERP API providers only, in order serpapi → serper (every look is a billed query against the
-  // same daily caps as search()); with prefer='free' or no API budget, the browser route gives presence only.
+  // same daily caps as search()); with prefer='free' or no API budget, the browser route gives presence plus, when its page shows one, the AI Overview text and cited links.
   // args: { query, language='en', country, device='desktop'|'mobile', samples=1, target_domain, prefer='auto'|'free' }
   async serpFeatures(input, { signal } = {}) {
     const args = { query: String(input.query || '').trim().slice(0, 300), language: /^[a-z]{2}$/.test(input.language || '') ? input.language : 'en',
@@ -249,7 +249,7 @@ export class GoogleSearch {
         if (i > 0) break;   // the browser route is paced; one presence-only look is enough
         const r = await this.search({ query: args.query, language: args.language, country: args.country, prefer: 'free', fresh: true }, { signal });
         attempts.push({ provider: 'browser', status: r.status });
-        if (r.status === 'ok' || r.status === 'no_results') snap = featuresFromLeftOut(r.left_out || {}, r.results || []);
+        if (r.status === 'ok' || r.status === 'no_results') snap = featuresFromLeftOut(r.left_out || {}, r.results || [], r.ai_overview || null);
       }
       if (!snap) break;
       snap.captured_at = new Date(this.now()).toISOString();

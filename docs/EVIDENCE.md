@@ -9,6 +9,58 @@
 | `hashes.cleaned_text_sha256` | Hash of the exact text the agent read. |
 | WARC/1.1 file | `warcinfo` + `response` (native HTTP) or `resource` (rendered DOM) + `conversion` (cleaned text) + `metadata`, gzip per record, SHA-256 block and payload digests. Readable by standard tools such as `warcio`. |
 
+## Guarding pages before a model reads them
+
+Pages are untrusted: a page can carry text aimed at an AI model (indirect prompt injection), often in channels a
+person never sees. When `RESEARCH_PAGEVET_URL` points at a PageVet server (`pagevet-serve`, loopback by default), the
+gateway sends each page to its `POST /guard` before any model reads it and hands the model only the guard's cleaned
+text: the text a person sees, with hidden channels dropped and instruction-like paragraphs replaced by a marker.
+PageVet is deterministic (no model, no key). Off by default; with the variable unset nothing changes.
+
+| Where page text reaches a model | What the model gets with the guard on |
+|---|---|
+| Research job synthesis (`research`, `research_start`) | Each source's cleaned text. The evidence record's `text` is that cleaned text, so quotes are checked against what the model read. |
+| `analyze_page` / `ask_saved_page` | The cleaned page. The saved snapshot is the cleaned one, so follow-ups read it too. |
+| AI Overview audit (NLI scorer and blind judge) | Passages from the cleaned text. Exact and word-overlap matching still use the page as read. |
+| `verify_citation` support scorer | The cited quote, which comes from the cleaned evidence text. With `RESEARCH_PAGEVET_REQUIRED=true`, an unguarded source is not scored. |
+
+`read_page`, `read`, `search_and_read` and crawls return pages as read, unchanged: they hand text to the caller, and
+the caller decides what reads it.
+
+What is sent: the bytes the server sent (`input: raw_html` or `raw_text`) when the plain HTTP reader kept them. Pages
+that only exist as rendered text (browser, Firecrawl markdown, Byparr, PDF/OCR) are sent as that text and marked
+`input: rendered_text`.
+
+Decisions:
+
+- `allowed: true`: the model reads the guard's `text`.
+- `allowed: false`: the page is kept out of model context. Research jobs record it as a failure with
+  `stage: guard`, `status: guard_blocked` and the finding kinds and ids; `analyze_page` answers `guard_blocked` with
+  the same list in `guard_findings`.
+- Guard down, timed out, or an answer that fails the schema (`guard_response_invalid`; never trusted):
+  with `RESEARCH_PAGEVET_REQUIRED=false` (default) the page goes through as read, marked `guard.status: unavailable`
+  with the reason; with `true` it is kept out (`guard_unavailable`).
+
+Stored with each research evidence record when the guard ran (`guard`, schema `serpvet.guard/1`):
+
+| Field | Meaning |
+|---|---|
+| `status`, `allowed`, `reason` | `ok`, `blocked` or `unavailable`, and why |
+| `input`, `final_url`, `fetched_at`, `guarded_at` | what was sent, where the read ended and when |
+| `findings`, `max_severity`, `removed`, `finding_refs` | counts and the first 20 finding ids / kinds / severities |
+| `model_text_sha256` (also `hashes.model_text_sha256`) | SHA-256 of the exact evidence text handed to the model (equal to `hashes.cleaned_utf8_sha256`; synthesis may still cut each source to fit its input budget) |
+| `receipt_json`, `receipt_sha256` | PageVet's receipt, stored verbatim as a JSON string (up to 32 KiB; larger ones keep only the hash, `receipt_dropped: too_large`) |
+
+Report sources and `analyze_page` answers carry a short `guard` summary (`status`, `allowed`, `findings`,
+`max_severity`, `input`). The WARC `conversion` record holds the cleaned text and the `response` record the raw bytes,
+so `verify_citation` and signed packages verify as before. `page_changes` and live `verify_citation` re-read a guarded
+source through the guard too, so like is compared with like. `research_status` shows `pagevet: { enabled, required,
+policy }`, never the URL.
+
+**To confirm:** the gateway expects PageVet's `/guard` answer as `{ allowed, text, findings[], removed?, receipt? }`.
+The exact field names of PageVet's HTTP response have not been checked against a running server yet; confirm them
+with one live call. The whole mapping is one function, `mapGuardResponse()` in `gateway/src/read/pagevet-guard.mjs`.
+
 ## Citation rules
 
 The synthesizer must copy each quote character for character: 20–300 characters, with no ellipses. The gateway

@@ -19,6 +19,32 @@ const arr = v => Array.isArray(v) ? v : [];
 const link = raw => { if (typeof raw !== 'string') return null; const l = unwrapGoogleUrl(raw); return l.kind === 'direct' || l.kind === 'decoded' ? cleanUrl(l.url) || l.url : null; };
 const ref = (r, i) => { const url = link(r?.link || r?.url); return url ? { index: i, title: str(r?.title), url, domain: hostOf(url), source: str(r?.source, 120) } : null; };
 
+// Shopping blocks (product cards) -> one record shape. price is the text as shown; extracted_price is the number when
+// the provider gives one (or it reads plainly from the text); url is the merchant's direct page only (Google product
+// pages and redirects are left null); sponsored is true only when the provider marks the card as paid. The ads list
+// stays a count, never records.
+const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
+export function priceNumber(text) {   // the first number written as 1,299.99 / 1299.99 / 89; other spellings -> null
+  const t = typeof text === 'string' ? text.match(/\d[\d.,]*/) : null;
+  const m = t && t[0].replace(/[.,]$/, '').match(/^(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?$/);
+  return m ? Number(m[1].replace(/,/g, '') + (m[2] || '')) : null;
+}
+const SPONSORED = /^(sponsored|ad|ads)$/i;
+function shoppingOf(lists, { reviewsKey = 'reviews' } = {}) {
+  const out = [], seen = new Set();
+  for (const p of lists.flatMap(arr)) {
+    const title = str(p?.title); if (!title) continue;
+    const source = str(p?.source || p?.seller || p?.merchant, 120), price = str(typeof p?.price === 'number' ? String(p.price) : p?.price, 40);
+    const k = `${title.toLowerCase()}|${(source || '').toLowerCase()}|${price || ''}`; if (seen.has(k)) continue; seen.add(k);
+    const reviews = num(p?.[reviewsKey]);
+    out.push({ position: out.length + 1, title, price, extracted_price: num(p?.extracted_price) ?? priceNumber(price), source, url: link(p?.link),
+      rating: num(p?.rating), reviews: reviews != null && Number.isInteger(reviews) ? reviews : null,
+      sponsored: p?.sponsored === true || p?.ad === true || SPONSORED.test(String(p?.tag || p?.badge || p?.label || '').trim()) });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 export const FEATURES = ['ai_overview', 'featured_snippet', 'people_also_ask', 'local_pack', 'knowledge_panel', 'top_stories', 'videos', 'shopping', 'discussions', 'ads', 'related_searches'];
 
 function empty(provider, coverage) {
@@ -58,7 +84,7 @@ export function featuresFromSerpApi(j) {
   const kg = j?.knowledge_graph; if (kg && (kg.title || kg.type)) { const url = link(kg.website || kg.source?.link); s.knowledge_panel = { title: str(kg.title), type: str(kg.type, 80), url, domain: url ? hostOf(url) : null }; }
   s.top_stories = arr(j?.top_stories).slice(0, 10).map(ref).filter(Boolean);
   s.videos = arr(j?.inline_videos || j?.video_results).slice(0, 10).map(ref).filter(Boolean);
-  s.shopping = arr(j?.shopping_results || j?.immersive_products || j?.inline_shopping_results).slice(0, 20).map(p => ({ title: str(p?.title), source: str(p?.source, 120), price: str(String(p?.price ?? p?.extracted_price ?? ''), 40) })).filter(p => p.title);
+  s.shopping = shoppingOf([j?.shopping_results, j?.inline_shopping_results, j?.immersive_products]);
   s.discussions = arr(j?.discussions_and_forums).slice(0, 10).map(ref).filter(Boolean);
   const ads = arr(j?.ads); const top = ads.filter(a => (a?.block_position || 'top') === 'top').length;
   s.ads = { top, bottom: ads.length - top, total: ads.length };
@@ -80,7 +106,7 @@ export function featuresFromSerper(j) {
   const kg = j?.knowledgeGraph; if (kg && (kg.title || kg.type)) { const url = link(kg.website || kg.descriptionLink); s.knowledge_panel = { title: str(kg.title), type: str(kg.type, 80), url, domain: url ? hostOf(url) : null }; }
   s.top_stories = arr(j?.topStories).slice(0, 10).map(ref).filter(Boolean);
   s.videos = arr(j?.videos).slice(0, 10).map(ref).filter(Boolean);
-  s.shopping = arr(j?.shopping).slice(0, 20).map(p => ({ title: str(p?.title), source: str(p?.source, 120), price: str(String(p?.price ?? ''), 40) })).filter(p => p.title);
+  s.shopping = shoppingOf([j?.shopping], { reviewsKey: 'ratingCount' });
   s.discussions = arr(j?.discussionsAndForums).slice(0, 10).map(ref).filter(Boolean);
   const ads = arr(j?.ads); s.ads = { top: ads.length, bottom: 0, total: ads.length };
   s.related_searches = arr(j?.relatedSearches).slice(0, 20).map(r => str(r?.query, 200)).filter(Boolean);
@@ -89,10 +115,15 @@ export function featuresFromSerper(j) {
 }
 
 // Browser route: the organic parser's left_out counts say which blocks were on the page, not what they contained.
-export function featuresFromLeftOut(leftOut = {}, results = []) {
-  const s = empty('browser', 'presence_only');
-  if (leftOut.ai_overview > 0) s.ai_overview = { references: [], cited_domains: [], text: null, citations: 'not_available_on_this_route' };
+export function featuresFromLeftOut(leftOut = {}, results = [], aiOverview = null) {
+  // The browser route parses the AI Overview's text and links from the page it read, when the page shows one.
+  const s = empty('browser', aiOverview ? 'browser_parsed' : 'presence_only');
+  if (aiOverview) {
+    const refs = arr(aiOverview.references).map((r, i) => ({ index: i, title: str(r.title), url: r.url, domain: hostOf(r.url), source: null })).filter(r => r.url).slice(0, 40);
+    s.ai_overview = { references: refs, cited_domains: [...new Set(refs.map(r => r.domain).filter(Boolean))], text: str(aiOverview.text, 8000), citations: refs.length ? 'listed' : 'none_shown' };
+  } else if (leftOut.ai_overview > 0) s.ai_overview = { references: [], cited_domains: [], text: null, citations: 'not_available_on_this_route' };
   if (leftOut.people_also_ask > 0) s.present.people_also_ask = true;
+  if (leftOut.shopping > 0) s.present.shopping = true;   // a Shopping/Products block was on the page (contents not read)
   if (leftOut.answer_block > 0) s.featured_snippet = { type: 'answer', url: null, domain: null, title: null, text: null };
   s.ads = { top: leftOut.ad || 0, bottom: 0, total: leftOut.ad || 0 };
   s.organic = results.slice(0, 20).map((r, i) => ({ rank: i + 1, url: r.url, domain: hostOf(r.url), title: str(r.title) }));

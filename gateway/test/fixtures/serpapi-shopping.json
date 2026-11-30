@@ -1,0 +1,20 @@
+{
+  "search_metadata": { "status": "Success" },
+  "search_parameters": { "engine": "google", "q": "gooseneck kettle" },
+  "ads": [ { "position": 1, "block_position": "top", "title": "Kettle sale", "link": "https://shop.example/sale" } ],
+  "shopping_results": [
+    { "position": 1, "title": "BrightKettle Pro 1L", "price": "$89.00", "extracted_price": 89, "link": "https://www.brightkettle.example/pro?utm_source=google&srsltid=abc", "product_link": "https://www.google.com/shopping/product/111", "source": "BrightKettle Store", "rating": 4.6, "reviews": 1280, "tag": "Sponsored" },
+    { "position": 2, "title": "SteamCo Pour 900", "price": "$1,249.99", "extracted_price": 1249.99, "product_link": "https://www.google.com/shopping/product/222", "source": "SteamCo", "rating": 4.2, "reviews": 312 }
+  ],
+  "inline_shopping_results": [
+    { "position": 1, "block_position": "right", "title": "Potline Slim Kettle", "price": "$54.95", "extracted_price": 54.95, "link": "https://www.google.com/url?q=https://potline.example/slim&sa=U", "source": "Potline", "rating": 4.0, "reviews": 77 },
+    { "position": 2, "title": "BrightKettle Pro 1L", "price": "$89.00", "extracted_price": 89, "link": "https://www.brightkettle.example/pro", "source": "BrightKettle Store" }
+  ],
+  "immersive_products": [
+    { "title": "Kettlehaus Mini", "source": "Kettlehaus", "price": "€39,90", "rating": "4.8", "reviews": 15.5, "serpapi_link": "https://serpapi.example/search.json?engine=google_immersive_product" },
+    { "title": "", "source": "Nobody" }
+  ],
+  "organic_results": [
+    { "position": 1, "title": "Best gooseneck kettles", "link": "https://reviews.example/kettles" }
+  ]
+}

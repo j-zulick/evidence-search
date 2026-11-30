@@ -3,13 +3,16 @@
 // whether it is available, and run(request) -> { status, items }. An engine that cannot honour the request is never
 // asked; it is listed in left_out with the reason. One engine failing never fails the search.
 import { captureTags, mergeRecords } from './record.mjs';
+import { refine, lensQuery } from './refine.mjs';
 
+const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
 const DEFAULT_SUPPORTS = Object.freeze({ devices: ['desktop'], sessions: ['signed_out'], location: false });
 
 export class SearchRegistry {
-  constructor({ providers = [], now = () => new Date() } = {}) {
+  // domainSignals(hosts) -> Map host -> { tracker_count, ... } (the SERP store's domainSignals), used by penalizeTrackers.
+  constructor({ providers = [], now = () => new Date(), smallWeb = null, domainSignals = null } = {}) {
     this.providers = new Map();
-    this.now = now;
+    this.now = now; this.smallWeb = smallWeb; this.domainSignals = domainSignals;
     for (const p of providers) this.add(p);
   }
   add(p) {
@@ -39,8 +42,9 @@ export class SearchRegistry {
       else if (tags.location && !p.supports.location) left_out[p.name] = 'location_not_supported';
       else runnable.push(p);
     }
+    const asked = req.lens ? { ...req, query: lensQuery(req.query, req.lens) } : req;
     const settled = await Promise.all(runnable.map(p => Promise.resolve()
-      .then(() => p.run(req, { signal, clientID, tags }))
+      .then(() => p.run(asked, { signal, clientID, tags }))
       .then(r => ({ p, r }), e => ({ p, r: { status: e?.code || 'engine_failed', items: [] } }))));
     // Every engine's outcome is kept, with one of the distinct states: results, zero_results (the engine
     // answered and found nothing), failed, or not_asked (in left_out with the reason). One engine's answer never speaks for another.
@@ -52,7 +56,25 @@ export class SearchRegistry {
         ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}), ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) };
     }
     const num = req.num || 10;
-    const results = mergeRecords(settled.map(x => ({ provider: x.p.name, items: Array.isArray(x.r?.items) ? x.r.items : [] })), { limit: num, tags });
+    const refining = Boolean(req.lens || req.rules || (req.listicles && req.listicles !== 'keep') || req.archive || req.penalizeTrackers || this.smallWeb?.size);
+    let results = mergeRecords(settled.map(x => ({ provider: x.p.name, items: Array.isArray(x.r?.items) ? x.r.items : [] })), { limit: refining ? num * 2 : num, tags });
+    let extra = {};
+    if (refining) {
+      let trackerCounts = null;
+      if (req.penalizeTrackers) {
+        try {
+          const rw = new Map((req.rules?.rewrite || []).map(x => [x.from_host, x.to_host]));   // look up rewritten hosts too
+          const hosts = results.map(x => hostOf(x.url)).filter(Boolean).flatMap(h => rw.has(h) ? [h, rw.get(h)] : [h]);
+          const signals = await this.domainSignals?.(hosts);
+          if (signals) trackerCounts = new Map([...signals].map(([d, v]) => [d, Number(v?.tracker_count) || 0]));
+        } catch { trackerCounts = null; }
+      }
+      const r = refine(results, { lens: req.lens, rules: req.rules, listicles: req.listicles || 'keep', smallWeb: this.smallWeb, archive: req.archive,
+        penalizeTrackers: req.penalizeTrackers || false, trackerCounts });
+      results = r.results.slice(0, num);
+      extra = { refined: r.removed, ...(req.listicles === 'group' ? { listicles: r.listicles.slice(0, 5) } : {}),
+        ...(req.penalizeTrackers ? { tracker_signals: trackerCounts ? 'store' : 'unavailable' } : {}) };
+    }
     const answered = Object.values(engines).filter(e => e.status === 'ok' || e.status === 'no_results').length;
     const status = !settled.length ? 'no_engines'
       : results.length ? (answered === settled.length && !Object.keys(left_out).length ? 'ok' : 'partial')
@@ -63,7 +85,7 @@ export class SearchRegistry {
     return {
       status, query: req.query, coverage,
       request: { engines: req.engines ?? 'free', device: tags.device, location: tags.location, language: tags.language, session: tags.session, num },
-      results, engines, left_out, fetched_at: tags.fetched_at,
+      results, ...extra, engines, left_out, fetched_at: tags.fetched_at,
     };
   }
 }

@@ -64,3 +64,28 @@ test('platform wiring: schema validation, blocked private pages, status and OAut
   assert.ok(toolSchemas.geo_report);
   p.close();
 });
+
+test('GEO report links tracked queries to their AI Overview audits (latest capture, fidelity, support rate, how to open)', async () => {
+  const { SerpStore } = await import('../src/search/store.mjs');
+  const store = new SerpStore({ file: ':memory:' });
+  const g = new GeoTracker({ root: mkdtempSync(join(tmpdir(), 'geo-aio-')), now: () => Date.parse('2026-11-26T10:00:00Z'), store });
+  const search = async () => r('brightkettle.example', 'steamco.example');
+  await g.run('c1', { set: { ...SET, track_pages: [] } }, { search, read: async () => ({ text: '' }) });
+  assert.doesNotMatch(g.report('c1', { name: 'kettles' }).content, /AI Overview audits/, 'no section without evaluations');
+  const save = (query, captured_at, summary) => {
+    const id = store.saveAiOverview('c1', { query, provider: 'browser', captured_at, text: 'Gooseneck kettles pour slowly and precisely.', references: [{ url: 'https://coffee.example/guide' }] });
+    store.saveEvaluation('c1', id, { method: 'split:sentences match:exact+overlap', claims: [], summary });
+  };
+  save('best gooseneck kettle', '2026-11-20T09:00:00.000Z', { claims: 4, citation_fidelity: 0.25, support_rate: 0.5 });
+  save('best gooseneck kettle', '2026-11-25T09:30:00.000Z', { claims: 3, citation_fidelity: 0.667, support_rate: 1 });
+  save('untracked query here', '2026-11-25T09:30:00.000Z', { claims: 2, citation_fidelity: 1, support_rate: 1 });
+  const other = store.saveAiOverview('c2', { query: 'quiet kettle for office', provider: 'browser', text: 'x', references: [] });
+  store.saveEvaluation('c2', other, { method: 'm', claims: [], summary: { claims: 1, citation_fidelity: 0, support_rate: 0 } });
+  const md = g.report('c1', { name: 'kettles' }).content;
+  assert.match(md, /## AI Overview audits/);
+  assert.match(md, /\| best gooseneck kettle \| 2026-11-25 09:30 \| 2 \| 3 \| 67% \| 100% \| `serp` action `audit_report`, query "best gooseneck kettle" \|/);
+  assert.doesNotMatch(md, /untracked query here/, 'only the set\'s queries');
+  assert.doesNotMatch(md, /\| quiet kettle for office \| 20/, 'another client\'s audits stay private');
+  assert.ok(md.indexOf('## AI Overview audits') < md.lastIndexOf('_Visibility:'));
+  store.close();
+});

@@ -17,6 +17,7 @@
   <nav class="tabs" aria-label="Mode">
     <a id="tab-search" class="tab" href="#search" aria-current="page">Search</a>
     <a id="tab-research" class="tab" href="#research">Research</a>
+    <a id="tab-audit" class="tab" href="#audit">AI Overview audit</a>
   </nav>
 
   <main>
@@ -157,6 +158,46 @@
       <h3>Sources</h3>
       <ol id="sources" class="sources"></ol>
       <p id="limitations" class="muted small"></p>
+    </section>
+    </div>
+
+    <div id="audit-view" hidden>
+    <section class="audit" aria-labelledby="audit-h">
+      <h1 id="audit-h">Audit an AI Overview</h1>
+      <p class="small muted">Captures Google's AI Overview for a query and checks every claim against the pages it cites, then against independent sources found without Google.</p>
+      <p id="audit-disabled" class="notice" role="status" hidden></p>
+      <form id="audit-form" novalidate>
+        <label for="audit-q">Query</label>
+        <div class="searchbar">
+          <input id="audit-q" name="query" type="search" minlength="2" maxlength="300" required autocomplete="off" spellcheck="false" placeholder="e.g. best gooseneck kettle">
+          <button type="button" id="audit-past-btn" class="ghost">Open past audits</button>
+          <button type="submit" id="audit-run-btn" class="primary">Run new audit</button>
+        </div>
+        <p class="small muted">A new audit reads pages and searches, so it counts as one search against your daily limit and can take a minute or two. Opening past audits is free.</p>
+        <p id="audit-error" class="error" role="alert" hidden></p>
+        <p id="audit-busy" class="small muted" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section id="audit-result" class="audit-result" hidden aria-labelledby="audit-result-h">
+      <h2 id="audit-result-h" tabindex="-1">Audit</h2>
+      <p id="audit-when" class="small muted"></p>
+      <ul id="audit-summary" class="stats"></ul>
+      <div class="table-wrap" role="region" aria-labelledby="audit-claims-cap" tabindex="0">
+        <table id="audit-claims" class="claims">
+          <caption id="audit-claims-cap">Claims in the AI Overview, with the verdict and the source that decided it</caption>
+          <thead><tr><th scope="col">Claim</th><th scope="col">Verdict</th><th scope="col">Deciding source</th><th scope="col">Quote</th></tr></thead>
+          <tbody id="audit-claims-body"></tbody>
+        </table>
+      </div>
+      <p id="audit-method" class="small muted"></p>
+      <p class="legend">Citation fidelity: claims supported by a page the overview cites, out of claims checked. Support rate also counts claims supported only by independent sources. Word overlap and NLI are signals: read any claim marked unsupported or contradicted before quoting this audit.</p>
+    </section>
+
+    <section id="audit-history" class="audit-history" hidden aria-labelledby="audit-history-h">
+      <h2 id="audit-history-h">Past audits</h2>
+      <p id="audit-history-note" class="small muted"></p>
+      <ol id="audit-history-list" class="history"></ol>
     </section>
     </div>
   </main>
