@@ -6,8 +6,10 @@
 #      SERPVET_OPENROUTER_API_KEY. Secret variables are write-only in the UI and are never stored in this file.
 #   2. Stacks > New Stack on your server: point it at this file in your fork (Git) or paste it (UI Defined).
 #   3. Stack > Environment (the first two are required; the rest have defaults or switch a feature off when empty):
-#        SEARXNG_SECRET=[[SERPVET_SEARXNG_SECRET]]
-#        OPENROUTER_API_KEY=[[SERPVET_OPENROUTER_API_KEY]]
+#        SEARXNG_SECRET         set to the secret variable SERPVET_SEARXNG_SECRET (its name in double square brackets)
+#        OPENROUTER_API_KEY     set to the secret variable SERPVET_OPENROUTER_API_KEY, the same way
+#      Komodo fills double-square-bracket names anywhere in a stack file, comments included, so this file never
+#      contains one: secrets go only in the Environment.
 #        SERPVET_SECRETS_DIR=/srv/serpvet/secrets       clients.json (required), provider.env and crawl.token (optional)
 #        SERPVET_APP_SECRETS_DIR=/srv/serpvet/app        app.token for the web app
 #        SERPVET_SEED_STATE_DIR=/srv/serpvet/seed        state copied into the gateway volume once, on first start
@@ -41,7 +43,7 @@ services:
 
   gateway:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-gateway:0.8.1
+    image: ghcr.io/j-zulick/serpvet-gateway:0.8.2
     # provider.env holds optional provider keys (one NAME=value per line); it may be absent.
     command: ["node", "--env-file-if-exists=/run/secrets/provider.env", "src/server.mjs"]
     environment:
@@ -102,14 +104,14 @@ services:
 
   camoufox-reader:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.8.1
+    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.8.2
     read_only: false            # the browser needs a writable profile directory
     shm_size: 512m
     mem_limit: 1500m
 
   app:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-app:0.8.1
+    image: ghcr.io/j-zulick/serpvet-app:0.8.2
     environment:
       PORT: "8792"
       GATEWAY_URL: http://gateway:8788
