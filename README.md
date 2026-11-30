@@ -21,7 +21,9 @@
   `verify` re-checks the quote against the saved and live page, even weeks later.
 - **For other projects:** one token per project, nine tools over MCP or HTTP, and a Tavily-compatible `/search`
   ([docs/QUICKSTART.md](docs/QUICKSTART.md)).
-- **Free by default:** SearXNG, a private browser route for Google, a local model. SERP API keys and paid models are
+- **Free by default:** SearXNG, a private browser route for Google, a local model, and optionally your own
+  [YaCy](docs/SEARCH.md#your-own-index-yacy) index (a search engine you run yourself, with its own crawler, not a
+  front end for Google or Bing). SERP API keys and paid models are
   optional.
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)

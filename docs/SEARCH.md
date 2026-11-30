@@ -114,6 +114,21 @@ Keyword lists for tracked sets come in through `track` with `action: "keywords"`
 Ahrefs and Semrush exports. Metrics the file has are kept (volume, difficulty, CPC, parent topic, traffic potential,
 intent); missing ones stay empty, and the queries to run are deduplicated.
 
+## Your own index: YaCy
+
+[YaCy](https://yacy.net) is a search engine you run yourself, with its own crawler and its own index. It is not a
+front end for Google or Bing, so its results are an independent source: a page it finds counts as one more index that
+agrees, not as a copy of another engine's ranking.
+
+It is optional and off by default. To add it:
+
+1. Run a YaCy instance on a private network and keep it private (Robinson mode, index sharing off).
+2. In `deploy/searxng/settings.yml`, set the `yacy` engine's `base_url` to that instance and `disabled: false`.
+3. Add `yacy` to `RESEARCH_ENGINES` in `deploy/.env`, then restart SearXNG and the gateway.
+
+`search_mode: local` asks only your index. Its results depend on what it has crawled: seed it with sites you care
+about, for example a list of small independent sites, and expect few results until the index fills.
+
 ## Kagi (optional, paid)
 
 With `RESEARCH_KAGI_API_KEY_FILE` (preferred) or `RESEARCH_KAGI_API_KEY` set, Kagi's Search API (v1, `POST

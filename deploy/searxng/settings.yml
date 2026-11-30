@@ -2,7 +2,7 @@
 # which engines are enabled and what each supports. The secret comes from SEARXNG_SECRET (see deploy/.env).
 use_default_settings:
   engines:
-    keep_only: [brave, bing, duckduckgo, google, wikipedia, arxiv, semantic scholar]
+    keep_only: [brave, bing, duckduckgo, google, yacy, wikipedia, arxiv, semantic scholar]
 general:
   instance_name: evidence-search
 search:
@@ -20,3 +20,7 @@ engines:
     disabled: true        # challenged from datacenter IPs; the gateway uses the browser route instead
   - name: google
     disabled: true        # same; see google_search / RESEARCH_BROWSER_ROUTING
+  - name: yacy
+    disabled: true        # optional: your own YaCy index (docs/SEARCH.md#your-own-index-yacy)
+    base_url: http://yacy:8090
+    search_mode: local    # only your index, not the YaCy peer network

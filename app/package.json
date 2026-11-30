@@ -1,6 +1,6 @@
 {
   "name": "evidence-search-app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Web UI for Evidence Search: live research progress, exact-quote citations and one-click live re-verification.",
   "license": "Apache-2.0",
   "type": "module",

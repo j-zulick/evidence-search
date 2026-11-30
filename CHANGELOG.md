@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
 ### Added
 - **Signed in with personalisation off** (`session: signed_in_unpersonalized`): the dedicated account's results with
   Google's personalisation switched off for that search, saved and compared apart from `signed_in` and `signed_out`.
@@ -31,8 +33,10 @@ All notable changes to this project are documented here. The format follows
 - **PageVet guard:** with `RESEARCH_PAGEVET_URL` set, every page a model reads (research synthesis, live re-checks,
   `analyze_page`, `ask_saved_page`, the audit's scorer and judge) is cleaned by PageVet first; blocked pages stay out of
   the model's context, and each capture keeps the guard record and receipt.
+- **Optional YaCy engine:** point SearXNG at your own YaCy index, a search engine you run yourself with its own crawler
+  (not a front end for Google or Bing), as one more independent source ([docs/SEARCH.md](docs/SEARCH.md#your-own-index-yacy)).
 
-## [0.1.0] - 2026-11-26
+## [0.1.0] - 2026-11-30
 
 First public release.
 
