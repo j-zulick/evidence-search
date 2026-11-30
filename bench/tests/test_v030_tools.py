@@ -21,6 +21,7 @@ class FakeLangfuse(BaseHTTPRequestHandler):
     scores = {}
     auth_seen = []
     refuse_traces = False
+    v3 = False
 
     def log_message(self, *a):
         pass
@@ -50,7 +51,15 @@ class FakeLangfuse(BaseHTTPRequestHandler):
         self._send(207, {"successes": ok, "errors": errors})
 
     def do_GET(self):
+        if self.path.startswith("/api/public/v3/scores"):
+            from urllib.parse import urlsplit, parse_qs
+            want = set(parse_qs(urlsplit(self.path).query).get("id", [""])[0].split(","))
+            if not FakeLangfuse.v3:
+                return self._send(404, {"message": "not found"})
+            return self._send(200, {"data": [v for k, v in FakeLangfuse.scores.items() if k in want], "meta": {"limit": 100}})
         if self.path.startswith("/api/public/scores/"):
+            if FakeLangfuse.v3:   # Langfuse v4: the old reads are gone
+                return self._send(410, {"message": "gone"})
             sid = self.path.rsplit("/", 1)[-1]
             return self._send(200, FakeLangfuse.scores[sid]) if sid in FakeLangfuse.scores else self._send(404, {"message": "not found"})
         trace_id = self.path.rsplit("/", 1)[-1]
@@ -83,7 +92,7 @@ class LangfuseScores(unittest.TestCase):
         self.assertIn("LANGFUSE_PUBLIC_KEY", str(e.exception))
 
     def test_trace_event_refused_scores_still_sent_and_read_back(self):
-        FakeLangfuse.store, FakeLangfuse.scores, FakeLangfuse.auth_seen, FakeLangfuse.refuse_traces = {}, {}, [], True
+        FakeLangfuse.store, FakeLangfuse.scores, FakeLangfuse.auth_seen, FakeLangfuse.refuse_traces, FakeLangfuse.v3 = {}, {}, [], True, True
         srv = HTTPServer(("127.0.0.1", 0), FakeLangfuse)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
@@ -93,7 +102,7 @@ class LangfuseScores(unittest.TestCase):
             self.assertEqual((out["status"], out["traces"], out["trace_create"]), ("sent", 0, "refused (HTTP 410)"))
             self.assertEqual(lf.verify(recs, env=env, tries=1, wait=0)["status"], "verified")
         finally:
-            FakeLangfuse.refuse_traces = False
+            FakeLangfuse.refuse_traces = FakeLangfuse.v3 = False
             srv.shutdown()
 
     def test_push_and_read_back(self):

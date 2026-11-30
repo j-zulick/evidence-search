@@ -104,7 +104,13 @@ def verify(records: list[dict], env=os.environ, tries=6, wait=5.0) -> dict:
     for trace_id, metrics in want.items():
         got = {}
         for attempt in range(tries):  # ingestion is asynchronous: give it a few seconds
-            # each score by its own id first (works without a trace), then the trace's score list
+            # Scores API v3 (Langfuse v4; the v1/v2 reads answer 410 there), by the scores' own ids; then the older reads
+            want_ids = {ids[(trace_id, m)]: m for m in metrics}
+            status, body = _request("GET", f"{host}/api/public/v3/scores?id={','.join(want_ids)}&limit=100", headers)
+            if status == 200 and isinstance(body, dict):
+                for row in body.get("data") or []:
+                    if want_ids.get(row.get("id")) == row.get("name"):
+                        got[row["name"]] = row.get("value")
             for m in metrics:
                 if m in got:
                     continue
