@@ -17,13 +17,18 @@ question with exact-quote citations. Main findings:
   set, not one to assume.
 - **The page types follow the search intent.** Transactional queries were mostly marketplace pages (Autotrader,
   CarGurus, Cars.com, Capital One) plus one dealer. The model-year comparison and the "what does FX4
-  include" query were mostly forums and Facebook groups. The recall query showed a car magazine and forums on
+  include" query were mostly forums and Facebook pages. The recall query showed a car magazine and forums on
   desktop, and ford.com on mobile and tablet.
-- **The open engines localise as well.** Bing's answers to the Sarasota queries were listing pages for Apopka, FL
-  (central Florida). The research job below inherited that, which is why its only local listing is in the Orlando
-  area.
-- **No AI Overview appeared** on any of the 16 feature looks (desktop and mobile). That is one look per query on the
-  free route. AI Overviews vary between looks, so this is not a rate.
+- **The open engines weren't usable from the server that night.** Bing, through SearXNG, answered every query with
+  pages matching only one or two of its words, and shared no page with Google on any query:
+  - dictionary pages for "does" on the FX4 question;
+  - "events of 2021" pages for the queries with years;
+  - listing pages for Apopka, FL for "used … for sale … fl".
+
+  Brave answered "too many requests" and DuckDuckGo a CAPTCHA. The research job's year-trivia and Apopka pages came
+  from there. The next release no longer reads a page whose title shares no word with the query.
+- **No AI Overview appeared** on any of the 16 feature looks (desktop and mobile, a presence check on the free
+  route). That is one look per query. AI Overviews vary between looks, so this is not a rate.
 
 Data: [`study.md`](study.md) (the runner's report). Queries: [`queries.txt`](queries.txt). Pages are reported by
 domain only, so listing titles, prices and vehicle details are not republished here.
@@ -60,11 +65,11 @@ What an SEO reads in this grid:
   mobile page on 7 of these 8 queries.
 - **Local intent changes the type of page.** Naming the city ("sarasota fl") puts a local dealer in the top results.
   "near me" without a location hands the page to national marketplaces.
-- **Forums and Facebook groups answer the research-stage queries.** For a dealer, that is the content gap: the
+- **Forums and Facebook pages answer the research-stage queries.** For a dealer, that is the content gap: the
   questions buyers ask before they shop ("2021 vs 2022 vs 2023", "what does FX4 include", "price") are answered by
   communities, not by dealer or manufacturer pages.
 - **On the price and recall queries, the few mobile results were brand sites** (kbb.com, carmax.com, ford.com), where
-  desktop showed Facebook groups, Reddit and forums.
+  desktop showed Facebook pages, Reddit and forums.
 
 ## The research job: question, sources, citations, one failed read
 

@@ -50,7 +50,7 @@ Running the system for real surfaced problems that unit tests didn't:
 | Live re-check of every citation in a saved report | 15 / 15 still present on the live page |
 | SSRF suite against the live stack | 50 attack cases, 0 content leaks, 0 blind hits |
 | Backup and restore drill (encrypted, isolated, network-less) | Passes; a restored gateway serves a saved passage |
-| Tests | 570 gateway, 21 app server, browser checks incl. WCAG 2.1 AA, 26 address policy, 13 device and session |
+| Tests | 571 gateway, 21 app server, browser checks incl. WCAG 2.1 AA, 26 address policy, 13 device and session |
 | Running cost | Small droplets; $0 per search; the model is optional and switchable (`MODEL_MODE`) |
 
 ## What's next

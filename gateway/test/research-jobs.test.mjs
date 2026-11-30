@@ -221,3 +221,25 @@ test('output contract: secret-like keys refused; draft parser tolerates think ta
   assert.deepEqual(v.rejected_citations.map(r => r.reason), ['unknown_source', 'quote_too_short']); assert.equal(v.findings.length, 0);
   assert.equal(buildEvidence({ sourceId: 'S2', requestedUrl: 'u', page: { status: 'blocked_url' }, capturedAt: 't', maxChars: 1 }).coverage, 'blocked');
 });
+
+test('pages whose title shares no word with the query are not read; the skip is recorded', async () => {
+  // Synthetic version of a live answer (30 Nov): an engine answered a five-word question with dictionary pages for one word.
+  const reads = [];
+  const call = async (client, tool, args) => {
+    if (tool === 'plan_research') return { status: 'ok', planner: 'local', queries: ['what does the fx4 package include'], limitations: [] };
+    if (tool === 'research_search') return { status: 'ok', results: [
+      { url: 'https://dictionary.example/does', title: 'DOES Definition & Meaning - Dictionary', engines: ['bing'] },
+      { url: 'https://trucks.example.com/fx4-package', title: 'FX4 package: what it includes', engines: ['bing'] },
+      { url: 'https://short.example/x', title: 'T1', engines: ['bing'] }] };
+    if (tool === 'read_page') { reads.push(args.url); return { status: 'ok', final_url: args.url, title: 'P', text: PAGE(reads.length), coverage: { truncated: false }, content_hash: 'h' + reads.length, next_char: null, limitations: [] }; }
+    return { status: 'unknown_tool', error: true };
+  };
+  const jobs = createResearchJobs({ env: {}, call, stateDir: tmp() });
+  const s = await jobs.handle('c1', 'research_start', jobSchemas.research_start.parse({ objective: 'What does the FX4 package include?' }));
+  const j = await jobs.wait(s.job_id);
+  assert.deepEqual(reads.sort(), ['https://short.example/x', 'https://trucks.example.com/fx4-package'], 'a one-word title proves nothing, so it is still read');
+  assert.ok(j.warnings.includes('skipped_off_topic:1'));
+  const ev = await jobs.handle('c1', 'research_progress', { job_id: s.job_id });
+  assert.ok(JSON.stringify(ev.events || []).includes('no_query_word_in_title_or_address') && JSON.stringify(ev.events).includes('https://dictionary.example/does'));
+  jobs.close();
+});
