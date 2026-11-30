@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-30
+
+### Fixed
+
+- **A job that stopped with an error sent no alert.** `bench/ops_jobs.py` now catches the error, POSTs it to
+  `ALERT_WEBHOOK` (status `error`) and exits 1, so a scheduler marks the run as failed. A gateway that is down or a
+  missing input no longer passes silently.
+
+### Changed
+
+- Every alert from `bench/ops_jobs.py` carries the same fields: `source`, `job`, `status` (`changed`, `failing` or
+  `error`), `summary` (one line, usable as an email subject), `at` (UTC time) and `out` (the run directory), plus the
+  job's details. The earlier fields are unchanged.
+- The `serpvet-ops` stack's `REF` can be a release tag (`v0.9.1`) or a commit as well as a branch, so a scheduled job
+  can be pinned to the version that is deployed. `QFILE` can be relative to the repository root
+  (`docs/examples/...`), so it no longer depends on `REF`.
+
 ## [0.9.0] - 2026-11-30
 
 ### Added

@@ -98,6 +98,9 @@ class OpsJobsTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn('"top10_overlap": 0.333', p.stdout)
         self.assertEqual(Fake.hooks[-1]["job"], "drift")
+        self.assertEqual(Fake.hooks[-1]["status"], "changed")
+        self.assertEqual(Fake.hooks[-1]["summary"], "SerpVet drift: 1 of 1 queries changed")
+        self.assertTrue(Fake.hooks[-1]["out"].startswith(self.d) and Fake.hooks[-1]["at"].endswith("Z"))
         self.assertEqual(Fake.hooks[-1]["changed"][0]["came"], ["z.example/9"])
         p = self.run_job(JOB="engines", ENGINES="bing,brave", GAP="0", ALERT_WEBHOOK=hook)
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -106,6 +109,21 @@ class OpsJobsTest(unittest.TestCase):
         p = self.run_job(JOB="engines", ENGINES="bing", GAP="0")
         self.assertIn('"alert": "nothing_to_send"', p.stdout)
         self.assertEqual(len(Fake.hooks), n, "no webhook set and nothing failing: nothing sent")
+
+    def test_a_job_error_alerts_and_exits_1(self):
+        hook = "http://127.0.0.1:%d/hook" % self.srv.server_port
+        p = self.run_job(JOB="peek", PEEK=os.path.join(self.d, "missing.json"), ALERT_WEBHOOK=hook)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn('"status": "error"', p.stdout)
+        self.assertEqual(Fake.hooks[-1]["status"], "error")
+        self.assertEqual(Fake.hooks[-1]["job"], "peek")
+        self.assertIn("FileNotFoundError", Fake.hooks[-1]["error"])
+        self.assertNotIn("synthetic-token", json.dumps(Fake.hooks[-1]))
+        n = len(Fake.hooks)
+        p = self.run_job(JOB="peek", PEEK=os.path.join(self.d, "missing.json"))
+        self.assertEqual(p.returncode, 1)
+        self.assertIn('"alert": "not_configured"', p.stdout)
+        self.assertEqual(len(Fake.hooks), n)
 
 
 if __name__ == "__main__":
