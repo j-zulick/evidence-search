@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Added
+
+- **Primary-source searches in research jobs.** A question about vehicle recalls, fuel economy or a drug also
+  searches the official site that publishes them (nhtsa.gov, fueleconomy.gov, fda.gov). When the first round finds
+  only home or navigation pages of the organisation named in the question, its own site is searched once for the
+  specific page. Each search is recorded as a `primary_site_search` event. Found live: four runs of the F-150
+  question never reached a Ford spec page or an NHTSA recall page.
+
+### Changed
+
+- The F-150 example now leads with the 0.5.1 research run (four cited findings, two recalls) and shows all four live
+  runs of the same question with what each release fixed.
+
 ## [0.5.1] - 2026-11-30
 
 ### Fixed

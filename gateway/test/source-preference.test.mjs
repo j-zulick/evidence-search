@@ -115,3 +115,50 @@ test('reading order: names and model codes in the query weigh double, so generic
   const out = orderCandidates([generic, maker, compare, local], 'Buying a used Ford F-150 Lariat FX4 in Sarasota');
   assert.deepEqual(out.map(x => x.url), [compare.url, local.url, generic.url, maker.url]);
 });
+
+test('primary-source searches: official site by topic, the named organisation\'s own site, registrable domains', async () => {
+  const { topicSiteQueries, brandSiteQueries, registrableDomain } = await import('../src/research-jobs/source-type.mjs');
+  const obj = 'Buying a used 2021-2023 Ford F-150 Lariat: what changed between the model years, and which recalls apply?';
+  // reuses the planner's recall query, without the regulator's name
+  assert.deepEqual(topicSiteQueries(obj, ['2021-2023 Ford F-150 recalls NHTSA', 'F-150 model year changes']), ['site:nhtsa.gov 2021-2023 Ford F-150 recalls']);
+  // no recall query planned: built from the names in the question
+  assert.deepEqual(topicSiteQueries(obj, ['F-150 model year changes']), ['site:nhtsa.gov Ford F-150 Lariat recalls']);
+  assert.deepEqual(topicSiteQueries('Which recalls did the toy maker announce?', ['toy recalls']), [], 'not a vehicle question');
+  assert.deepEqual(topicSiteQueries(obj, ['site:nhtsa.gov F-150 recalls']), [], 'already planned');
+  assert.equal(registrableDomain('corporate.ford.com'), 'ford.com');
+  assert.equal(registrableDomain('www.shop.example.co.uk'), 'example.co.uk');
+  const c = (url, title, query) => ({ url, discovery: { query, title, rank: 1 } });
+  const q = 'Ford F-150 Lariat FX4 package standard equipment';
+  // only home and navigation pages from the named organisation: search its site
+  assert.deepEqual(brandSiteQueries([c('https://corporate.ford.com/homepage/', 'Ford Motor Company Official Site', q), c('https://www.ford.com/buy/', 'Buy a New Ford Vehicle', q)], obj, [q]),
+    ['site:ford.com Ford F-150 Lariat FX4 package standard equipment']);
+  // a good page from that site was already found: nothing to add
+  assert.deepEqual(brandSiteQueries([c('https://www.ford.com/trucks/f150/lariat-fx4/', 'Ford F-150 Lariat FX4 package standard equipment', q)], obj, [q]), []);
+  // pages from sites not named in the question never trigger it
+  assert.deepEqual(brandSiteQueries([c('https://cars.example.com/', 'Used cars', q)], obj, [q]), []);
+});
+
+test('research job runs the primary-source searches and records them', async () => {
+  const { createResearchJobs, jobSchemas } = await import('../src/research-jobs/jobs.mjs');
+  const { mkdtempSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const searched = [];
+  const call = async (client, tool, args) => {
+    if (tool === 'plan_research') return { status: 'ok', planner: 'local', queries: ['Acme Roadster X5 trim equipment'], limitations: [] };
+    if (tool === 'research_search') {
+      searched.push(args.query);
+      if (args.query.startsWith('site:acme.com')) return { status: 'ok', results: [{ url: 'https://www.acme.com/roadster-x5/specs', title: 'Acme Roadster X5 trim equipment and specs' }] };
+      if (args.query.startsWith('site:nhtsa.gov')) return { status: 'ok', results: [{ url: 'https://www.nhtsa.gov/vehicle/2022/acme/roadster-x5', title: 'Acme Roadster X5 recalls' }] };
+      return { status: 'ok', results: [{ url: 'https://corporate.acme.com/', title: 'Acme Motor Company home' }, { url: 'https://guides.example.org/acme-roadster-x5-trim-equipment', title: 'Acme Roadster X5 trim equipment guide' }] };
+    }
+    if (tool === 'read_page') return { status: 'ok', final_url: args.url, title: 'P', text: 'Synthetic page text about the roadster. '.repeat(30), coverage: { truncated: false }, content_hash: 'h' + args.url.length, next_char: null, limitations: [] };
+    return { status: 'unknown_tool', error: true };
+  };
+  const jobs = createResearchJobs({ env: { RESEARCH_WARC: 'off' }, call, stateDir: mkdtempSync(join(tmpdir(), 'prim-')) });
+  const s = await jobs.handle('c1', 'research_start', jobSchemas.research_start.parse({ objective: 'What equipment does the Acme Roadster X5 trim include, and which recalls apply to these vehicles?', depth: 1 }));
+  await jobs.wait(s.job_id);
+  assert.deepEqual(searched, ['Acme Roadster X5 trim equipment', 'site:nhtsa.gov Acme Roadster X5 recalls', 'site:acme.com Acme Roadster X5 trim equipment']);
+  const ev = await jobs.handle('c1', 'research_progress', { job_id: s.job_id });
+  const kinds = (ev.events || []).map(e => e.data ?? e.payload ?? e.detail ?? e).filter(d => d && d.kind).map(d => d.kind);
+  assert.deepEqual(kinds, ['official_site_for_topic', 'named_organisation']);
+  jobs.close();
+});
