@@ -126,7 +126,10 @@ test('body size limit 16 KiB', async () => { const r = await req('/v1/call', { t
 test('a results-page import may send up to 1 MiB; nothing else may exceed 16 KiB', async () => {
   const imp = n => req('/v1/call', { token: T.full, body: { tool: 'serp', arguments: { action: 'import', query: 'q', html_gz_b64: 'A'.repeat(n) } } });
   assert.notEqual((await imp(20000)).code, 413, 'a 20 KB import passes the size check');
-  assert.equal((await imp(1_100_000)).code, 413);
+  const big = await fetch(base + '/v1/call', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + T.full }, body: JSON.stringify({ tool: 'serp', arguments: { action: 'import', query: 'q', html_gz_b64: 'A'.repeat(1_100_000) } }) });
+  assert.equal(big.status, 413);
+  assert.equal(big.headers.get('connection'), 'close', 'an unread body never leaves a reusable connection behind');
+  await big.text();
   const disguised = await req('/v1/call', { token: T.full, body: { tool: 'research_search', arguments: { action: 'import', query: 'x'.repeat(20000) } } });
   assert.equal(disguised.code, 413, 'action=import on another tool does not lift the cap');
 });
