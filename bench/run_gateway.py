@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run benchmark questions through an SerpVet gateway (research jobs) and save one JSON per question.
+"""Run benchmark questions through a SerpVet gateway (research jobs) and save one JSON per question.
 
     python3 bench/run_gateway.py --gateway http://127.0.0.1:8788 --token-file secrets/http-client.token \
         --questions bench/questions.jsonl --out runs/run1 [--ids A1,B1] [--repeat 1] [--pause 25]

@@ -21,3 +21,30 @@ mitmdump -s fault_addon.py --set bench_profile=hostile --set bench_seed=7 --set 
 
 The regex keys are a reproducible floor, not the whole judgment. Completeness and support are also graded by an LLM
 judge and by hand on a sample of claims. Results, losses included, go in `docs/EVALS.md`.
+
+## Comparison case (device x session grid)
+
+`comparison_case.py` asks the gateway's `serp` tool to capture one query under every device (desktop, mobile,
+tablet) and session (signed out, signed in, signed in with personalisation off), and writes `case.md` and `case.json`.
+Each of the nine cells is marked **observed** (the search ran and was saved, with the engines that answered) or
+**not observed** with the gateway's reason, for example `session_not_supported` while signed-in capture is off.
+No cell is filled in from another. It also counts how many top pages each pair of observed cells shares.
+
+```bash
+python3 bench/comparison_case.py --gateway http://127.0.0.1:8788 --token-file secrets/http-client.token \
+  --query "best trail running shoes" --location "Pittsburgh, PA" --out runs/compare-trail
+```
+
+## Scores in Langfuse
+
+`langfuse_scores.py` turns `scorer.py`'s `scores.json` into Langfuse scores. It always writes the exact payload to
+`langfuse-scores.jsonl` first; with `--push` it sends one trace per system with its numeric metrics, reads every trace
+back and writes `langfuse-verify.json`, where each score is `ok` only if Langfuse returns the same value. Keys come
+from `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` and are never printed. Only aggregate
+numbers are sent: no answers, claims, URLs or quotes.
+
+```bash
+python3 bench/scorer.py --questions bench/questions.jsonl --results runs/run1/results.jsonl > runs/run1/scores.json
+python3 bench/langfuse_scores.py --scores runs/run1/scores.json --run run1 --out runs/run1           # local file only
+python3 bench/langfuse_scores.py --scores runs/run1/scores.json --run run1 --out runs/run1 --push    # send and read back
+```

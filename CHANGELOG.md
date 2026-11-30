@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Comparison case runner** (`bench/comparison_case.py`): one query captured under every device and session; each of
+  the nine cells is marked observed or not observed with the gateway's reason, never filled in from another cell.
+- **Scores in Langfuse** (`bench/langfuse_scores.py`): benchmark scores written to a local file first, then sent to
+  Langfuse and read back to confirm each value; aggregate numbers only.
+
 ### Fixed
 
 - SearXNG now loads its Wikipedia engine: `deploy/searxng/settings.yml` sets `general.contact_url`, which current
