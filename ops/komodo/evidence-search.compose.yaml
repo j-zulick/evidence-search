@@ -23,13 +23,25 @@ services:
     build: { context: "https://github.com/j-zulick/evidence-search.git#v0.1.0:gateway" }
     # The live gateway reads provider.env with node --env-file; the same file is mounted read-only here.
     command: ["node", "--env-file=/run/secrets/provider.env", "src/server.mjs"]
-    environment:
+    environment:   # same settings as the live gateway (read from it, names and non-secret values only)
+      PORT: "8788"
+      RESEARCH_BIND: 0.0.0.0
+      RESEARCH_DEPLOYMENT: server
       RESEARCH_STATE_DIR: /state
       RESEARCH_CLIENTS_FILE: /run/secrets/clients.json
       SEARXNG_URL: http://searxng:8080
+      RESEARCH_ENGINES: brave,bing,duckduckgo,google
+      RESEARCH_BROWSER_ROUTING: "on"
+      RESEARCH_ROUTING_ENABLED: "true"
+      RESEARCH_INDEPENDENT_ENABLED: "true"
+      RESEARCH_HTML_ENABLED: "false"
+      RESEARCH_SYNTHESIS_REASONING_EFFORT: low
       RESEARCH_CAMOUFOX_ENABLED: "true"
       RESEARCH_CAMOUFOX_URL: http://camoufox-reader:8790
-      RESEARCH_ALLOWED_HOSTS: localhost,127.0.0.1,gateway
+      CRAWLEE_URL: http://172.17.0.1:8794
+      CRAWLEE_TOKEN_FILE: /run/secrets/crawl.token
+      RESEARCH_SUPPORT_NLI_URL: http://172.17.0.1:8795
+      RESEARCH_ALLOWED_HOSTS: localhost,127.0.0.1,gateway,searxng.josephzulick.com
     volumes:
       - /home/joe/research-platform/secrets/provider.env:/run/secrets/provider.env:ro
       - /home/joe/research-platform/secrets/clients.json:/run/secrets/clients.json:ro
@@ -65,13 +77,12 @@ services:
     image: evidence-search-app:0.1.0
     build: { context: "https://github.com/j-zulick/evidence-search.git#v0.1.0:app" }
     environment:
+      PORT: "8792"
       GATEWAY_URL: http://gateway:8788
       GATEWAY_TOKEN_FILE: /run/secrets/app.token
       BIND: 0.0.0.0
     volumes:
-      # CONFIRM (Hermes, from its container inspect): the live research-app's token file and that clients.json
-      # has its client with the job tools plus "search". If not, add a "web-app" client (scripts/setup.sh shape).
-      - /home/joe/research-platform/secrets/app.token:/run/secrets/app.token:ro
+      - /home/joe/research-app/secrets/app.token:/run/secrets/app.token:ro   # the live research-app's token
     ports: ["127.0.0.1:18792:8792"]   # side by side; becomes the live app port at the switch
     mem_limit: 256m
     depends_on: [gateway]
