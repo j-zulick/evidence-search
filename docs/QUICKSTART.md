@@ -19,7 +19,7 @@ Add `--per-day N` for a daily limit. `GET /v1/usage` shows a client its own usag
 |---|---|---|
 | `search` | Search Google and the open web together (or either one). Links only: no AI Overview, no ads. | `query`, `sources`, `site`, `time_range`; `engines`, `device`, `location`, `session` for one record per page with capture tags |
 | `serp` | Capture and compare Google results pages by device and session; read SERP features | `query`, `action` (`capture`, `compare`, `history`, `features`), `devices`, `sessions`, `location` |
-| `read` | Get the clean text of a page, PDF or image (saved as evidence) | `url`, `max_chars`, `start_char` |
+| `read` | Get the clean text of a page, PDF or image (saved as evidence), with the final address and each redirect step (`redirects`: address, status, where it pointed) | `url`, `max_chars`, `start_char` |
 | `research` | Get an answer where every claim quotes a saved page | `question`, `depth` (1-3), `wait_seconds`; call again with `job_id` |
 | `export` | Download a finished answer | `job_id`, `format` (`markdown`, `json`, `docx`, `package`) |
 | `verify` | Check a quote is still on the saved and live page, and supports the claim | `job_id`, `source_id`, `quote`, `claim` |
