@@ -143,7 +143,7 @@ export function topicSiteQueries(objective = '', planned = []) {
   const out = [];
   for (const t of TOPIC_SITES) {
     if (out.length >= MAX_TOPIC || !t.when(objective)) continue;
-    if (planned.some(q => new RegExp('\\bsite:' + t.site.replace(/\./g, '\\.'), 'i').test(q))) continue;
+    if (planned.some(q => String(q).toLowerCase().split(/\s+/).includes(`site:${t.site}`))) continue;
     const reuse = planned.map(bare).find(q => t.word.test(q));
     const q = reuse || [namePhrase(objective), t.add].filter(Boolean).join(' ');
     if (q) out.push(`site:${t.site} ${q.replace(/\b(nhtsa|fda|epa)\b/gi, '').replace(/\s+/g, ' ').trim()}`.slice(0, 200));
