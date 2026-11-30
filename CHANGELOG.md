@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-11-30
+
+### Fixed
+
+- **DuckDuckGo's browser route answered "no results" for a page it did not recognise.** On the live server every
+  DuckDuckGo search came back empty, while the same search in an ordinary browser matched all ten results, so the
+  server was being shown another page. The renderer now reports a page with no results and no "no results" message as
+  `unrecognised_page`, with its title, its `data-testid` markers and whether its text reads like a bot challenge
+  (never the page text). The gateway treats challenge wording as a challenge (blocked, then cooled down) and anything
+  else as `unrecognised_page`; both reasons reach the engine's entry and `JOB=engines`.
+
 ## [0.10.0] - 2026-11-30
 
 ### Added

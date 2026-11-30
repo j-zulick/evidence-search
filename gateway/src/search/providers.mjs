@@ -52,7 +52,8 @@ export function createProviders({ searchService = null, google = null, ddg = nul
       if (req.time_range) return { status: 'time_range_not_supported', items: [] };
       if ((req.page || 1) > 1) return { status: 'page_not_supported', items: [] };
       const r = await ddg.search({ query: String(req.query).slice(0, 300), num: Math.min(10, req.num || 10), region: ddgRegion(req.language) }, { signal });
-      return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [], ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}) };
+      return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [], ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}),
+        ...(r?.reason ? { reason: r.reason } : {}) };
     },
   });
   return list;

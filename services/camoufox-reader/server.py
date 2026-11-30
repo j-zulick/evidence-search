@@ -4,7 +4,7 @@
 import asyncio, ipaddress, json, socket, time, urllib.parse
 from aiohttp import web
 from camoufox.async_api import AsyncCamoufox
-LOCK = asyncio.Lock(); BROWSER = None; CM = None; VERSION = "camoufox-0.4.11+ssrf-20261108+goto-ddg-20261109+device-20261126"
+LOCK = asyncio.Lock(); BROWSER = None; CM = None; VERSION = "camoufox-0.4.11+ssrf-20261108+goto-ddg-20261109+device-20261126+ddgdiag-20261130"
 # v3 (ssrf-20261108): address policy = only globally routable unicast (ipaddress.is_global), IPv4-mapped/6to4/NAT64 unwrapped,
 # ports 80/443 only (CAMOUFOX_ALLOWED_PORTS for tests), and every request the browser makes - including redirect hops, which
 # Playwright's route() does not see - is checked after the load, by URL and by the peer IP actually connected to; any non-public hop -> blocked_url, no content returned.
@@ -267,6 +267,14 @@ DDG_JS = """(n) => { const out = []; for (const r of document.querySelectorAll('
   const a = r.querySelector('[data-testid="result-title-a"]'); if (!a) continue;
   const sn = r.querySelector('[data-result="snippet"], [data-testid="result-snippet"]');
   out.push({url: a.href, title: a.innerText, snippet: sn ? sn.innerText : ''}); if (out.length >= n) break; } return out; }"""
+DDG_DIAG_JS = """() => ({ title: document.title || '', no_results_message: !!document.querySelector('[data-testid="no-results-message"]'),
+  markers: [...new Set([...document.querySelectorAll('[data-testid]')].map(e => e.getAttribute('data-testid')))].slice(0, 20),
+  text: (document.body && document.body.innerText || '').slice(0, 2000) })"""
+_CHALLENGE = re.compile(r"bots? use duckduckgo|unusual (traffic|activity)|are you a robot|verify (you are|that you are) (a )?human|challenge|captcha", re.I)
+def ddg_page_summary(d):
+    """Title, data-testid markers and whether the text reads like a challenge: enough to tell why, no page content."""
+    return {"title": str(d.get("title", ""))[:120], "markers": [str(m)[:40] for m in (d.get("markers") or [])][:20],
+            "challenge_text": bool(_CHALLENGE.search(str(d.get("text", ""))))}
 _KL = re.compile(r"^[a-z]{2}-[a-z]{2}$")
 async def ddg(req):
     try: body = await req.json()
@@ -299,6 +307,11 @@ async def _ddg(url, n):
         res = await page.evaluate(DDG_JS, n)
         if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, seen + [page.url]):
             return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
+        if not res:
+            # Nothing matched the result selectors: say what the page was instead of "ok" with no results.
+            d = await page.evaluate(DDG_DIAG_JS)
+            if not d.get("no_results_message"):
+                return web.json_response({"status": "unrecognised_page", "renderer": VERSION, "page": ddg_page_summary(d)})
         return web.json_response({"status":"ok","renderer":VERSION,"results": res})
     except Exception as e:
         return web.json_response({"status":"failed","renderer":VERSION,"error":type(e).__name__}, status=502)

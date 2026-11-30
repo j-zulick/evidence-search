@@ -28,4 +28,14 @@ except ValueError: pass
 for name in ('"device": device', '"device_applied": True', '"bad_device"', '"session_applied": True', '"not_signed_in"', '"no_session_cookies"', '{"pws": 0}'):
     if name not in full: dfails.append("missing " + name)
 print("device and session cases", 6 + 7, "failures", dfails)
-sys.exit(1 if fails or dfails else 0)
+# DuckDuckGo: a page with no results and no "no results" message is reported with a short summary, never its text.
+g = types.ModuleType("g"); g.re = __import__("re"); exec(full[full.index('DDG_DIAG_JS = """'):full.index("_KL = re.compile")], g.__dict__)
+gfails = []
+s1 = g.ddg_page_summary({"title": "DuckDuckGo", "markers": ["header"], "text": "Unfortunately, bots use DuckDuckGo too. Please complete the following challenge."})
+if s1 != {"title": "DuckDuckGo", "markers": ["header"], "challenge_text": True}: gfails.append("challenge page")
+s2 = g.ddg_page_summary({"title": "x" * 500, "markers": ["m%d" % i for i in range(50)], "text": "ordinary page"})
+if len(s2["title"]) != 120 or len(s2["markers"]) != 20 or s2["challenge_text"] or "text" in s2: gfails.append("limits")
+for name in ('"unrecognised_page"', 'if not d.get("no_results_message")'):
+    if name not in full: gfails.append("missing " + name)
+print("ddg diagnosis cases", 3, "failures", gfails)
+sys.exit(1 if fails or dfails or gfails else 0)
