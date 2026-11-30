@@ -5,11 +5,11 @@ building:
 
 | Image | Platforms |
 |---|---|
-| `ghcr.io/j-zulick/evidence-search-gateway` | amd64, arm64 |
-| `ghcr.io/j-zulick/evidence-search-app` | amd64, arm64 |
+| `ghcr.io/j-zulick/serpvet-gateway` | amd64, arm64 |
+| `ghcr.io/j-zulick/serpvet-app` | amd64, arm64 |
 | `ghcr.io/j-zulick/crawlee-server` (the crawler, published from its own repo) | amd64, arm64 |
-| `ghcr.io/j-zulick/evidence-search-nli-scorer` | amd64 |
-| `ghcr.io/j-zulick/evidence-search-camoufox-reader` | amd64 |
+| `ghcr.io/j-zulick/serpvet-nli-scorer` | amd64 |
+| `ghcr.io/j-zulick/serpvet-camoufox-reader` | amd64 |
 
 Each image carries an SPDX SBOM and SLSA provenance (BuildKit `mode=max`). Once the repository is public, it also
 gets a GitHub artifact attestation (`gh attestation verify oci://… --owner j-zulick`).
@@ -17,9 +17,9 @@ gets a GitHub artifact attestation (`gh attestation verify oci://… --owner j-z
 ## First install
 
 ```bash
-git clone https://github.com/j-zulick/evidence-search && cd evidence-search
+git clone https://github.com/j-zulick/serpvet && cd serpvet
 bash scripts/setup.sh you                        # .env, clients.json, app and crawl tokens
-echo "EVIDENCE_VERSION=1.0.0" >> deploy/.env     # use released images
+echo "SERPVET_VERSION=1.0.0" >> deploy/.env     # use released images
 docker login ghcr.io                             # only while the packages are private (token with read:packages)
 cd deploy && docker compose pull && docker compose up -d --no-build
 ```
@@ -35,9 +35,9 @@ Optional profiles can be added to both commands:
 ## Upgrade and rollback
 
 ```bash
-sed -i 's/^EVIDENCE_VERSION=.*/EVIDENCE_VERSION=1.1.0/' deploy/.env
+sed -i 's/^SERPVET_VERSION=.*/SERPVET_VERSION=1.1.0/' deploy/.env
 cd deploy && docker compose pull && docker compose up -d --no-build      # upgrade
-sed -i 's/^EVIDENCE_VERSION=.*/EVIDENCE_VERSION=1.0.0/' deploy/.env && docker compose up -d --no-build   # roll back
+sed -i 's/^SERPVET_VERSION=.*/SERPVET_VERSION=1.0.0/' deploy/.env && docker compose up -d --no-build   # roll back
 ```
 
 State lives in the `gateway-state` volume: jobs.db, evidence and WARC files. It is untouched by image changes.
@@ -48,9 +48,13 @@ Back it up with `scripts/deploy.sh`, which saves a copy before every upgrade.
 1. Bump every version field and add the CHANGELOG entry (`## [X.Y.Z] - YYYY-MM-DD`, Keep a Changelog).
 2. Check: `node scripts/release-check.mjs --run-tests` and
    `node scripts/check-release-numbering.mjs --next X.Y.Z --tags` must both pass, and CI on `main` must be green.
-3. Tag `main` with `vX.Y.Z` and push the tag. The `release` workflow builds every service image (multi-arch where
-   supported) with an SBOM and provenance, pushes it to GHCR as `X.Y.Z`, `X.Y` and `latest` (`latest` is skipped for
-   `-rc.N` pre-releases), and creates the GitHub release titled `vX.Y.Z` with the CHANGELOG section as its notes.
+3. Merge the release PR. Once CI passes on `main`, the `tag-on-merge` workflow tags that commit `vX.Y.Z` (the newest
+   CHANGELOG version, if it has no tag yet) and starts the `release` workflow. You can also push the tag yourself.
+   The `release` workflow builds every service image (multi-arch where supported) with an SBOM and provenance, pushes
+   it to GHCR as `X.Y.Z`, `X.Y` and `latest` (`latest` is skipped for `-rc.N` pre-releases), and creates the GitHub
+   release titled `vX.Y.Z` with the CHANGELOG section as its notes. A release created this way does not start the
+   `deploy` workflow on its own (GitHub doesn't let one workflow's token trigger another), so run step 4 or
+   Actions › deploy.
 4. Deploy with `bash scripts/deploy.sh --check --version X.Y.Z`, then `--go` (below).
 
 ## Deploying from GitHub Actions
@@ -75,7 +79,7 @@ bash scripts/deploy.sh --rollback                # go back to the version that r
 - If the new version doesn't answer `/healthz` with its version within two minutes, the previous version is started
   again automatically, and the script stops with what to do next.
 - Restore a backup by hand: stop the gateway, then
-  `docker run --rm -v evidence-search_gateway-state:/state -v "$PWD/deploy/backups:/b" alpine sh -c 'rm -rf /state/* && tar xzf /b/state-<time>.tgz -C /state'`,
+  `docker run --rm -v serpvet_gateway-state:/state -v "$PWD/deploy/backups:/b" alpine sh -c 'rm -rf /state/* && tar xzf /b/state-<time>.tgz -C /state'`,
   then start it again.
 - Upgrading from an older install keeps everything: research jobs, evidence and WARC files stay in the volume; GEO
   runs are imported into the new SERP store the first time each set is used (their `runs.jsonl` files are kept); older
@@ -183,7 +187,7 @@ curl -s -X POST https://research.example.com/v1/signup/revoke -H "authorization:
 
 ## Choosing models (`MODEL_MODE`)
 
-Evidence Search uses a language model for three jobs: planning search queries, answering focused questions about a
+SerpVet uses a language model for three jobs: planning search queries, answering focused questions about a
 page, and writing the cited report. Search, reading, quote matching, hashing and WARC capture never need a model.
 
 | `MODEL_MODE` | Where the model runs | Cost | Set |

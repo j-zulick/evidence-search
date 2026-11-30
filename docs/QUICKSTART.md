@@ -1,4 +1,4 @@
-# Quickstart: use Evidence Search from another project
+# Quickstart: use SerpVet from another project
 
 One token per project, nine tools, three ways to call them: MCP, plain HTTP, or a Tavily-compatible `/search`.
 
@@ -41,7 +41,7 @@ The detailed tools from earlier releases (`research_search`, `read_page`, `googl
 **HTTP** (any language, n8n's HTTP Request node, Windmill):
 
 ```bash
-curl -s https://YOUR_HOST/v1/call -H "Authorization: Bearer $EVIDENCE_TOKEN" -H 'Content-Type: application/json' \
+curl -s https://YOUR_HOST/v1/call -H "Authorization: Bearer $SERPVET_TOKEN" -H 'Content-Type: application/json' \
   -d '{"tool":"serp","arguments":{"query":"gooseneck kettle","devices":["desktop","mobile"]}}'
 ```
 
@@ -51,7 +51,7 @@ is 200 for tool-level outcomes and 401, 403 or 429 for authentication, grants an
 **MCP** (Claude Code, Claude Desktop, Cursor, n8n's MCP Client Tool):
 
 ```bash
-claude mcp add --transport http evidence https://YOUR_HOST/mcp --header "Authorization: Bearer $EVIDENCE_TOKEN"
+claude mcp add --transport http evidence https://YOUR_HOST/mcp --header "Authorization: Bearer $SERPVET_TOKEN"
 ```
 
 ```json
@@ -61,7 +61,7 @@ claude mcp add --transport http evidence https://YOUR_HOST/mcp --header "Authori
 Claude Desktop without remote MCP support can use `mcp-remote` as a bridge, or run the gateway locally over stdio:
 
 ```json
-{ "mcpServers": { "evidence": { "command": "node", "args": ["/path/to/evidence-search/gateway/src/stdio.mjs"],
+{ "mcpServers": { "evidence": { "command": "node", "args": ["/path/to/serpvet/gateway/src/stdio.mjs"],
   "env": { "RESEARCH_STDIO_TOOLS": "simple", "SEARXNG_URL": "http://127.0.0.1:8080" } } } }
 ```
 

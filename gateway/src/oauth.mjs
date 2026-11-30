@@ -38,7 +38,7 @@ export function oauthPolicy(env = {}, knownTools = null) {
   if (knownTools) for (const k of Object.keys(scopeTools)) scopeTools[k] = scopeTools[k].filter(t => knownTools.includes(t));
   const skew = Number(env.RESEARCH_OAUTH_CLOCK_SKEW_S || 60);
   if (!Number.isInteger(skew) || skew < 0 || skew > 300) throw Error('invalid_oauth_clock_skew');
-  return Object.freeze({ issuer, audience, jwksUrl, algs, scopeTools, skew, resourceName: env.RESEARCH_OAUTH_RESOURCE_NAME || 'Evidence Search' });
+  return Object.freeze({ issuer, audience, jwksUrl, algs, scopeTools, skew, resourceName: env.RESEARCH_OAUTH_RESOURCE_NAME || 'SerpVet' });
 }
 
 // RFC 9728 §3: metadata URL = origin + /.well-known/oauth-protected-resource + resource path.

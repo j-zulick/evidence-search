@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Evidence Search</title>
+  <title>SerpVet</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="app.css">
   <script src="app.js" defer></script>
 </head>
 <body>
   <header class="top">
-    <div class="brand"><span class="mark" aria-hidden="true">◆</span> Evidence Search</div>
+    <div class="brand"><span class="mark" aria-hidden="true">◆</span> SerpVet</div>
     <p class="tag">Search finds candidates; scraping produces evidence.</p>
   </header>
 
@@ -131,7 +131,7 @@
 
     <section id="grounded" class="grounded" hidden aria-labelledby="grounded-h">
       <div class="head"><h2 id="grounded-h">Google-grounded answer</h2><span class="pill">Gemini · Grounding with Google Search</span></div>
-      <p class="small muted">Shown exactly as returned. Not checked by Evidence Search: use <strong>Research</strong> for quotes verified against saved copies.</p>
+      <p class="small muted">Shown exactly as returned. Not checked by SerpVet: use <strong>Research</strong> for quotes verified against saved copies.</p>
       <p id="grounded-answer" class="summary"></p>
       <ol id="grounded-sources" class="sources"></ol>
       <iframe id="grounded-suggestions" title="Google Search Suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" hidden></iframe>
@@ -202,6 +202,6 @@
     </div>
   </main>
 
-  <footer class="foot small muted">Self-hosted · exact-quote citations · WARC evidence · <a href="https://github.com/j-zulick/evidence-search" rel="noopener noreferrer">source</a></footer>
+  <footer class="foot small muted">Self-hosted · exact-quote citations · WARC evidence · <a href="https://github.com/j-zulick/serpvet" rel="noopener noreferrer">source</a></footer>
 </body>
 </html>

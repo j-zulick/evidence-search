@@ -1,4 +1,4 @@
-// Evidence Search web app: a thin, dependency-free server in front of the gateway.
+// SerpVet web app: a thin, dependency-free server in front of the gateway.
 // The browser never sees the gateway token. All gateway calls go through /v1/call with a dedicated client id
 // whose grants are limited to the job tools below (plus the `search` tool for the search page; plus `grounded_answer` when Gemini grounding is on;
 // AI Overview audit page: plus `serp`, used only with action audit / audit_report). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
@@ -139,7 +139,7 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
   const fromGateway = (res, r) => send(res, r?.http || (r?.error ? (NOT_FOUND.has(r.status) ? 404 : r.status === 'invalid_arguments' ? 400 : 502) : 200), stripHttp(r));
   // CSRF: state-changing requests need our custom header, and any Origin must be this host.
   const sameOrigin = req => {
-    if (req.headers['x-requested-with'] !== 'evidence-search') return false;
+    if (req.headers['x-requested-with'] !== 'serpvet') return false;
     const o = req.headers.origin; if (!o) return true;
     try { return new URL(o).hostname === String(req.headers.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, ''); } catch { return false; }
   };
@@ -308,5 +308,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const token = readFileSync(tokenFile, 'utf8').trim();
   const gateway = new GatewayClient({ url: process.env.GATEWAY_URL || 'http://127.0.0.1:8788', token });
   const port = Number(process.env.PORT || 8792), bind = process.env.BIND || '127.0.0.1';
-  createApp({ gateway, limits: UserLimits.fromEnv() }).listen(port, bind, () => process.stderr.write(`evidence-search app on ${bind}:${port}; token not logged\n`));
+  createApp({ gateway, limits: UserLimits.fromEnv() }).listen(port, bind, () => process.stderr.write(`serpvet app on ${bind}:${port}; token not logged\n`));
 }

@@ -1,9 +1,9 @@
-// Evidence Search web client. No framework, no inline script (strict CSP), everything rendered with textContent.
+// SerpVet web client. No framework, no inline script (strict CSP), everything rendered with textContent.
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
   const JOB = /^rj_[a-f0-9]{24}$/;
-  const HDR = { 'content-type': 'application/json', 'x-requested-with': 'evidence-search' };
+  const HDR = { 'content-type': 'application/json', 'x-requested-with': 'serpvet' };
   const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'partial']);
   let current = null, es = null, watchdog = null, backoff = 1000;
 
@@ -34,7 +34,7 @@
   }
 
   async function api(path, opts = {}) {
-    const r = await fetch(path, { ...opts, headers: { ...(opts.body ? HDR : { 'x-requested-with': 'evidence-search' }), ...(opts.headers || {}) } });
+    const r = await fetch(path, { ...opts, headers: { ...(opts.body ? HDR : { 'x-requested-with': 'serpvet' }), ...(opts.headers || {}) } });
     let body = null; try { body = await r.json(); } catch { /* non-JSON */ }
     if (!r.ok || body?.error) throw Object.assign(new Error(body?.status || ('http_' + r.status)), { body, httpStatus: r.status });
     return body;

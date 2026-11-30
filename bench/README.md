@@ -1,6 +1,6 @@
 # bench/: comparing research agents on evidence quality
 
-This kit runs the same questions through Evidence Search and through other open-source research agents (GPT
+This kit runs the same questions through SerpVet and through other open-source research agents (GPT
 Researcher, Open Deep Research, dzhng/deep-research, STORM). Every system uses the same model, and they can be run
 against the same broken web.
 

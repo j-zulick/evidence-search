@@ -261,7 +261,7 @@ export class GoogleSearch {
     return { status: 'ok', query: args.query, language: args.language, country: args.country, device: args.device || 'desktop',
       provider: last.provider, coverage: last.coverage, ...(args.target ? { target_domain: args.target, target: domainView(last, args.target) } : {}),
       summary: combineSamples(snaps, args.target), snapshots: snaps, attempts,
-      notes: ['SERP features come from the SERP API response, not from a page Evidence Search read; raw_sha256 identifies the exact response.',
+      notes: ['SERP features come from the SERP API response, not from a page SerpVet read; raw_sha256 identifies the exact response.',
         last.coverage === 'presence_only' ? 'Browser route: which blocks were shown, not what they cited. Add a SerpApi key for AI Overview citations.' : null].filter(Boolean) };
   }
 }

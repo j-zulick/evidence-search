@@ -22,7 +22,7 @@ function header(name, size, mtime) {
   h.fill(0x20, 148, 156);                         // checksum field counts as spaces while summing
   h[156] = 0x30;                                  // '0' regular file
   putString(h, 257, 6, 'ustar\0'); putString(h, 263, 2, '00');
-  putString(h, 265, 32, 'evidence-search'); putString(h, 297, 32, 'evidence-search');
+  putString(h, 265, 32, 'serpvet'); putString(h, 297, 32, 'serpvet');
   putString(h, 345, 155, prefix);
   let sum = 0; for (const b of h) sum += b;
   putString(h, 148, 8, sum.toString(8).padStart(6, '0') + '\0 ');
