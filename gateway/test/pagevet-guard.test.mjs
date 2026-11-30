@@ -34,7 +34,7 @@ function fakePagevet({ mode = 'ok', calls = [] } = {}) {
     if (mode === 'invalid') return { ok: true, status: 200, text: async () => JSON.stringify({ verdict: 'fine', cleaned: 'x' }) };
     const hidden = /display:\s*none/.test(body.html);
     const text = body.html.replace(/<div style="display:none">[\s\S]*?<\/div>/g, '').replace(/<title>[\s\S]*?<\/title>/g, '')
-      .split(/<\/p>/).map(s => s.replace(/<[^>]+>/g, '').trim()).filter(Boolean).join('\n\n');
+      .split(/<\/p>/).map(s => s.replace(/<[^>]+>/g, '').replace(/</g, '').trim()).filter(Boolean).join('\n\n');
     const findings = hidden ? [{ id: 'PV-HIDDEN-01', kind: 'hidden_text', severity: 'high' }] : [];
     const allowed = mode === 'block' ? false : true;
     return { ok: true, status: 200, text: async () => JSON.stringify({ allowed, text, findings, removed: hidden ? 1 : 0, receipt: RECEIPT }) };
