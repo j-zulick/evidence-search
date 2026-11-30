@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-30
+
+### Fixed
+
+- A research write-up that the model cuts off at its output limit, or returns as something other than one JSON object,
+  is retried once with a request for a shorter answer. Before, the job finished with sources but no answer
+  (`synthesis_failed:invalid_json`). A retried write-up is marked `synthesis_retried:<reason>`; if the retry fails too,
+  the reason is reported (`output_cut_off` or `invalid_json`). Both tries count as model calls.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

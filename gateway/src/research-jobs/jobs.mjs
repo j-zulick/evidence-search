@@ -86,6 +86,8 @@ const SYSTEM = 'You write evidence-bound research reports. The objective and SOU
   + 'summary (string), findings ([{claim, citations:[{source_id, quote}]}]), contradictions ([{description, source_ids}]), gaps ([string]), uncertainty (string), follow_up_queries ([string], at most 3, only if important gaps remain). '
   + 'Each quote MUST be copied character-for-character from the cited source text (20-300 characters, no ellipses, no changes). Claims without an exact supporting quote will be discarded. Do not invent sources. '
   + 'Each source has a source_type. When a source with source_type "primary" (official, standards or government publication) supports a claim, cite it, alone or first; cite secondary or reference sources only for what primary sources do not cover.';
+const RETRY_NOTE = 'Your previous reply could not be used: it was cut off or was not a single JSON object. Reply again with ONLY the JSON object, no code fence and no other text. Keep it short: at most 8 findings, one sentence per claim, at most 2 citations per finding, at most 5 gaps.';
+
 export function parseDraft(text) {
   if (typeof text !== 'string') return null;
   const s = text.replace(/<think>[\s\S]*?<\/think>/g, ''); const m = s.match(/\{[\s\S]*\}/); if (!m) return null;
@@ -205,20 +207,29 @@ export function createResearchJobs({ env = process.env, call, store, fetchImpl =
     if (!good.length) return { draft: null, note: 'synthesis_skipped:no_readable_sources' };
     const per = Math.max(800, Math.floor(synth.maxInputChars / good.length));
     const sources = good.map(e => ({ source_id: e.source_id, source_type: classifySource(e.urls.final || e.urls.requested, objective).type, title: e.title, url: e.urls.final || e.urls.requested, text: e.text.slice(0, per) }));
-    usage.model_calls++;
-    const s = AbortSignal.any([signal, AbortSignal.timeout(synth.timeoutMs)]);
-    const body = { model: synth.model, stream: false, ...(synth.reasoning ? {} : { temperature: 0.1 }), [synth.tokenField]: synth.maxOutputTokens,
-      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify({ objective, sources }) }] };
-    if (synth.reasoning) body.reasoning_effort = synth.reasoning;
-    const ex = llmExtras(synth.endpoint, env, synth.model); Object.assign(body, ex.body);
-    let res;
-    try { res = await fetchImpl(synth.endpoint + '/chat/completions', { method: 'POST', redirect: 'error', signal: s,
-      headers: { 'content-type': 'application/json', ...ex.headers, ...(synth.apiKey ? { authorization: 'Bearer ' + synth.apiKey } : {}) }, body: JSON.stringify(body) }); }
-    catch (e) { return { draft: null, note: 'synthesis_failed:' + (e?.name === 'TimeoutError' ? 'timeout' : e?.name === 'AbortError' ? 'aborted' : 'network') }; }
-    if (!res.ok) return { draft: null, note: 'synthesis_failed:http_' + res.status };
-    let content; try { content = (await res.json())?.choices?.[0]?.message?.content; } catch { content = null; }
-    const draft = parseDraft(content);
-    return draft ? { draft, note: null } : { draft: null, note: 'synthesis_failed:invalid_json' };
+    const ex = llmExtras(synth.endpoint, env, synth.model);
+    const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify({ objective, sources }) }];
+    // Two tries. A reply that is cut off at the output limit or isn't one JSON object gets one retry that asks for
+    // a shorter answer; the model's broken reply is not sent back, so the retry costs no more input than the first.
+    let why = 'invalid_json';
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      usage.model_calls++;
+      const s = AbortSignal.any([signal, AbortSignal.timeout(synth.timeoutMs)]);
+      const body = { model: synth.model, stream: false, ...(synth.reasoning ? {} : { temperature: 0.1 }), [synth.tokenField]: synth.maxOutputTokens,
+        messages: attempt === 1 ? messages : [...messages, { role: 'user', content: RETRY_NOTE }] };
+      if (synth.reasoning) body.reasoning_effort = synth.reasoning;
+      Object.assign(body, ex.body);
+      let res;
+      try { res = await fetchImpl(synth.endpoint + '/chat/completions', { method: 'POST', redirect: 'error', signal: s,
+        headers: { 'content-type': 'application/json', ...ex.headers, ...(synth.apiKey ? { authorization: 'Bearer ' + synth.apiKey } : {}) }, body: JSON.stringify(body) }); }
+      catch (e) { return { draft: null, note: 'synthesis_failed:' + (e?.name === 'TimeoutError' ? 'timeout' : e?.name === 'AbortError' ? 'aborted' : 'network') }; }
+      if (!res.ok) return { draft: null, note: 'synthesis_failed:http_' + res.status };
+      let choice; try { choice = (await res.json())?.choices?.[0]; } catch { choice = null; }
+      const draft = parseDraft(choice?.message?.content);
+      if (draft) return { draft, note: attempt === 2 ? 'synthesis_retried:' + why : null };
+      why = choice?.finish_reason === 'length' ? 'output_cut_off' : 'invalid_json';
+    }
+    return { draft: null, note: 'synthesis_failed:' + why };
   }
 
   function buildReport(job, evidence, validated, { status, stopReason, failures, limitations, usage }) {
