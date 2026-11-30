@@ -64,6 +64,21 @@ take, so that column is blank (`—`) in [`run0.md`](../bench/runs/run0/run0.md)
   - **This change was made after seeing Run 0's output.** It is disclosed here so the 1.0 can be judged with that in
     mind.
 
+## Run 1a: SerpVet only, all 15 questions, live (30 November 2026)
+
+**Status: scaffold, filled in only from the run's own files.** This is the narrow first step of Run 1: SerpVet alone,
+each of the 15 questions once, on the live deployment, scored by `bench/scorer.py`. The full Run 1 below (3 repeats,
+the other systems on the same model, frozen captures, judge and hand grades) is still to come.
+
+- **Setup:** the live SerpVet stack; research model `anthropic/claude-haiku-5.5` through OpenRouter; client
+  `serpvet-bench` (research tools only); questions `bench/questions.jsonl` unchanged since Run 0.
+- **Script:** `bench/run_gateway.py --questions bench/questions.jsonl --out runs/run1a`, then
+  `bench/scorer.py --results runs/run1a/results.jsonl`; scores also sent to Langfuse with `bench/langfuse_scores.py`
+  (local file first, then read back).
+- **Data:** `bench/runs/run1a/` (per-question outputs, `results.jsonl`, `scores.json`, `scores.md`,
+  `langfuse-verify.json`).
+- **Results:** to be filled in from `scores.md`, with every question this system loses listed.
+
 ### Next (Run 1)
 
 The kit is ready: `bench/run1/run1.sh` runs ours (15 × 3), normalises the other systems' reports, freezes every
