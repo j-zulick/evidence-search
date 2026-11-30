@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-11-30
+
+### Fixed
+
+- **A rejected oversize request left a half-read connection open.** The server answered 413 without reading the rest
+  of the body, so a client reusing the connection could get a broken answer to its next request (seen once in CI, on
+  the test after the 1 MB import test). Every 413 now closes the connection.
+
 ### Changed
 
 - The F-150 example adds the signed-in comparison (signed in, personalisation off, signed out; 8 queries) and the

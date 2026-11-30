@@ -46,7 +46,7 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
       if (signup && req.url === '/v1/signup' && req.method === 'POST') {
         if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return send(res,415,{error:'json_required'});
         const chunks=[];let n=0;
-        for await (const chunk of req) { n+=chunk.length; if(n>4096) return send(res,413,{error:'body_too_large'}); chunks.push(chunk); }
+        for await (const chunk of req) { n+=chunk.length; if(n>4096) { res.setHeader('Connection','close'); return send(res,413,{error:'body_too_large'}); } chunks.push(chunk); }
         let b; try { b=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'invalid_json'}); }
         const ip = (trustProxy && String(req.headers['x-real-ip'] || '').trim()) || req.socket.remoteAddress || 'unknown';
         const r = signup.signup(b, ip);
@@ -77,9 +77,9 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
       let body;
       try {
         const chunks=[];let n=0;
-        for await (const chunk of req) { n+=chunk.length;if(n>IMPORT_BODY_MAX){send(res,413,{error:'body_too_large'});return;}chunks.push(chunk); }
+        for await (const chunk of req) { n+=chunk.length;if(n>IMPORT_BODY_MAX){res.setHeader('Connection','close');send(res,413,{error:'body_too_large'});return;}chunks.push(chunk); }
         try { body=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'invalid_json'}); }
-        if (n>BODY_MAX && !isImportCall(body)) return send(res,413,{error:'body_too_large'});   // only a page import may exceed 16 KB
+        if (n>BODY_MAX && !isImportCall(body)) { res.setHeader('Connection','close'); return send(res,413,{error:'body_too_large'}); }   // only a page import may exceed 16 KB
         const control=req.url==='/mcp' && !Array.isArray(body) && ['initialize','tools/list','notifications/initialized'].includes(body?.method);
         if(!admit(control?controls:windows,client.id,control?120:(client.limits?.per_minute ?? maxPerMinute))){res.setHeader('Retry-After','30');return send(res,429,{error:'busy'});}
         if (req.url==='/search') {   // Tavily-compatible search (src/tavily-compat.mjs)
