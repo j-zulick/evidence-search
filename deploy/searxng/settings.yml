@@ -5,6 +5,7 @@ use_default_settings:
     keep_only: [brave, bing, duckduckgo, google, yacy, wikipedia, arxiv, semantic scholar]
 general:
   instance_name: serpvet
+  contact_url: https://github.com/j-zulick/serpvet   # required by the Wikipedia engine; without it SearXNG drops Wikipedia
 search:
   formats: [html, json]
   safe_search: 0

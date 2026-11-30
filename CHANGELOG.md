@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- SearXNG now loads its Wikipedia engine: `deploy/searxng/settings.yml` sets `general.contact_url`, which current
+  SearXNG requires for Wikipedia (without it the engine was dropped at start-up).
+
 ## [0.2.0] - 2026-11-30
 
 ### Added
