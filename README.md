@@ -91,7 +91,7 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 | Check | Kind | Result |
 |---|---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 561 / 561 |
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 562 / 562 |
 | SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | Live stack | 0 content leaks, 0 blind hits |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | Labeled set | 97.9 % accuracy, 0 false "supported" |
 | The same scorer on harder, out-of-domain pairs (VitaminC) | Labeled set | 67 % |
@@ -112,9 +112,9 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
   overflow. Google's markup changes, so the parser can need updates (fixture tests catch it).
 - **Mobile, tablet and signed-in are emulated conditions,** not physical phones or a person's own account. One
   difference between two result lists cannot identify its cause.
-- **Free mobile and tablet Google results don't work yet:** in a live check the browser route's mobile and tablet pages
-  returned 0 results, so it stays desktop-only and mobile or tablet capture needs a SERP API key
-  ([comparison case](docs/examples/comparison/)).
+- **Free mobile and tablet captures see Google's basic layout:** the browser route emulates Firefox for Android, and
+  Google answers it with its basic page (organic results and an AI Overview block, fewer SERP features than Chrome's
+  mobile layout). It is off until `RESEARCH_GOOGLE_DIRECT_DEVICES` lists `mobile` and `tablet`.
 - **Signed-in capture needs a dedicated Google account** and is off by default; Google's terms restrict automated
   searching, so volume stays low (20 a day by default).
 - **AI Overview citations need a SERP API key,** and AI Overviews vary between looks, so rates from a few looks are

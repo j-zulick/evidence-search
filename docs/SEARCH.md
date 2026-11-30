@@ -69,9 +69,10 @@ result carries the conditions it was captured under, and every engine says how i
   `RESEARCH_GOOGLE_DIRECT_DEVICES=desktop,mobile,tablet` after one live mobile and tablet search parse) or from SerpApi's
   `device` setting. Both are emulation. A physical phone, a signed-in profile and a different location are separate
   conditions, and one difference between two result lists cannot identify its cause.
-  **Live check (30 Nov 2026): the free route's mobile and tablet pages returned 0 results** for a common query while
-  desktop returned results, so they don't parse yet and the route stays desktop-only; mobile and tablet need SerpApi for
-  now ([comparison case](examples/comparison/)).
+  **Live check (30 Nov 2026):** the free route's mobile and tablet pages first returned 0 results. Google serves the
+  Firefox for Android user agent its basic layout (no `#search`, results under `#main`, opaque `/url?q=` links), and the
+  parser counted the whole page as one AI Overview block. Since 0.3.0 the parser reads that layout and the gateway
+  resolves each link with one redirect request ([comparison case](examples/comparison/)).
 - **Signed-in** results are Google as a signed-in browser sees them, with personalisation on. They come only from the
   browser route, using cookies exported from a dedicated Google account (never a personal one), and are off by default.
   The browser service checks that the page really is signed in; if Google shows it signed out, signed-in searches pause
