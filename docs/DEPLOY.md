@@ -93,6 +93,11 @@ How the pieces fit:
   runs one job per deploy (`JOB=check`, `auto`, `study`, `import`, `compare3`, … in
   [`bench/ops_jobs.py`](../bench/ops_jobs.py)) on the same Docker network (`serpvet_research`), with a client token
   that has only the tools it needs. Its output goes to a mounted folder; Komodo keeps the log.
+- **Scheduled checks with alerts.** A copy of the ops stack with a fixed Environment (`JOB=engines` daily,
+  `JOB=drift` weekly) run by a scheduled Komodo Procedure. With `ALERT_WEBHOOK` set (an n8n webhook that emails you,
+  for example), an engine that fails, a query whose results changed, or any job that stops with an error is POSTed
+  as JSON (`source`, `job`, `status`, `summary`, `at`, `out` plus details); a job error also exits 1, so the
+  Procedure run fails.
 - **A second server over the private network.** An index you run yourself (YaCy) or a local model can sit on another
   server in the same private network; the stack reaches it by private address, and its ports stay closed to the
   internet.

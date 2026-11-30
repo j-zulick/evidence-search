@@ -4,11 +4,12 @@
 #
 # Stack > Environment:
 #   JOB=check                                   one of the jobs listed in bench/ops_jobs.py
+#   REF=main                                    branch, release tag or commit the job code is downloaded from
 #   QUESTION= / QUERY= / FAIL_URL= / ...        that job's inputs (see bench/ops_jobs.py)
 #   SERPVET_SECRETS_DIR=/srv/serpvet/secrets    the gateway's secrets directory (make-bench-client writes here)
 #   SERPVET_BENCH_OUT_DIR=/srv/serpvet/bench-out  results: <job>-<UTC time>/ per run
 #   LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY   only for JOB=lfpush (the keys as Komodo secret variables)
-#   ALERT_WEBHOOK=                              JOB=drift and JOB=engines POST a JSON summary here (e.g. an n8n webhook)
+#   ALERT_WEBHOOK=                              drift/engines findings and any job error are POSTed here (e.g. an n8n webhook)
 # Deploy runs the job; Komodo's container log shows its summary (never the token).
 name: serpvet-ops
 
@@ -99,7 +100,7 @@ services:
       - |
         import io, os, runpy, sys, tarfile, urllib.request
         ref = os.environ.get("REF") or "main"
-        data = urllib.request.urlopen("https://codeload.github.com/j-zulick/serpvet/tar.gz/refs/heads/" + ref, timeout=120).read()
+        data = urllib.request.urlopen("https://codeload.github.com/j-zulick/serpvet/tar.gz/" + ref, timeout=120).read()
         t = tarfile.open(fileobj=io.BytesIO(data)); t.extractall("/work", filter="data")
         root = "/work/" + t.getnames()[0].split("/")[0]
         sys.argv = [root + "/bench/ops_jobs.py"]

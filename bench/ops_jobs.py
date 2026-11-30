@@ -23,8 +23,12 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
     JOB=engines   one search per engine in ENGINES (default bing,brave,yahoo,duckduckgo,google) for QUERY; alerts on an engine
                   that fails or returns nothing.
 
-Alerts: when ALERT_WEBHOOK is set (for example an n8n webhook), drift and engines POST a JSON summary to it. Nothing is
-sent when it is empty.
+QFILE may be relative to the repository root (docs/examples/...), so it works whatever REF is.
+
+Alerts: when ALERT_WEBHOOK is set (for example an n8n webhook), a JSON summary is POSTed to it when drift finds a change,
+when engines finds a failing engine, and when any job stops with an error (the job then exits 1). Every alert has
+source, job, status ("changed", "failing" or "error"), summary (one line, usable as an email subject), at (UTC time)
+and out (the run directory), plus the job's details. Nothing is sent when ALERT_WEBHOOK is empty.
 """
 import json
 import os
@@ -59,6 +63,11 @@ def first_citation(o):
         if c:
             return c
     return None
+
+
+def repo_path(p):
+    """A path from the environment: absolute as given, otherwise relative to the repository root."""
+    return p if os.path.isabs(p) else os.path.join(ROOT, p)
 
 
 def split_items(s):
@@ -154,7 +163,7 @@ def job_compare(j):
 
 
 def job_study(j):
-    qf = env("QFILE", os.path.join(ROOT, "docs/examples/f150-sarasota/queries.txt"))
+    qf = repo_path(env("QFILE", "docs/examples/f150-sarasota/queries.txt"))
     p = j.script(os.path.join(HERE, "serp_study.py"), "--gateway", j.gw, "--token-file", j.token_file, "--queries-file", qf,
                  "--out", j.out, "--title", env("TITLE", "query set"), "--gap", env("GAP", "22"))
     return {"returncode": p.returncode, "stderr": p.stderr[-800:], "study": os.path.exists(os.path.join(j.out, "study.md"))}
@@ -232,6 +241,7 @@ def alert(payload):
     url = env("ALERT_WEBHOOK")
     if not url:
         return "not_configured"
+    payload = {"source": "serpvet", "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "out": ENV.get("_OPS_OUT", ""), **payload}
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"content-type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
@@ -243,7 +253,7 @@ def alert(payload):
 def queries_from_env():
     qs = split_items(env("QUERIES"))
     if not qs and env("QFILE"):
-        with open(env("QFILE")) as f:
+        with open(repo_path(env("QFILE"))) as f:
             qs = [l.split("|")[-1].strip() for l in f if l.strip() and not l.startswith("#")]
     return qs
 
@@ -274,7 +284,8 @@ def job_drift(j):
         if (ov is not None and ov < floor) or row["ai_overview"]["before"] != row["ai_overview"]["now"]:
             changed.append(row)
         rows.append(row)
-    sent = alert({"source": "serpvet", "job": "drift", "changed": changed, "checked": len(rows)}) if changed else "nothing_to_send"
+    sent = alert({"job": "drift", "status": "changed", "summary": "SerpVet drift: %d of %d queries changed" % (len(changed), len(rows)),
+                  "changed": changed, "checked": len(rows)}) if changed else "nothing_to_send"
     j.save("drift.json", {"rows": rows, "changed": len(changed), "alert": sent})
     return {"checked": len(rows), "changed": len(changed), "alert": sent, "rows": rows}
 
@@ -286,7 +297,8 @@ def job_engines(j):
         rows.append({"engine": e, "status": r.get("status"), "results": len(r.get("results") or []), "reason": r.get("reason") or r.get("error_code")})
         time.sleep(int(env("GAP", "5")))
     bad = [r for r in rows if r["status"] not in ("ok", "partial") or not r["results"]]
-    sent = alert({"source": "serpvet", "job": "engines", "failing": bad, "checked": len(rows)}) if bad else "nothing_to_send"
+    sent = alert({"job": "engines", "status": "failing", "summary": "SerpVet engines: %s failing" % ", ".join(r["engine"] for r in bad),
+                  "failing": bad, "checked": len(rows)}) if bad else "nothing_to_send"
     j.save("engines.json", {"rows": rows, "alert": sent})
     return {"rows": rows, "failing": len(bad), "alert": sent}
 
@@ -305,8 +317,15 @@ def main():
         token = f.read().strip()
     out = os.path.join(env("OUT_DIR", "/out"), f"{name}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}")
     os.makedirs(out, exist_ok=True)
+    ENV["_OPS_OUT"] = out
     print("out:", out, flush=True)
-    result = JOBS[name](Job(name, env("GATEWAY_URL", "http://gateway:8788"), token, out, token_file))
+    try:
+        result = JOBS[name](Job(name, env("GATEWAY_URL", "http://gateway:8788"), token, out, token_file))
+    except Exception as e:  # report, alert, and fail the run so a scheduler sees it
+        err = (type(e).__name__ + ": " + str(e))[:300]
+        sent = alert({"job": name, "status": "error", "summary": "SerpVet %s job failed: %s" % (name, err[:120]), "error": err})
+        print(json.dumps({"status": "error", "job": name, "error": err, "alert": sent}), flush=True)
+        return 1
     print(json.dumps(result, indent=1, default=str)[:20000], flush=True)
     return 0
 
