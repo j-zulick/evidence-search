@@ -1,5 +1,5 @@
 {
-  "name": "evidence-search-gateway",
+  "name": "serpvet-gateway",
   "version": "0.1.0",
   "description": "MCP/HTTP research gateway: routed search, SSRF-safe reading, research jobs with exact-quote citations, WARC evidence and citation re-verification.",
   "license": "Apache-2.0",

@@ -1,6 +1,6 @@
-# Evidence Search
+# SerpVet
 
-[![ci](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/evidence-search/actions/workflows/ci.yml)
+[![ci](https://github.com/j-zulick/serpvet/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/serpvet/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![node](https://img.shields.io/badge/node-24-green)
 ![MCP](https://img.shields.io/badge/MCP-9%20tools-purple)

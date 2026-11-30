@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse, hashlib, html, ipaddress, json, os, re, socket, sys, time, urllib.parse, urllib.request
 
 MAX_BYTES = 2_000_000
-UA = "evidence-search-bench-captures/1 (+benchmark; one request per URL)"
+UA = "serpvet-bench-captures/1 (+benchmark; one request per URL)"
 
 
 def visible_text(raw: str) -> str:

@@ -1,7 +1,7 @@
 {
-  "name": "evidence-search-app",
+  "name": "serpvet-app",
   "version": "0.1.0",
-  "description": "Web UI for Evidence Search: live research progress, exact-quote citations and one-click live re-verification.",
+  "description": "Web UI for SerpVet: live research progress, exact-quote citations and one-click live re-verification.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": { "node": ">=22" },

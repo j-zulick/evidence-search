@@ -39,7 +39,7 @@ test('returns the Tavily response shape; domain filters applied; answer/images h
   assert.deepEqual(b.results.map(x => x.url), [results[0].url, results[2].url]);
   assert.ok(b.results[0].score > b.results[1].score && b.results[1].score > 0);
   assert.equal(b.results[0].raw_content, null); assert.equal(b.results[1].published_date, '2025-06-01');
-  assert.ok(b.evidence_search.notes.includes('include_answer_not_supported_answer_is_null'));
+  assert.ok(b.serpvet.notes.includes('include_answer_not_supported_answer_is_null'));
   assert.equal(pf.calls.length, 1);
 });
 
@@ -60,7 +60,7 @@ test('grants are enforced: no research_search -> 403; raw content without search
   assert.equal((await tavilySearch({ platform: fakePlatform(), clientID: 'c', tools: ['read_page'], body: { query: 'abc def' } })).code, 403);
   const pf = fakePlatform();
   const r = await tavilySearch({ platform: pf, clientID: 'c', tools: ['research_search'], body: { query: 'abc def', include_raw_content: true } });
-  assert.equal(pf.calls.length, 1); assert.ok(r.payload.evidence_search.notes.includes('raw_content_requires_search_and_read_grant'));
+  assert.equal(pf.calls.length, 1); assert.ok(r.payload.serpvet.notes.includes('raw_content_requires_search_and_read_grant'));
   assert.equal((await tavilySearch({ platform: pf, clientID: 'c', tools: ALL, body: { query: 'x' } })).code, 400);
   assert.equal((await tavilySearch({ platform: pf, clientID: 'c', tools: ALL, body: { query: 'abc def', include_domains: ['../etc'] } })).code, 400);
 });

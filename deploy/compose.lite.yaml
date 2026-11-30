@@ -2,8 +2,8 @@
 # No browser container, so the free Google route is off; Google results come from a SERP API key if you add one
 # (RESEARCH_GOOGLE_SERPER_KEY_FILE, docs/SEARCH.md), otherwise searches use the open engines only.
 # Usage:  bash scripts/setup.sh me --lite      (creates deploy/.env from .env.lite.example, a five-tool client and the app token)
-#         docker compose -f deploy/compose.lite.yaml up -d            (EVIDENCE_VERSION=1.2.0 to use the released images)
-name: evidence-search-lite
+#         docker compose -f deploy/compose.lite.yaml up -d            (SERPVET_VERSION=1.2.0 to use the released images)
+name: serpvet-lite
 
 x-hardened: &hardened
   read_only: true
@@ -15,7 +15,7 @@ x-hardened: &hardened
 services:
   gateway:
     <<: *hardened
-    image: ${EVIDENCE_REGISTRY:-ghcr.io/j-zulick}/evidence-search-gateway:${EVIDENCE_VERSION:-local}
+    image: ${SERPVET_REGISTRY:-ghcr.io/j-zulick}/serpvet-gateway:${SERPVET_VERSION:-local}
     build: ../gateway
     env_file: .env
     environment:
@@ -48,7 +48,7 @@ services:
 
   app:
     <<: *hardened
-    image: ${EVIDENCE_REGISTRY:-ghcr.io/j-zulick}/evidence-search-app:${EVIDENCE_VERSION:-local}
+    image: ${SERPVET_REGISTRY:-ghcr.io/j-zulick}/serpvet-app:${SERPVET_VERSION:-local}
     build: ../app
     environment:
       GATEWAY_URL: http://gateway:8788

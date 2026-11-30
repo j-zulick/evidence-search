@@ -36,10 +36,10 @@ test('openrouter mode drops a previously configured paid provider key', () => {
 });
 
 test('llmExtras: headers + fallback list only for openrouter.ai', () => {
-  const env = { OPENROUTER_APP_URL: 'https://example.org/evidence', OPENROUTER_APP_TITLE: 'Evidence Search☃', OPENROUTER_FALLBACK_MODELS: 'm/two,m/one,m/three,m/four' };
+  const env = { OPENROUTER_APP_URL: 'https://example.org/evidence', OPENROUTER_APP_TITLE: 'SerpVet☃', OPENROUTER_FALLBACK_MODELS: 'm/two,m/one,m/three,m/four' };
   assert.deepEqual(llmExtras('https://paid.example/v1', env, 'm/one'), { headers: {}, body: {} });
   const ex = llmExtras(OPENROUTER_BASE_URL, env, 'm/one');
-  assert.deepEqual(ex.headers, { 'HTTP-Referer': 'https://example.org/evidence', 'X-Title': 'Evidence Search' });
+  assert.deepEqual(ex.headers, { 'HTTP-Referer': 'https://example.org/evidence', 'X-Title': 'SerpVet' });
   assert.deepEqual(ex.body, { models: ['m/one', 'm/two', 'm/three'] });
   assert.deepEqual(openRouterFallbacks({ OPENROUTER_FALLBACK_MODELS: 'a/b,a/c,a/d,a/e' }), ['a/b', 'a/c', 'a/d']);
   assert.deepEqual(llmExtras(OPENROUTER_BASE_URL, { OPENROUTER_APP_URL: 'http://insecure.example' }, 'm').headers, {});

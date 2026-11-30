@@ -2,7 +2,7 @@
 
 For SEO and GEO consultants: track where a site shows up for the queries that matter, against named competitors,
 whether Google's AI Overview shows for those queries and cites the site, who owns the featured snippet and the People
-Also Ask answers, and when the site's key pages change. Runs on your own Evidence Search gateway; every result can be
+Also Ask answers, and when the site's key pages change. Runs on your own SerpVet gateway; every result can be
 exported.
 
 ## Two tools
@@ -111,5 +111,5 @@ remaining queries instead of overspending.
 - Use the client's real priority queries, keep the set stable so runs stay comparable, and use `serp_samples: 3`.
 - Start with the `ai_overview_not_cited` queries: they show where an AI Overview answers the question from other sites.
 - Pair a citation or ranking change with the tracked-page changes and with `page_changes` / `research_archive` on the
-  pages that overtook you; Evidence Search keeps hashed copies, so before-and-after is provable.
+  pages that overtook you; SerpVet keeps hashed copies, so before-and-after is provable.
 - Export CSV into the client's reporting sheet rather than copying numbers by hand.

@@ -4,7 +4,7 @@ use_default_settings:
   engines:
     keep_only: [brave, bing, duckduckgo, google, yacy, wikipedia, arxiv, semantic scholar]
 general:
-  instance_name: evidence-search
+  instance_name: serpvet
 search:
   formats: [html, json]
   safe_search: 0
