@@ -4,7 +4,7 @@
 #
 # Stack > Environment:
 #   JOB=check                                   one of the jobs listed in bench/ops_jobs.py
-#   REF=main                                    branch, release tag (v0.9.1) or commit the job code is downloaded from
+#   REF=main                                    branch, release tag or commit the job code is downloaded from
 #   QUESTION= / QUERY= / FAIL_URL= / ...        that job's inputs (see bench/ops_jobs.py)
 #   SERPVET_SECRETS_DIR=/srv/serpvet/secrets    the gateway's secrets directory (make-bench-client writes here)
 #   SERPVET_BENCH_OUT_DIR=/srv/serpvet/bench-out  results: <job>-<UTC time>/ per run
