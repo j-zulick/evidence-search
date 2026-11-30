@@ -69,7 +69,7 @@ take, so that column is blank (`—`) in [`run0.md`](../bench/runs/run0/run0.md)
 **Scope.** The first step of Run 1: SerpVet alone, each of the 15 questions once, on the live deployment. **No
 comparison system was run**, so this is not a comparison either. The full Run 1 (below) is still to come.
 
-**Configuration.** SerpVet 0.3.2 on the live server (Komodo stack, `do-server-josephzulick`). Research model
+**Configuration.** SerpVet 0.3.2 on the live server (Komodo stack). Research model
 `anthropic/claude-haiku-5.5` through OpenRouter, for planning and synthesis. Client `serpvet-bench` (research tools
 only). Questions: `bench/questions.jsonl`, unchanged since Run 0. Budgets: 300 s, 10 searches, 10 pages per question.
 Jobs ran one after another with a 25 s pause. Script: `bench/run_gateway.py`, then `bench/scorer.py`. Run
