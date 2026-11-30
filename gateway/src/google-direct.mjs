@@ -49,10 +49,16 @@ export function isGoogleRedirect(href) {
 function plainTarget(v) {
   try { const t = new URL(v); return ['http:', 'https:'].includes(t.protocol) && !ANY_GOOGLE.test(t.hostname.toLowerCase()) ? t.href : null; } catch { return null; }
 }
-export async function resolveGoogleLinks(raw, { fetchImpl = fetch, signal, timeoutMs = 8000, max = 10, links = null } = {}) {
+// A few requests at a time: a burst of ten redirect requests from one address is what Google rate-limits.
+async function mapLimited(items, limit, fn) {
+  const out = new Array(items.length); let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
+  return out;
+}
+export async function resolveGoogleLinks(raw, { fetchImpl = fetch, signal, timeoutMs = 8000, max = 10, links = null, concurrency = 3 } = {}) {
   const items = (Array.isArray(raw) ? raw : []).slice(0, Math.max(1, max));
   const stats = { resolved: 0, decoded: 0, unresolved: 0 };
-  const out = await Promise.all(items.map(async r => {
+  const out = await mapLimited(items, Math.max(1, concurrency), async r => {
     if (!isGoogleRedirect(r?.url)) return r;
     const u = new URL(r.url);
     for (const k of ['q', 'url']) { const t = plainTarget(u.searchParams.get(k)); if (t) { stats.decoded++; return { ...r, url: t, google_url: u.href, link_kind: 'decoded' }; } }
@@ -67,7 +73,7 @@ export async function resolveGoogleLinks(raw, { fetchImpl = fetch, signal, timeo
       if (t) { stats.resolved++; links?.set(u.href, t); return { ...r, url: t, google_url: u.href, link_kind: 'resolved' }; }
     } catch {}
     stats.unresolved++; return r;   // left as google.* -> removed by cleanResults
-  }));
+  });
   return { results: out, stats };
 }
 

@@ -61,28 +61,38 @@ const ORDER = { primary: 0, reference: 1, unknown: 2, secondary: 3, low_value: 4
 const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'what', 'which', 'when', 'where', 'how', 'does', 'are', 'was', 'were', 'vs', 'versus',
   'near', 'about', 'into', 'your', 'you', 'our', 'can', 'its', 'not', 'any', 'all', 'www', 'com', 'org', 'net', 'html', 'htm', 'php', 'aspx', 'index']);
 const terms = text => String(text || '').toLowerCase().replace(/([a-z])-(\d)/g, '$1$2').split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !STOP.has(t));
-// How much of the query that found a page its title and address answer: the share of the query's words (numbers
-// aside) found there, so a page that matches only a year ("2021 - Wikipedia" for an F-150 question) scores 0.
-// null when the search gave no title, so the page keeps its old place.
+// How much of the query that found a page its title and address answer, from 0 to 1. Names and model codes in the
+// query (capitalised or letters-with-digits: "Ford", "F-150", "FX4", "Sarasota") count double, so a generic page that
+// shares only "used", "sale" and the state code ranks below one that names the product. Numbers alone never count:
+// a page that matches only a year ("2021 - Wikipedia" for an F-150 question) scores 0. null when the search gave no
+// title, so the page keeps its old place.
 export function relevance(c) {
   const q = c.discovery?.query, title = c.discovery?.title;
   if (!q || !title) return null;
-  const words = [...new Set(terms(q))].filter(t => !/^\d+$/.test(t));
-  if (!words.length) return null;
+  const weights = new Map();
+  for (const raw of String(q).replace(/([A-Za-z])-(\d)/g, '$1$2').split(/[^A-Za-z0-9]+/)) {
+    const t = raw.toLowerCase();
+    if (t.length < 2 || STOP.has(t) || /^\d+$/.test(t)) continue;
+    const w = /^[A-Z]/.test(raw) || (/\d/.test(raw) && /[a-z]/i.test(raw)) ? 2 : 1;
+    weights.set(t, Math.max(weights.get(t) || 0, w));
+  }
+  if (!weights.size) return null;
   let path = ''; try { const u = new URL(c.url); path = u.hostname + ' ' + decodeURIComponent(u.pathname); } catch {}
   const have = new Set([...terms(title), ...terms(path)]);
-  return Math.round(words.filter(t => have.has(t)).length / words.length * 1000) / 1000;
+  let got = 0, all = 0;
+  for (const [t, w] of weights) { all += w; if (have.has(t)) got += w; }
+  return Math.round(got / all * 1000) / 1000;
 }
 const isHomepage = url => { try { const u = new URL(url); return (u.pathname === '/' || u.pathname === '') && !u.search; } catch { return false; } };
 const PER_HOST = 2;
 
-// Reading order. Pages whose title and address match the query come first (a home page or a page that matches only
-// a number drops back), then source type (primary first), then search rank. At most two pages per site are read
+// Reading order. Pages whose title and address match the query come first, in four bands (half or more of the query,
+// a quarter or more, some, none; a home page drops one band), then source type (primary first), then search rank. At most two pages per site are read
 // before every other site has had its turn, so one site's navigation pages cannot use the page budget.
 export function orderCandidates(candidates, objective) {
   const scored = candidates.map(c => {
     const rel = relevance(c);
-    const tier = rel === null ? 1 : Math.min(2, (rel >= 0.5 ? 0 : rel > 0 ? 1 : 2) + (isHomepage(c.url) ? 1 : 0));
+    const tier = rel === null ? 1 : Math.min(3, (rel >= 0.5 ? 0 : rel >= 0.25 ? 1 : rel > 0 ? 2 : 3) + (isHomepage(c.url) ? 1 : 0));
     return { ...c, source_type: classifySource(c.url, objective), relevance: rel, tier };
   }).sort((a, b) => (a.tier - b.tier) || (ORDER[a.source_type.type] - ORDER[b.source_type.type]) || (a.discovery.rank - b.discovery.rank));
   const perHost = new Map(), first = [], later = [];

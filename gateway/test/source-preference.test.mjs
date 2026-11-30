@@ -98,7 +98,20 @@ test('reading order: pages that match the query first; home pages, number-only m
   ], 'Ford F-150 model years');
   assert.deepEqual(out.map(x => x.url), [
     'https://guides.example.com/ford-f-150-changes-by-model-year/', 'https://news.example.net/2023-f150-changes', 'https://news.example.net/2022-f150-changes',
-    'https://en.wikipedia.org/wiki/2021', 'https://www.ford.example/', 'https://news.example.net/2021-f150-changes']);
+    'https://www.ford.example/', 'https://en.wikipedia.org/wiki/2021', 'https://news.example.net/2021-f150-changes']);
   assert.equal(relevance(c('https://en.wikipedia.org/wiki/2021', 2, '2021 - Wikipedia')), 0);
   assert.equal(relevance({ url: 'https://a.example/', discovery: { rank: 1 } }), null, 'no title: no score, old order kept');
+});
+
+test('reading order: names and model codes in the query weigh double, so generic listing pages and a maker\'s home pages drop back', () => {
+  // Synthetic version of the second live job (30 Nov): local pages for another town and the maker's site pages were read early.
+  const c = (url, rank, query, title) => ({ url, discovery: { rank, query, title } });
+  const qa = 'used 2021-2023 Ford F-150 Lariat FX4 for sale Sarasota FL', qb = 'Ford F-150 Lariat FX4 package standard equipment features', qc = '2021 vs 2022 vs 2023 Ford F-150 model year changes';
+  const generic = c('https://www.listings.example/used-cars-othertown-fl', 1, qa, 'Used Cars for Sale in Othertown, FL');
+  const maker = c('https://www.maker.example/buy/', 1, qb, 'Buy a New Ford Vehicle Online or In Store');
+  const compare = c('https://cars.example.org/compare/2022-vs-2023', 2, qc, 'Compare 2023 Ford F-150 vs. 2022 Ford F-150');
+  const local = c('https://dealer.example.com/used/f150-lariat-sarasota', 3, qa, 'Used Ford F-150 Lariat for Sale near Sarasota, FL');
+  assert.ok(relevance(generic) < 0.5 && relevance(maker) < 0.25, JSON.stringify([relevance(generic), relevance(maker)]));
+  const out = orderCandidates([generic, maker, compare, local], 'Buying a used Ford F-150 Lariat FX4 in Sarasota');
+  assert.deepEqual(out.map(x => x.url), [compare.url, local.url, generic.url, maker.url]);
 });

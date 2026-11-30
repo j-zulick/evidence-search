@@ -70,3 +70,13 @@ test('GoogleDirectSearch end-to-end: /serp returns only /goto links -> results a
   assert.equal(out.results[0].provenance, 'camoufox_browser');
   assert.equal(g.status().counters.links_resolved, 2);
 });
+
+test('redirect links are resolved a few at a time, in page order', async () => {
+  let open = 0, peak = 0;
+  const fetchImpl = async u => { open++; peak = Math.max(peak, open); await new Promise(r => setTimeout(r, 5)); open--;
+    return new Response(null, { status: 302, headers: { location: 'https://dest.example/' + new URL(u).searchParams.get('q') } }); };
+  const raw = Array.from({ length: 9 }, (_, i) => ({ url: 'https://www.google.com/url?q=CAES' + i }));
+  const { results, stats } = await resolveGoogleLinks(raw, { fetchImpl });
+  assert.equal(stats.resolved, 9); assert.ok(peak <= 3, 'at most three at once');
+  assert.deepEqual(results.map(r => r.url), raw.map((_, i) => 'https://dest.example/CAES' + i));
+});
