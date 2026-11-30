@@ -66,3 +66,8 @@ test('engine redirect stubs with single-label hosts are dropped (live: http://go
   assert.equal(rejected, 2);
   assert.deepEqual(cleanGoogleResults([{ url: 'http://go/v1/x' }, { url: 'https://a.example.net/p' }], 10).map(r => r.url), ['https://a.example.net/p']);
 });
+
+test('open-engine results lose tracking parameters (live: Bing added msockid to every link)', () => {
+  const { results } = cleanResults([{ url: 'https://www.cars.example.com/used/fl?msockid=1d73faca&utm_source=x&page=2', title: 't', engines: ['bing'] }], [], 'bing');
+  assert.equal(results[0].url, 'https://www.cars.example.com/used/fl?page=2');
+});

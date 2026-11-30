@@ -2,7 +2,7 @@
 // Talks to the private camoufox-reader service (bound to the Docker bridge, never public).
 // No CAPTCHA solving, no cookie reuse: the service uses a fresh browser context per page.
 const BLOCK_MARKERS = ['just a moment', 'attention required', 'verify you are human', 'are you a robot', 'press & hold',
-  'checking your browser', 'unusual traffic', 'access denied', 'captcha', 'enable javascript and cookies'];
+  'checking your browser', 'unusual traffic', 'access denied', 'captcha', 'enable javascript and cookies', 'page unavailable'];
 export function looksBlocked(text = '', title = '', httpStatus = null) {
   const t = (title || '').toLowerCase(), body = (text || '').slice(0, 4000).toLowerCase();
   if (BLOCK_MARKERS.some(m => t.includes(m))) return true;

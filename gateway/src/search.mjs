@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { HtmlProvider } from './html-provider.mjs';
 import {IndependentProvider} from './independent-provider.mjs';
 import {routeQuery, queryKind, fuseResults, topicMatch, needsExpansion, ROUTING_VERSION} from './query-routing.mjs';
+import { cleanUrl } from './google-results.mjs';
 
 export const searchSchema = z.object({
   query: z.string().trim().min(2).max(2000),
@@ -37,9 +38,10 @@ export function cleanResults(results, sites, engine) {
     // A public page has a dotted host. Single-label hosts (http://go/v1/…) are engine redirect stubs that can't be read.
     if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password || !/\.[a-z0-9-]+$/i.test(u.hostname.replace(/\.$/, '')) || (sites.length && !sites.some(s => u.hostname === s || u.hostname.endsWith('.' + s)))) { rejected++; continue; }
     u.hash = '';
-    if (seen.has(u.href)) continue;
-    seen.add(u.href);
-    out.push({ title: String(r.title || '').slice(0, 500), url: u.href, content: String(r.content || '').slice(0, 1400), engines: [engine], published_date: r.publishedDate || null, source_rank: sourceIndex+1 });
+    const href = cleanUrl(u.href) || u.href;   // tracking parameters (utm_*, Bing's msockid, ...) removed
+    if (seen.has(href)) continue;
+    seen.add(href);
+    out.push({ title: String(r.title || '').slice(0, 500), url: href, content: String(r.content || '').slice(0, 1400), engines: [engine], published_date: r.publishedDate || null, source_rank: sourceIndex+1 });
   }
   return { results: out, rejected };
 }
