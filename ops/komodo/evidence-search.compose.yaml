@@ -1,0 +1,108 @@
+# Komodo stack "evidence-search" (UI-defined compose) on server do-server-josephzulick.
+# Builds v0.1.0 straight from the public repo's tag on the server: no registry token, no package visibility change.
+# Runs SIDE BY SIDE with the live v1.0 containers: different project name, different host ports (18788, 18792),
+# its own network and state volume. The live personal-research-gateway (8788) and research-app keep serving
+# until the switch in ops/komodo/README.md.
+#
+# Komodo Environment (Stack > Environment) needs only:  SEARXNG_SECRET=[[EVIDENCE_SEARXNG_SECRET]]
+# Secrets come from the files the live gateway already uses (bind mounts; read by the Docker daemon, not by Komodo).
+name: evidence-search
+
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  networks: [research]
+
+services:
+  gateway:
+    <<: *hardened
+    image: evidence-search-gateway:0.1.0
+    build: { context: "https://github.com/j-zulick/evidence-search.git#v0.1.0:gateway" }
+    # The live gateway reads provider.env with node --env-file; the same file is mounted read-only here.
+    command: ["node", "--env-file=/run/secrets/provider.env", "src/server.mjs"]
+    environment:
+      RESEARCH_STATE_DIR: /state
+      RESEARCH_CLIENTS_FILE: /run/secrets/clients.json
+      SEARXNG_URL: http://searxng:8080
+      RESEARCH_CAMOUFOX_ENABLED: "true"
+      RESEARCH_CAMOUFOX_URL: http://camoufox-reader:8790
+      RESEARCH_ALLOWED_HOSTS: localhost,127.0.0.1,gateway
+    volumes:
+      - /home/joe/research-platform/secrets/provider.env:/run/secrets/provider.env:ro
+      - /home/joe/research-platform/secrets/clients.json:/run/secrets/clients.json:ro
+      - /home/joe/research-platform/secrets/crawl.token:/run/secrets/crawl.token:ro
+      - gateway-state:/state          # empty at first; the switch copies the live state in (README step 6)
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:18788:8788"]   # side by side; becomes 8788 at the switch
+    mem_limit: 1g
+    depends_on: [searxng, camoufox-reader]
+
+  searxng:
+    <<: *hardened
+    image: searxng/searxng:2026.11.23-a7163d091
+    read_only: false
+    cap_add: [CHOWN, SETGID, SETUID]
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in the Komodo stack Environment}
+    configs:
+      - source: searxng_settings
+        target: /etc/searxng/settings.yml
+    mem_limit: 512m
+
+  camoufox-reader:
+    <<: *hardened
+    image: evidence-search-camoufox-reader:0.1.0
+    build: { context: "https://github.com/j-zulick/evidence-search.git#v0.1.0:services/camoufox-reader" }
+    read_only: false            # the browser needs a writable profile directory
+    shm_size: 512m
+    mem_limit: 1500m
+
+  app:
+    <<: *hardened
+    image: evidence-search-app:0.1.0
+    build: { context: "https://github.com/j-zulick/evidence-search.git#v0.1.0:app" }
+    environment:
+      GATEWAY_URL: http://gateway:8788
+      GATEWAY_TOKEN_FILE: /run/secrets/app.token
+      BIND: 0.0.0.0
+    volumes:
+      # CONFIRM (Hermes, from its container inspect): the live research-app's token file and that clients.json
+      # has its client with the job tools plus "search". If not, add a "web-app" client (scripts/setup.sh shape).
+      - /home/joe/research-platform/secrets/app.token:/run/secrets/app.token:ro
+    ports: ["127.0.0.1:18792:8792"]   # side by side; becomes the live app port at the switch
+    mem_limit: 256m
+    depends_on: [gateway]
+
+configs:
+  searxng_settings:
+    # Same as deploy/searxng/settings.yml at v0.1.0.
+    content: |
+      use_default_settings:
+        engines:
+          keep_only: [brave, bing, duckduckgo, google, wikipedia, arxiv, semantic scholar]
+      general:
+        instance_name: evidence-search
+      search:
+        formats: [html, json]
+        safe_search: 0
+      server:
+        limiter: false
+        image_proxy: false
+        public_instance: false
+      outgoing:
+        request_timeout: 4.0
+        max_request_timeout: 8.0
+      engines:
+        - name: duckduckgo
+          disabled: true
+        - name: google
+          disabled: true
+
+volumes:
+  gateway-state:
+
+networks:
+  research:
