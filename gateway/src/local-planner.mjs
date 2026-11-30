@@ -50,6 +50,9 @@ export function parsePlan(text) {
   return { queries: queries.slice(0, 5), rationale: typeof d.rationale === 'string' ? d.rationale.slice(0, 500) : null };
 }
 
+// A refused or unreachable endpoint makes fetch throw a bare TypeError; say what it means.
+const why = e => e.code || (e.name === 'TypeError' ? 'unreachable' : e.name === 'TimeoutError' ? 'timeout' : e.name) || 'error';
+
 export class ResearchPlanner {
   constructor({ policy, fetchImpl = fetch }) { this.policy = policy; this.fetch = fetchImpl; this.counters = { local_ok: 0, local_failed: 0, fallback_ok: 0, fallback_failed: 0 }; }
   status() { return { enabled: true, local_endpoint: this.policy.local.endpoint, fallback: Boolean(this.policy.fallback), counters: { ...this.counters } }; }
@@ -72,10 +75,10 @@ export class ResearchPlanner {
     const q = String(question || '').slice(0, 2000);
     const notes = [];
     try { const p = await this.#ask(this.policy.local, q, signal); this.counters.local_ok++; return { status: 'ok', planner: 'local', ...p, limitations: notes }; }
-    catch (e) { if (signal?.aborted) return { status: 'cancelled' }; this.counters.local_failed++; notes.push('local_planner_unavailable:' + (e.code || e.name || 'error')); }
+    catch (e) { if (signal?.aborted) return { status: 'cancelled' }; this.counters.local_failed++; notes.push('local_planner_unavailable:' + why(e)); }
     if (this.policy.fallback) {
       try { const p = await this.#ask(this.policy.fallback, q, signal); this.counters.fallback_ok++; return { status: 'ok', planner: 'fallback_provider', ...p, limitations: notes }; }
-      catch (e) { if (signal?.aborted) return { status: 'cancelled' }; this.counters.fallback_failed++; notes.push('fallback_planner_unavailable:' + (e.code || e.name || 'error')); }
+      catch (e) { if (signal?.aborted) return { status: 'cancelled' }; this.counters.fallback_failed++; notes.push('fallback_planner_unavailable:' + why(e)); }
     }
     return { status: 'ok', planner: 'passthrough', queries: [q.slice(0, 200)], rationale: null, limitations: notes };
   }

@@ -26,7 +26,10 @@ export function createProviders({ searchService = null, google = null, ddg = nul
         const r = await searchService.search({ query: req.query, language: req.language || 'en', safesearch: SAFE[req.safe || 'moderate'],
           pageno: req.page || 1, num_results: Math.min(20, (req.num || 10) * 2), engines: [name],
           ...(req.time_range ? { time_range: req.time_range === 'week' ? 'month' : req.time_range } : {}) }, clientID, signal);
-        return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [] };
+        // Why it failed, from SearXNG's attempt for this engine: upstream_rate_limited, upstream_captcha, cooldown, ...
+        const a = (Array.isArray(r?.attempts) ? r.attempts : []).find(x => x.engine === name && x.status !== 'ok');
+        return { status: r?.status || 'unknown', items: Array.isArray(r?.results) ? r.results : [],
+          ...(a ? { reason: a.reason || a.status, ...(a.retry_at ? { retry_at: a.retry_at } : {}) } : {}) };
       },
     });
   }

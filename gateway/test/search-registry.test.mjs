@@ -153,3 +153,14 @@ test('a configured open engine can be named alone: one SearXNG request to that e
   assert.deepEqual(asked, ['routed', 'routed'], 'free and all ask SearXNG once, not each open engine again');
   assert.equal((await reg.search({ query: 'q', engines: ['qwant'] })).left_out.qwant, 'unknown_engine');
 });
+
+test('a named open engine that fails says why: SearXNG\'s reason and retry time reach the engine entry', async () => {
+  const searchService = { engines: ['brave'], search: async () => ({ status: 'degraded', results: [],
+    attempts: [{ engine: 'brave', status: 'failed', reason: 'upstream_rate_limited', retry_at: '2026-11-30T22:30:00.000Z' }] }) };
+  const reg = new SearchRegistry({ providers: createProviders({ searchService }), now: FIXED });
+  const r = await reg.search({ query: 'acme roadster', engines: ['brave'] });
+  assert.equal(r.status, 'failed');
+  assert.equal(r.engines.brave.state, 'failed');
+  assert.equal(r.engines.brave.reason, 'upstream_rate_limited');
+  assert.equal(r.engines.brave.retry_at, '2026-11-30T22:30:00.000Z');
+});

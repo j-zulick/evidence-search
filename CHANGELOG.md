@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-30
+
+### Added
+
+- **Why an engine failed.** A named engine that fails carries SearXNG's reason (`upstream_rate_limited`,
+  `upstream_captcha`, `cooldown`, ...) and `retry_at` in its `engines` entry, and `JOB=engines` puts both in its rows
+  and alerts.
+- **Site overlap in `JOB=compare3`**, next to page overlap, plus each list's length. Two lists that show different
+  pages of the same sites agree by site even when they share no page (`www`, `m` and language subdomains count as one
+  site).
+- **The Sarasota shopper example** (`docs/examples/f150-sarasota/README.md`): the shopper's eight searches (no accidents,
+  a clean CARFAX report, under 50,000 miles, original paint) signed in, with personalisation off and signed out from
+  the server, on desktop, mobile and tablet, with a research job on the same question. Domains, counts and claim types
+  only.
+
+### Fixed
+
+- `JOB=report` showed every source's id and type as empty (it read the wrong field names).
+- A research planner that can't be reached is labelled `local_planner_unavailable:unreachable` (or `timeout`), not
+  `TypeError`.
+
 ## [0.9.2] - 2026-11-30
 
 ### Fixed

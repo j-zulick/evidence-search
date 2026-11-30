@@ -1,13 +1,117 @@
-# Example: one buyer's searches for a used F-150 in Sarasota
+# Example: a Sarasota shopper's searches for a used F-150
 
-**TL;DR.** One buyer is shopping for a used 2021–2023 Ford F-150 Lariat with the FX4 package in Sarasota, Florida. On
-30 November 2026 eight of that buyer's searches ran on the live service. Each was captured on Google desktop, mobile
-and tablet, asked of the open engines, and checked for SERP features. A research job then answered the buying
-question with exact-quote citations. Main findings:
+**TL;DR.** A shopper in Sarasota, Florida wants a used 2021–2023 Ford F-150 Lariat FX4 that meets four conditions: no
+accidents, a CARFAX report included that shows it clean, under 50,000 miles, and all original paint. Searching from
+Florida, that shopper lands on dealer and marketplace listings, not on the maker's site. On 30 November 2026 the
+shopper's eight searches ([`queries-shopper.txt`](queries-shopper.txt)) ran on the live service in four conditions:
+signed in to a dedicated test account, the same with personalisation off (`pws=0`), and signed out from the server on
+desktop, mobile and tablet. Main findings:
+
+- **The shopper never saw ford.com.** Across 8 queries and 3 desktop conditions (177 result slots), the maker's site
+  did not appear once. Local dealers did: the Sarasota Ford dealer on 4 of 8 queries signed in, plus other Florida
+  dealers (Ford dealers in Sarasota, Bradenton, LaBelle, Estero and Port Richey, and dealers of other brands with
+  used F-150s on their lots). The rest were marketplaces (Autotrader, Cars.com, CarGurus, Edmunds, CarMax,
+  TrueCar, Capital One) and CARFAX.
+- **The condition words pull in CARFAX.** Signed in, carfax.com was in the results for 7 of 8 queries and first on the
+  two queries that name CARFAX. On "f-150 lariat fx4 carfax no accidents near me" it held 5 of 9 results. The
+  server's signed-out desktop lists never showed carfax.com; its mobile and tablet captures showed it as the single
+  result on 3 queries.
+- **Personalisation moved little.** Personalisation on and off shared the same sites on 5 of 8 queries (site overlap
+  0.60–1.00) and the same pages on 2 (page overlap 0.39–1.00).
+- **Where the search came from moved everything.** The server's signed-out lists shared **no page** with the signed-in
+  lists on any of the 8 queries, and few sites (site overlap 0–0.43, median 0.2). On "ford dealers sarasota fl used
+  trucks" both put the Sarasota Ford dealer in the top three, but different pages of it: the browser got its used-truck
+  pages and home page; the server got two blog posts, a "dealerships near me" page and a models page.
+- **The server sees short lists.** The browser pages had 9 organic results (7 on the paint question); the server's
+  desktop captures had 3–6, mobile and tablet 1–2, and counted nothing as left out (no ads, no AI Overview). The rest
+  of those pages is most likely listing carousels, map packs and other blocks the parser doesn't read yet: a gap in the
+  parser, not in Google's results.
+- **The paint question is a different kind of search.** "how to tell if a used truck has original paint" returned
+  forums, Q&A sites and how-to pages, no listings. The server got the Spanish-language Quora subdomain.
+- **No AI Overview** on any of the 16 server feature looks (one look per query and device, so not a rate).
+
+| Query (intent) | Results: signed in / pws=0 / server | Sites shared: in ∩ pws=0 / in ∩ server | Top 3 signed in | Top 3 server (desktop) |
+|---|---|---|---|---|
+| used ford f-150 lariat fx4 sarasota fl (local) | 9 / 9 / 3 | 1.00 / 0 | autotrader, carfax, cargurus | kbb ×2, facebook |
+| used f-150 lariat fx4 clean carfax sarasota (condition) | 9 / 9 / 3 | 0.83 / 0.14 | carfax ×2, a Sarasota Genesis dealer | autotrader ×2, capitalone |
+| 2021 f-150 lariat fx4 under 50k miles near sarasota (mileage) | 9 / 9 / 4 | 1.00 / 0.20 | edmunds, cars.com, cargurus | cars.com, kbb, a used-car dealer |
+| 2022 ford f-150 lariat fx4 one owner no accidents florida (history) | 9 / 9 / 6 | 0.60 / 0.43 | capitalone, coconutpointford, carfax | facebook ×2, edmunds |
+| certified pre-owned ford f-150 lariat sarasota (certified) | 9 / 9 / 6 | 1.00 / 0.25 | sarasotaford, autotrader, edmunds | autotrader, sarasotaford ×2 |
+| ford dealers sarasota fl used trucks (navigational) | 9 / 9 / 5 | 1.00 / 0.14 | sarasotaford ×3 | sarasotaford ×3 (other pages) |
+| f-150 lariat fx4 carfax no accidents near me (implicit local) | 9 / 9 / 6 | 0.80 / 0.40 | carfax ×3 | cars.com, truecar, autotrader |
+| how to tell if a used truck has original paint (informational) | 7 / 7 / 4 | 1.00 / 0.22 | carsmotology, quora, newoldcars | quora (Spanish), a Ford van forum, facebook |
+
+Site overlap is shared sites ÷ all sites across both lists (`www`, `m` and language subdomains count as the same
+site). Signed-in and `pws=0` pages: captured on 30 November, one at a time, in a browser signed in to a dedicated test
+account, and imported with `serp action=import` (search ids 56–71). Server: `JOB=study` at 21:24–21:50 UTC on 0.9.0 (ids
+72–95). Overlaps: `JOB=compare3`.
+
+What a dealer's SEO reads in this:
+
+- **The listings that win are the ones that state the four conditions.** The shopper's words are "clean carfax", "no
+  accidents", "one owner", "under 50k miles". The result pages that rank for them are marketplace and CARFAX listing
+  pages that carry those facts as filters; a dealer page that states them in its title and listing text is competing
+  on the same terms.
+- **CARFAX is both a competitor and a requirement.** It ranks for the condition queries itself, and the shopper wants
+  its report included. A listing that links the report answers both.
+- **Original paint has no listing filter.** No marketplace page ranked for it; the shopper gets forums and how-to
+  guides. A dealer page that explains how its trucks are checked for repaint is the content gap here.
+- **A rank tracker on a server reports a different page.** Datacenter captures shared no page with the residential
+  browser on any query. Check rankings from where buyers search, or say where the check ran.
+
+Data: [`study.md`](study.md) (the first pass) and the runs above. Pages are reported by domain only, so listing
+titles, prices, VINs and vehicle details are not republished here.
+
+## The research job on the shopper's question
+
+Question, as asked: *A shopper in Sarasota, Florida wants a used 2021-2023 Ford F-150 Lariat FX4 with no accidents, a
+CARFAX report included that shows it clean, under 50,000 miles and all original paint. Which dealers and marketplaces
+near Sarasota list trucks like this, what do those listings claim about accident history, CARFAX, mileage and paint,
+and which of those claims can be checked and how?*
+
+Job `rj_5278cfe30358695941ea2f0b` on 0.9.2, 30 November 22:14 UTC (`JOB=auto`, depth 2). It ran 7 searches and read
+20 pages (106,762 characters) in 155 s, stopping at the page budget. It made 3 model calls: the plan, a write-up cut off
+at the output limit, and the retry. Two listing pages for other places were skipped before reading
+(`skipped_other_place:2`). 9 citations, each an exact quote found in the saved page; primary share 0.33.
+
+**What it found, by kind of claim** (listing details are not republished):
+
+| Kind of claim | Where | What the job could say |
+|---|---|---|
+| The four conditions exist as filters | CARFAX's used-Ford search page for Sarasota | filters for "no accidents or damage reported" and one-owner vehicles |
+| Accident history, owner count, mileage on a listing | CARFAX and CarGurus listings near Bradenton and Tampa | the badges are there, but no listing met all four conditions: one was another trim, another a later model year. The report says so rather than stretching a near match |
+| A dealer's own statement | the Sarasota Ford dealer's used F-150 and CARFAX one-owner pages | it carries used Lariat F-150s and offers CARFAX one-owner reports; the pages as read held no listing details |
+| How accident and title claims can be checked | a free CARFAX VIN lookup guide | the free lookup shows accident and title history but leaves out details of the paid report |
+| How the model can be checked | NHTSA's VIN decoder | it reports the maker's data for a VIN, which confirms model details |
+| How original paint can be checked | paint-thickness gauge guides | consistent readings across panels are normal and one panel reading much higher suggests rework, but a reading alone does not prove a repaint or an accident |
+
+**What it could not answer, in its own words:** no fetched listing confirms a 2021–2023 Lariat FX4 under 50,000 miles
+near Sarasota; Autotrader's search pages were unavailable; the dealer's inventory was not in the page text; no source
+confirms the Lariat FX4 package for those years; no CARFAX claim was checked against a report for a specific VIN.
+
+**Pages read, by kind:** marketplace and CARFAX search pages 8 (3 of them failed to read: Edmunds and two Cars.com
+pages), dealer pages 2, VIN-check guides 3, paint-gauge guides and a video 6, NHTSA 1. **Live re-check:** citation S1
+verified against the live page right after the job. **One failed read, shown as it is:** a read of a host that does
+not exist answers `dns_error`.
+
+What this shows about the tool, not the trucks:
+
+- **The listing claims live in pages that render in the browser.** Dealer inventory and marketplace result pages
+  came back without their listings, so the job could only report what the search pages and dealer text said. Reading
+  rendered listing pages is the next gap to close for any shopping question, cars or otherwise.
+- **The place check works.** Two listings for other places were skipped before they used the page budget.
+- **"How to check" questions find good sources.** NHTSA, CARFAX's own lookup and paint-gauge guides answered the
+  verification half of the question; the listings half needs the rendered pages.
+
+## First pass: a broader set of searches
+
+The first pass (also 30 November) used eight searches that were not limited to the shopper's four conditions
+([`queries.txt`](queries.txt)): model-year comparisons, what FX4 includes, price and recalls as well as listings.
+Its findings:
 
 - **Every cell that could be observed was observed:** 24 Google captures (8 queries × 3 devices) in the first pass. The
   signed-in cells were then captured in a browser signed in to a dedicated test account, twice: once as is and once
-  with Google's personalisation-off parameter (`pws=0`). See [Signed in, personalisation off, signed out](#signed-in-personalisation-off-signed-out).
+  with Google's personalisation-off parameter (`pws=0`). See [the first pass's signed-in section](#first-pass-signed-in-personalisation-off-signed-out).
   Nothing is filled in from another cell.
 - **Personalisation moved little; where the search came from moved everything.** From the same browser, account and
   connection, minutes apart, personalisation on and off shared 6 to 9 of their top pages on every query, and the first
@@ -35,10 +139,7 @@ question with exact-quote citations. Main findings:
 - **No AI Overview appeared** on any of the 16 feature looks (desktop and mobile, a presence check on the free
   route). That is one look per query. AI Overviews vary between looks, so this is not a rate.
 
-Data: [`study.md`](study.md) (the runner's report). Queries: [`queries.txt`](queries.txt). Pages are reported by
-domain only, so listing titles, prices and vehicle details are not republished here.
-
-## How it was run
+## First pass: how it was run
 
 ```bash
 python3 bench/serp_study.py --gateway http://127.0.0.1:8788 --token-file secrets/bench.token \
@@ -51,7 +152,7 @@ tablet emulated as Firefox for Android), the open engines through SearXNG, langu
 location setting (each query names the place). It took 25 minutes, because the free Google route allows about one
 search every 20 seconds.
 
-## The grid, query by query
+## First pass: the grid, query by query
 
 | Query (intent) | Google desktop: top domains | Mobile | Tablet | Desktop ∩ mobile |
 |---|---|---|---|---|
@@ -76,7 +177,7 @@ What an SEO reads in this grid:
 - **On the price and recall queries, the few mobile results were brand sites** (kbb.com, carmax.com, ford.com), where
   desktop showed Facebook pages, Reddit and forums.
 
-## Signed in, personalisation off, signed out
+## First pass: signed in, personalisation off, signed out
 
 Second pass, 30 November 18:33–18:52 UTC, on SerpVet 0.7.0, desktop only, low volume (8 + 8 searches in a
 browser, one at a time):
@@ -113,7 +214,7 @@ What an SEO reads in this table:
 - **The three conditions also differed in time (minutes) and browser.** A single difference cannot identify its
   cause. The personalisation-off control holds browser, connection and account fixed; the signed-out column does not.
 
-## The research job: question, sources, citations, one failed read
+## First pass: the research job, sources, citations, one failed read
 
 Question, as asked: *Buying a used 2021–2023 Ford F-150 Lariat with the FX4 package in Sarasota, Florida: what
 changed between the 2021, 2022 and 2023 model years, what do the Lariat trim and FX4 package include, which recalls
@@ -182,8 +283,8 @@ What each fix answered:
   location, time and Google's own experiments all change the page.
 - **Mobile and tablet returned fewer results than desktop:** 1–2 pages each, against 3–6 on desktop. These are free
   emulated captures of Google's basic layout. Each result link needs one redirect request to resolve, and links that
-  don't resolve are dropped rather than shown as google.com addresses. The next release resolves them a few at a time
-  instead of all at once.
+  don't resolve are dropped rather than shown as google.com addresses. The shopper pass on 0.9.0 still got 1–2
+  results on mobile and tablet, so this remains open.
 - **Signed-in results are desktop only, from one fresh test account.** Mobile signed-in pages need Chrome's DevTools
   device mode and `bench/import_serp.py`.
 - **No location was set.** The queries name the place. The free browser route doesn't take a location setting, and
