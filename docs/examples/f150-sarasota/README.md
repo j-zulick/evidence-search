@@ -5,9 +5,14 @@
 and tablet, asked of the open engines, and checked for SERP features. A research job then answered the buying
 question with exact-quote citations. Main findings:
 
-- **Every cell that could be observed was observed:** 24 Google captures (8 queries × 3 devices). The signed-in
-  cells were asked for and are marked not observed (`session_not_supported`, because no dedicated Google account is
-  configured). Nothing is filled in from another cell.
+- **Every cell that could be observed was observed:** 24 Google captures (8 queries × 3 devices) in the first pass. The
+  signed-in cells were then captured in a browser signed in to a dedicated test account, twice: once as is and once
+  with Google's personalisation-off parameter (`pws=0`). See [Signed in, personalisation off, signed out](#signed-in-personalisation-off-signed-out).
+  Nothing is filled in from another cell.
+- **Personalisation moved little; where the search came from moved everything.** From the same browser, account and
+  connection, minutes apart, personalisation on and off shared 6 to 9 of their top pages on every query, and the first
+  result was the same on 7 of 8. The server's signed-out captures, from a datacenter in another browser, shared no page with
+  either on 7 of 8 queries.
 - **Phones and desktops see different results pages.** On 7 of the 8 queries, desktop and mobile shared **none** of
   their top pages. The one overlap was the navigational query "ford dealers sarasota fl", where the same page on the
   Sarasota Ford dealer's site ranked 3rd on desktop and 1st on mobile and tablet.
@@ -71,6 +76,43 @@ What an SEO reads in this grid:
 - **On the price and recall queries, the few mobile results were brand sites** (kbb.com, carmax.com, ford.com), where
   desktop showed Facebook pages, Reddit and forums.
 
+## Signed in, personalisation off, signed out
+
+Second pass, 30 November 18:33–18:52 UTC, on SerpVet 0.7.0, desktop only, low volume (8 + 8 searches in a
+browser, one at a time):
+
+- **Signed in:** the Claude app's browser, signed in to a dedicated test account (never a personal one). Each page was
+  imported with `serp action=import`. Each page showed the account menu and no "Sign in" link, which the import checks.
+- **Personalisation off:** the same browser, account and connection, minutes later, with Google's `pws=0` parameter.
+  Whether Google still honours `pws=0` fully is not documented; it is used here as the closest available control.
+- **Signed out:** the server's own Google route (a datacenter address, another browser), captured live right after.
+
+| Query | Signed in ∩ personalisation off | Signed in ∩ signed out | Top 3, signed in | Top 3, signed out |
+|---|---|---|---|---|
+| used ford f-150 lariat fx4 for sale sarasota fl | 0.80 (same top 8, same order) | 0 | autotrader, carfax, cargurus | autotrader, cargurus ×2 (other pages) |
+| 2022 f-150 lariat fx4 for sale near sarasota | 0.80 | 0 | autotrader, edmunds, capitalone | capitalone, sarasotaford ×2 |
+| used f-150 lariat fx4 near me | 1.00 | 0 | autotrader, carfax, cars.com | carfax, cars.com ×2 (other pages) |
+| 2021 vs 2022 vs 2023 ford f-150 lariat | 0.78 | 0 | facebook, f150forum, reddit | f150gen14, hardyringuette.ca, facebook |
+| what does the f-150 fx4 package include | 0.78 | 0 | wayscarffford, stage3motorsports, wayneakersford | f150forum, facebook ×2 |
+| 2022 ford f-150 lariat fx4 price | 1.00 | 0 | kbb, edmunds, jdpower | facebook, reddit, jdpower |
+| ford dealers sarasota fl | 0.60 | 0.09 | sarasotaford, autotrader, labelleford | sarasotaford ×3 |
+| 2021 2022 2023 ford f-150 lariat recalls | 0.80 | 0 | ford.com ×2, cars.com | caranddriver, reddit, f150forum |
+
+Overlap is shared pages ÷ all pages across both lists (top 10). Pages are compared by full address, so the same
+site with another page counts as different. On the first query, for example, the signed-in list had Autotrader's
+Lariat page for Sarasota, and the server's list had a page of all 4WD F-150s and older model years.
+
+What an SEO reads in this table:
+
+- **Personalisation is a small effect here.** A test account has little search history, so these queries mostly moved
+  the bottom of the page. An account with a buyer's real history may move more. This measures a fresh account, not
+  "personalisation" in general.
+- **The address and browser a search comes from are the big effect.** The server's captures leaned to forums,
+  Facebook and older listings; the residential browser's leaned to marketplaces' model-specific pages, ford.com and
+  pricing sites. A rank tracker running from a datacenter reports a page few buyers see.
+- **The three conditions also differed in time (minutes) and browser.** A single difference cannot identify its
+  cause. The personalisation-off control holds browser, connection and account fixed; the signed-out column does not.
+
 ## The research job: question, sources, citations, one failed read
 
 Question, as asked: *Buying a used 2021–2023 Ford F-150 Lariat with the FX4 package in Sarasota, Florida: what
@@ -103,7 +145,7 @@ saved location, WARC capture matches the evidence, page unchanged.
 `{"status": "page_http_error", "http_status": 404}`. Before 0.3.0 the fallback reader saved Firecrawl's copy of the
 404 page as a successful read.
 
-### Six live runs of the same question
+### Seven live runs of the same question
 
 | Run | Version | What was read | Answer |
 |---|---|---|---|
@@ -113,6 +155,7 @@ saved location, WARC capture matches the evidence, page unchanged.
 | `rj_e9f053d7906d7af0b064bf51` | 0.5.1: write-up retried once | on topic; 2 off-topic pages skipped | 4 findings, including two recalls covering 2021–2023 |
 | `rj_6583f1afa3c001ddf4e89a12` | 0.6.0: searches nhtsa.gov and the maker's own site | NHTSA recall page, NHTSA recall data and Ford's Lariat page read first; 5 Ford front pages still read; listings from the wrong state | 8 findings; 3 cite NHTSA recall records (21V986000, 21V090000, 21V805000); primary share 0.44 (was 0) |
 | `rj_76fae5de7321803bc8e54d0d` | 0.6.1: official pages never skipped; front pages drop back | no Ford front pages; Ford's 2021 spec sheet and Sarasota dealer listings read; the `site:nhtsa.gov` search found 6 pages, none read | 8 findings, incl. recalls 23V896000 and 21V407000 (via recall databases) and Lariat 4x4 equipment from Ford's spec sheet; primary share 0.25 |
+| `rj_ed06bbfa5aae797cdac58d9b` | 0.7.1: pages from a `site:` search read first | NHTSA's vehicle recall page and recall search read 1st and 2nd, then Ford's Lariat page | 6 findings; the NHTSA vehicle page needs JavaScript and returned no recall list; Ford's page describes the 2027 model; listings from Hudson, FL |
 
 What each fix answered:
 - **0.3.2**: the planner's queries were fine, but a manufacturer's site counted as primary, so its home pages were
@@ -141,6 +184,7 @@ What each fix answered:
   emulated captures of Google's basic layout. Each result link needs one redirect request to resolve, and links that
   don't resolve are dropped rather than shown as google.com addresses. The next release resolves them a few at a time
   instead of all at once.
-- **Signed-in results were not captured.** That needs a dedicated Google account's cookies, never a personal account.
+- **Signed-in results are desktop only, from one fresh test account.** Mobile signed-in pages need Chrome's DevTools
+  device mode and `bench/import_serp.py`.
 - **No location was set.** The queries name the place. The free browser route doesn't take a location setting, and
   this run makes visible what that costs ("near me", Bing's Apopka pages).

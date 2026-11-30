@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The F-150 example adds the signed-in comparison (signed in, personalisation off, signed out; 8 queries) and the
+  0.7.1 research run.
+
 ## [0.7.1] - 2026-11-30
 
 ### Fixed
