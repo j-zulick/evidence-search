@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ToolError } from '../../vendor/page-analysis/src/common.js';
 
-export const GUARD_RECORD_SCHEMA = 'evidence-search.guard/1';
+export const GUARD_RECORD_SCHEMA = 'serpvet.guard/1';
 export const GUARD_INPUTS = ['raw_html', 'raw_text', 'rendered_text'];
 const MAX_INPUT_CHARS = 4 * 1024 * 1024;      // raw pages are ≤ 2 MiB; rendered text ≤ 200,000 chars
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;

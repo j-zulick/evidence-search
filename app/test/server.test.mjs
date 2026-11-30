@@ -241,7 +241,7 @@ async function serveAudit(t, gw, limits) {
   const srv = createApp({ gateway: gw, pollMs: 5, pingMs: 1000, limits });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close());
   const base = `http://127.0.0.1:${srv.address().port}`;
-  const hdr = { 'x-requested-with': 'evidence-search' };
+  const hdr = { 'x-requested-with': 'serpvet' };
   return { base,
     get: (p, h = {}) => fetch(base + p, { headers: { ...hdr, ...h } }),
     post: (p, body, h = {}) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...hdr, ...h }, body: JSON.stringify(body) }) };
@@ -344,9 +344,9 @@ test('POST /api/read: a pasted page address is validated and read; a failed sour
   const calls = [];
   const gw = { async call(tool, args) { calls.push({ tool, args }); return args.url.includes('gone') ? { status: 'page_http_error', error: true, http_status: 404 } : { status: 'ok', final_url: args.url, title: 'Guide', text: 'Hello', fetched_at: '2026-11-26T10:00:00.000Z', next_char: null }; } };
   const { base } = await serveWith(t, gw);
-  const post = (body, h = {}) => fetch(base + '/api/read', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'evidence-search', ...h }, body: JSON.stringify(body) });
+  const post = (body, h = {}) => fetch(base + '/api/read', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'serpvet', ...h }, body: JSON.stringify(body) });
   assert.equal((await fetch(base + '/api/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 403);
-  assert.equal((await fetch(base + '/api/read', { headers: { 'x-requested-with': 'evidence-search' } })).status, 405);
+  assert.equal((await fetch(base + '/api/read', { headers: { 'x-requested-with': 'serpvet' } })).status, 405);
   assert.equal((await post({ url: 'not a url' })).status, 400);
   const ok = await post({ url: 'https://docs.example.org/guide' });
   assert.equal(ok.status, 200); assert.equal((await ok.json()).title, 'Guide');

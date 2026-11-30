@@ -41,7 +41,7 @@ Decisions:
   with `RESEARCH_PAGEVET_REQUIRED=false` (default) the page goes through as read, marked `guard.status: unavailable`
   with the reason; with `true` it is kept out (`guard_unavailable`).
 
-Stored with each research evidence record when the guard ran (`guard`, schema `evidence-search.guard/1`):
+Stored with each research evidence record when the guard ran (`guard`, schema `serpvet.guard/1`):
 
 | Field | Meaning |
 |---|---|
