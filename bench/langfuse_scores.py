@@ -82,9 +82,15 @@ def push(records: list[dict], env=os.environ) -> dict:
                "body": {k: r[k] for k in ("id", "traceId", "name", "value", "dataType", "comment")}} for r in records]
     status, body = _request("POST", host + "/api/public/ingestion", headers, {"batch": batch})
     errors = (body or {}).get("errors") or [] if isinstance(body, dict) else []
-    if status not in (200, 201, 207) or errors:
+    trace_events = {ev["id"] for ev in batch if ev["type"] == "trace-create"}
+    # Current Langfuse answers a legacy trace-create event with 410 Gone (traces now arrive over OpenTelemetry) but still
+    # takes scores. A refused trace event is recorded, not fatal: verify() reads each score back by its own id.
+    score_errors = [e for e in errors if e.get("id") not in trace_events]
+    trace_refused = sorted({e.get("status") for e in errors if e.get("id") in trace_events})
+    if status not in (200, 201, 207) or score_errors:
         return {"status": "push_failed", "http_status": status, "errors": [{"id": e.get("id"), "status": e.get("status")} for e in errors][:20]}
-    return {"status": "sent", "traces": len(traces), "scores": len(records)}
+    return {"status": "sent", "traces": len(traces) if not trace_refused else 0, "scores": len(records),
+            **({"trace_create": "refused (HTTP " + ", ".join(str(x) for x in trace_refused) + ")"} if trace_refused else {})}
 
 
 def verify(records: list[dict], env=os.environ, tries=6, wait=5.0) -> dict:
@@ -94,11 +100,21 @@ def verify(records: list[dict], env=os.environ, tries=6, wait=5.0) -> dict:
     for r in records:
         want.setdefault(r["traceId"], {})[r["name"]] = r["value"]
     results = {}
+    ids = {(r["traceId"], r["name"]): r["id"] for r in records}
     for trace_id, metrics in want.items():
         got = {}
         for attempt in range(tries):  # ingestion is asynchronous: give it a few seconds
-            status, body = _request("GET", f"{host}/api/public/traces/{trace_id}", headers)
-            got = {s.get("name"): s.get("value") for s in (body or {}).get("scores", [])} if status == 200 and isinstance(body, dict) else {}
+            # each score by its own id first (works without a trace), then the trace's score list
+            for m in metrics:
+                if m in got:
+                    continue
+                status, body = _request("GET", f"{host}/api/public/scores/{ids[(trace_id, m)]}", headers)
+                if status == 200 and isinstance(body, dict) and body.get("name") == m:
+                    got[m] = body.get("value")
+            if not all(m in got for m in metrics):
+                status, body = _request("GET", f"{host}/api/public/traces/{trace_id}", headers)
+                if status == 200 and isinstance(body, dict):
+                    got.update({s.get("name"): s.get("value") for s in body.get("scores", []) if s.get("name") not in got})
             if all(m in got for m in metrics):
                 break
             if attempt < tries - 1:
