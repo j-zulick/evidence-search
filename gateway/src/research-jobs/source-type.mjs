@@ -103,7 +103,11 @@ const PER_SITE = 2;
 export function orderCandidates(candidates, objective) {
   const scored = candidates.map(c => {
     const rel = relevance(c);
-    const tier = rel === null ? 1 : Math.min(3, (rel >= 0.5 ? 0 : rel >= 0.25 ? 1 : rel > 0 ? 2 : 3) + (isHomepage(c.url) ? 1 : 0));
+    // A page from the site a site-limited search asked for (site:nhtsa.gov -> nhtsa.gov) goes first: that search ran to
+    // find exactly this source. Seen live: six nhtsa.gov results never read because recall aggregators used the budget.
+    const asked = (String(c.discovery?.query || '').match(/\bsite:(\S+)/i) || [])[1];
+    const fromAskedSite = asked && inDomain(hostOf(c.url), asked.toLowerCase());
+    const tier = fromAskedSite ? 0 : rel === null ? 1 : Math.min(3, (rel >= 0.5 ? 0 : rel >= 0.25 ? 1 : rel > 0 ? 2 : 3) + (isHomepage(c.url) ? 1 : 0));
     return { ...c, source_type: classifySource(c.url, objective), relevance: rel, tier };
   }).sort((a, b) => (a.tier - b.tier) || (ORDER[a.source_type.type] - ORDER[b.source_type.type]) || (a.discovery.rank - b.discovery.rank));
   // Two pages per organisation (corporate.ford.com and shop.ford.com count as one site) before others get a turn.

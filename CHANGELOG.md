@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-30
+
+### Fixed
+
+- **Pages found by a primary-site search were not read.** In a live run the `site:nhtsa.gov` search found six NHTSA
+  pages, but recall-aggregator pages filled the page budget first. Pages from the site a site-limited search asked for
+  now go first in the reading order.
+
+### Changed
+
+- The F-150 example adds the 0.6.1 run.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

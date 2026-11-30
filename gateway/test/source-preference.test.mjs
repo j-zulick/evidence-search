@@ -183,3 +183,17 @@ test('front pages are recognised, one organisation gets two pages first, officia
   assert.equal(exemptFromTopicSkip({ url: 'https://www.acme.com/x', discovery: { query: 'site:acme.com Acme recalls', title: 'Owner notice number 12' } }, obj), true, 'found by a site-limited search');
   assert.equal(exemptFromTopicSkip({ url: 'https://en.wikipedia.org/wiki/2021', discovery: { query: 'Acme recalls', title: 'Events of the year' } }, obj), false);
 });
+
+test('reading order: pages from the site a site-limited search asked for are read first', async () => {
+  const { orderCandidates } = await import('../src/research-jobs/source-type.mjs');
+  const obj = 'Which recalls apply to the 2021-2023 Acme Roadster X5?';
+  const c = (url, title, query, rank) => ({ url, discovery: { query, title, rank } });
+  const order = orderCandidates([
+    c('https://recalls.example.org/acme/roadster-x5/2021', 'Acme Roadster X5 2021 recalls list', 'Acme Roadster X5 recalls 2021 2023', 1),
+    c('https://autorecall.example.net/acme/roadster-x5', 'Acme Roadster X5 recalls', 'Acme Roadster X5 recalls 2021 2023', 2),
+    c('https://www.nhtsa.gov/vehicle/2021/ACME/X5', 'Vehicle Detail Search | NHTSA', 'site:nhtsa.gov Acme Roadster X5 recalls 2021 2023', 1),
+    c('https://www.example.com/news', 'Acme Roadster X5 recalls news', 'site:nhtsa.gov Acme Roadster X5 recalls 2021 2023', 2),
+  ], obj).map(x => new URL(x.url).hostname);
+  assert.equal(order[0], 'www.nhtsa.gov', 'the asked-for site goes first despite a generic title');
+  assert.notEqual(order[1], 'www.example.com', 'a page from another site does not get the boost just because a site: query found it');
+});
