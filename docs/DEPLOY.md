@@ -48,9 +48,13 @@ Back it up with `scripts/deploy.sh`, which saves a copy before every upgrade.
 1. Bump every version field and add the CHANGELOG entry (`## [X.Y.Z] - YYYY-MM-DD`, Keep a Changelog).
 2. Check: `node scripts/release-check.mjs --run-tests` and
    `node scripts/check-release-numbering.mjs --next X.Y.Z --tags` must both pass, and CI on `main` must be green.
-3. Tag `main` with `vX.Y.Z` and push the tag. The `release` workflow builds every service image (multi-arch where
-   supported) with an SBOM and provenance, pushes it to GHCR as `X.Y.Z`, `X.Y` and `latest` (`latest` is skipped for
-   `-rc.N` pre-releases), and creates the GitHub release titled `vX.Y.Z` with the CHANGELOG section as its notes.
+3. Merge the release PR. Once CI passes on `main`, the `tag-on-merge` workflow tags that commit `vX.Y.Z` (the newest
+   CHANGELOG version, if it has no tag yet) and starts the `release` workflow. You can also push the tag yourself.
+   The `release` workflow builds every service image (multi-arch where supported) with an SBOM and provenance, pushes
+   it to GHCR as `X.Y.Z`, `X.Y` and `latest` (`latest` is skipped for `-rc.N` pre-releases), and creates the GitHub
+   release titled `vX.Y.Z` with the CHANGELOG section as its notes. A release created this way does not start the
+   `deploy` workflow on its own (GitHub doesn't let one workflow's token trigger another), so run step 4 or
+   Actions › deploy.
 4. Deploy with `bash scripts/deploy.sh --check --version X.Y.Z`, then `--go` (below).
 
 ## Deploying from GitHub Actions
