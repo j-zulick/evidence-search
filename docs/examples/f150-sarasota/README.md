@@ -103,7 +103,7 @@ saved location, WARC capture matches the evidence, page unchanged.
 `{"status": "page_http_error", "http_status": 404}`. Before 0.3.0 the fallback reader saved Firecrawl's copy of the
 404 page as a successful read.
 
-### Five live runs of the same question
+### Six live runs of the same question
 
 | Run | Version | What was read | Answer |
 |---|---|---|---|
@@ -112,6 +112,7 @@ saved location, WARC capture matches the evidence, page unchanged.
 | `rj_513ad813c16b5305825d6dce` | 0.5.0: Google when the open engines come back weak | 16 of 20 pages about F-150 model years or Sarasota listings; no year trivia | none: the write-up came back as invalid JSON |
 | `rj_e9f053d7906d7af0b064bf51` | 0.5.1: write-up retried once | on topic; 2 off-topic pages skipped | 4 findings, including two recalls covering 2021–2023 |
 | `rj_6583f1afa3c001ddf4e89a12` | 0.6.0: searches nhtsa.gov and the maker's own site | NHTSA recall page, NHTSA recall data and Ford's Lariat page read first; 5 Ford front pages still read; listings from the wrong state | 8 findings; 3 cite NHTSA recall records (21V986000, 21V090000, 21V805000); primary share 0.44 (was 0) |
+| `rj_76fae5de7321803bc8e54d0d` | 0.6.1: official pages never skipped; front pages drop back | no Ford front pages; Ford's 2021 spec sheet and Sarasota dealer listings read; the `site:nhtsa.gov` search found 6 pages, none read | 8 findings, incl. recalls 23V896000 and 21V407000 (via recall databases) and Lariat 4x4 equipment from Ford's spec sheet; primary share 0.25 |
 
 What each fix answered:
 - **0.3.2**: the planner's queries were fine, but a manufacturer's site counted as primary, so its home pages were
@@ -125,8 +126,11 @@ What each fix answered:
 - **0.6.1**: the 0.6.0 run skipped four NHTSA recall PDFs because their titles are record numbers, and read five Ford
   front pages (corporate, shareholder, showroom). Official pages and pages from a site-limited search are no longer
   skipped; front pages such as `/home/default.aspx` drop back; one organisation gets two pages before other sites.
-- **Still open**: the listing search returned pages for the server's area (Machesney Park, Illinois), not Sarasota,
-  because research jobs do not yet pass the place in the question to search. NHTSA's recall data was cut at the
+- **0.7.1**: in the 0.6.1 run the `site:nhtsa.gov` search found six NHTSA pages, but recall aggregators used the page
+  budget first. Pages from the site a site-limited search asked for are now read first.
+- **Still open**: in the 0.6.0 run the listing search returned pages for the server's area (Machesney Park, Illinois);
+  the 0.6.1 run found Sarasota listings, so this varies by search, and research jobs do not yet pass the place in the
+  question to search. NHTSA's recall data was cut at the
   8,000-character page budget (3 of 29 recalls). The Ford Lariat page describes the current model year, not 2021–2023.
 
 ## Limits of this example
