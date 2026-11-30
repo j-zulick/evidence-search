@@ -60,6 +60,21 @@ Google changes its results-page markup without notice. If results ever include a
 
 `node services/camoufox-reader/check_serp_js.mjs` runs the in-browser fallback extractor on the same fixture.
 
+## Your own index: YaCy
+
+[YaCy](https://yacy.net) is a search engine you run yourself, with its own crawler and its own index. It is not a
+front end for Google or Bing, so its results are an independent source: a page it finds counts as one more index that
+agrees, not as a copy of another engine's ranking.
+
+It is optional and off by default. To add it:
+
+1. Run a YaCy instance on a private network and keep it private (Robinson mode, index sharing off).
+2. In `deploy/searxng/settings.yml`, set the `yacy` engine's `base_url` to that instance and `disabled: false`.
+3. Add `yacy` to `RESEARCH_ENGINES` in `deploy/.env`, then restart SearXNG and the gateway.
+
+`search_mode: local` asks only your index. Its results depend on what it has crawled: seed it with sites you care
+about, for example a list of small independent sites, and expect few results until the index fills.
+
 ## Devices and signed-in results
 
 One `search` call takes `device` (`desktop`, `mobile`, `tablet`) and `session` (`signed_out`, `signed_in`). Every

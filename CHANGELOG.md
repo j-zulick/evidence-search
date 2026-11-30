@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Optional YaCy engine: point SearXNG at your own YaCy index, a search engine with its own crawler, as one more
+  independent source ([docs/SEARCH.md](docs/SEARCH.md#your-own-index-yacy)).
+
 ## [0.1.0] - 2026-11-30
 
 First public release.
