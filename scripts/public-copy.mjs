@@ -67,6 +67,7 @@ edit('.github/workflows/ci.yml', [
   ['          - { name: crawlee, context: services/crawlee, platforms: "linux/amd64,linux/arm64" }\n', ''],
   ["  # Runs on release branches (v1.*) and main only, since the arm64 builds are slow under emulation.\n", "  # Runs on main only, since the arm64 builds are slow under emulation.\n"],
   ["if: ${{ github.event_name == 'push' && (startsWith(github.ref_name, 'v1.') || github.ref_name == 'main') }}", "if: ${{ github.event_name == 'push' && github.ref_name == 'main' }}"],
+  ['bash -n scripts/release-train.sh scripts/release-notes.sh', 'bash -n scripts/release-notes.sh'],
 ]);
 edit('.github/workflows/release.yml', [
   ['# Release: on a v1+ tag,', '# Release: on a version tag (vX.Y.Z),'],
@@ -81,6 +82,12 @@ if (existsSync(join(out, 'ops/github/deploy.yml'))) {
   rmSync(join(out, 'ops/github'), { recursive: true, force: true });
 }
 ok('workflows: no crawler job or image; images for v0.x tags; latest only for non-rc tags; deploy workflow added');
+// Every script a workflow names must ship, or CI fails on the first public commit (it did once: release-train.sh).
+for (const wf of readdirSync(join(out, '.github/workflows'))) {
+  const missing = [...new Set(readFileSync(join(out, '.github/workflows', wf), 'utf8').match(/\bscripts\/[\w.\/-]+\.(?:sh|mjs|js|py)\b/g) || [])].filter(p => !existsSync(join(out, p)));
+  if (missing.length) fail(`${wf} names scripts that are not in the public copy: ${missing.join(', ')}`, 'update scripts/public-copy.mjs so the workflow matches the shipped scripts');
+}
+ok('workflows name only scripts that ship');
 
 // 4. Strip earlier version numbers and build-slice labels.
 const TEXT = /\.(md|mjs|js|cjs|py|ya?ml|sh|toml|txt|conf|example|html|css)$|(^|\/)(Dockerfile|\.env\.example|\.env\.lite\.example)$/;

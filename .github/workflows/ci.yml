@@ -102,8 +102,8 @@ jobs:
       - name: Every CHANGELOG version has notes and a title; scripts parse
         run: |
           bash -n scripts/release-train.sh scripts/release-notes.sh
-          for v in $(grep -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | cut -c4-); do
-            t=$(bash scripts/release-notes.sh --title "$v"); n=$(bash scripts/release-notes.sh "$v" | wc -l)
+          for v in $(grep -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | tr -d '#[] '); do
+            t=$(bash scripts/release-notes.sh --title "v$v"); n=$(bash scripts/release-notes.sh "v$v" | wc -l)
             echo "$t ($n lines)"; [ "$n" -gt 2 ] || { echo "empty notes for $v"; exit 1; }
           done
 
