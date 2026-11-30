@@ -240,6 +240,7 @@ test('pages whose title shares no word with the query are not read; the skip is 
   assert.deepEqual(reads.sort(), ['https://short.example/x', 'https://trucks.example.com/fx4-package'], 'a one-word title proves nothing, so it is still read');
   assert.ok(j.warnings.includes('skipped_off_topic:1'));
   const ev = await jobs.handle('c1', 'research_progress', { job_id: s.job_id });
-  assert.ok(JSON.stringify(ev.events || []).includes('no_query_word_in_title_or_address') && JSON.stringify(ev.events).includes('https://dictionary.example/does'));
+  const skipped = (ev.events || []).map(e => e.data ?? e.payload ?? e.detail ?? e).find(d => d && d.reason === 'no_query_word_in_title_or_address');
+  assert.ok(skipped, 'skip event recorded'); assert.equal(skipped.count, 1); assert.deepEqual(skipped.urls, ['https://dictionary.example/does']);
   jobs.close();
 });
