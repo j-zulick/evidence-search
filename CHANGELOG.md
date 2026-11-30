@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-11-30
+
+### Fixed
+
+- Research jobs read the pages that answer the question first. A live job on a used-truck question read six
+  manufacturer home and shop pages and five "events of 2021" pages before the model-year guides, then ran out of page
+  budget. Candidates are now ordered by how much of the query their title and address match (a page that matches only
+  a number, or a site's home page, drops back), then source type, then rank, and no site gets a third page before
+  every other site has had one.
+- Open-engine results lose tracking parameters (Bing's `msockid`, `utm_*` and the rest) before they are saved, read or
+  compared; the same page with two click IDs is one page.
+- A site's "page unavailable" stub is treated as blocked, so the fallback readers try it, instead of being saved as a
+  complete page.
+
 ## [0.3.1] - 2026-11-30
 
 ### Fixed

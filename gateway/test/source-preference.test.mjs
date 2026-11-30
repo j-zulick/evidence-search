@@ -1,7 +1,7 @@
 // primary-source preference. Cases come from benchmark Run 0 (docs/EVALS.md).
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
-import { classifySource, orderCandidates, citationQuality, entityTokens } from '../src/research-jobs/source-type.mjs';
+import { classifySource, orderCandidates, citationQuality, entityTokens, relevance } from '../src/research-jobs/source-type.mjs';
 import { createResearchJobs, jobSchemas } from '../src/research-jobs/jobs.mjs';
 
 test('classifies the Run 0 sources', () => {
@@ -82,4 +82,23 @@ test('RESEARCH_SOURCE_PREFERENCE=off keeps plain search-rank order', async () =>
   await h.run();
   assert.equal(h.reads[0], 'https://dictionary.cambridge.org/password');
   h.jobs.close();
+});
+
+test('reading order: pages that match the query first; home pages, number-only matches and a third page from one site drop back', () => {
+  // Synthetic version of a live job (30 Nov): manufacturer home pages and year-trivia pages were read before the guides.
+  const q = '2021 vs 2022 vs 2023 Ford F-150 model year changes';
+  const c = (url, rank, title) => ({ url, discovery: { rank, query: q, title } });
+  const out = orderCandidates([
+    c('https://www.ford.example/', 1, 'Ford - New Vehicles, SUVs, Trucks'),
+    c('https://en.wikipedia.org/wiki/2021', 2, '2021 - Wikipedia'),
+    c('https://guides.example.com/ford-f-150-changes-by-model-year/', 3, 'Ford F-150 Changes by Model Year: 2021-2026'),
+    c('https://news.example.net/2023-f150-changes', 4, '2023 Ford F-150 changes and updates'),
+    c('https://news.example.net/2022-f150-changes', 5, '2022 Ford F-150 changes and updates'),
+    c('https://news.example.net/2021-f150-changes', 6, '2021 Ford F-150 changes and updates'),
+  ], 'Ford F-150 model years');
+  assert.deepEqual(out.map(x => x.url), [
+    'https://guides.example.com/ford-f-150-changes-by-model-year/', 'https://news.example.net/2023-f150-changes', 'https://news.example.net/2022-f150-changes',
+    'https://en.wikipedia.org/wiki/2021', 'https://www.ford.example/', 'https://news.example.net/2021-f150-changes']);
+  assert.equal(relevance(c('https://en.wikipedia.org/wiki/2021', 2, '2021 - Wikipedia')), 0);
+  assert.equal(relevance({ url: 'https://a.example/', discovery: { rank: 1 } }), null, 'no title: no score, old order kept');
 });
