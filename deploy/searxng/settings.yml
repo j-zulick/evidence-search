@@ -2,7 +2,7 @@
 # which engines are enabled and what each supports. The secret comes from SEARXNG_SECRET (see deploy/.env).
 use_default_settings:
   engines:
-    keep_only: [brave, bing, duckduckgo, google, yacy, wikipedia, arxiv, semantic scholar]
+    keep_only: [brave, bing, yahoo, duckduckgo, google, yacy, wikipedia, arxiv, semantic scholar]
 general:
   instance_name: serpvet
   contact_url: https://github.com/j-zulick/serpvet   # required by the Wikipedia engine; without it SearXNG drops Wikipedia
@@ -21,6 +21,8 @@ engines:
     disabled: false       # current SearXNG ships Bing and Brave off; keep_only alone does not turn them on
   - name: brave
     disabled: false
+  - name: yahoo
+    disabled: false   # mostly Bing's index; a fallback when Brave is rate-limited
   - name: duckduckgo
     disabled: true        # challenged from datacenter IPs; the gateway uses the browser route instead
   - name: google

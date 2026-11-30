@@ -16,6 +16,8 @@ COPY bin ./bin
 # chmod: source checked out with restrictive modes (e.g. umask 077) must still be readable by the runtime user
 RUN chmod -R a+rX /app && mkdir -p /state && chown node:node /state
 USER node
+# The MCP Registry checks that this image belongs to the server named in server.json.
+LABEL io.modelcontextprotocol.server.name="io.github.j-zulick/serpvet"
 EXPOSE 8788
 HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://127.0.0.1:8788/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "src/server.mjs"]

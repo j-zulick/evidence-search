@@ -71,6 +71,7 @@ export function simpleSchemas(z) {
       samples: z.number().int().min(1).max(3).default(1).describe('features only: looks per query (AI Overviews vary between looks).'),
       target_domain: z.string().toLowerCase().regex(domain).optional().describe('features only: is this domain cited in the AI Overview?'),
       limit: z.number().int().min(1).max(50).default(10).describe('history only.'),
+      looks: z.number().int().min(1).max(5).default(1).describe('capture only: repeat each condition this many times (1-5) and report how stable it was: AI Overview presence as a rate with a 95% interval, and each page\'s rank spread.'),
       html: z.string().min(100).max(3_000_000).optional().describe('import only: the results page HTML.'),
       html_gz_b64: z.string().min(20).max(1_000_000).optional().describe('import only: the results page, gzipped and base64-encoded (for pages over 16 KB).'),
       captured_at: z.string().datetime().optional().describe('import only: when the page was captured (default: now).'),
@@ -248,11 +249,17 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
     const captured = [];
     for (const c of conditions) {
       if (signal?.aborted) break;
-      let r;
-      try { r = await registry.search({ query: a.query, engines: a.engines, device: c.device, session: c.session, location: c.location, language: c.language, num: a.num }, { signal, clientID: id }); }
-      catch (e) { captured.push({ condition: `${c.device}/${c.session}`, status: e?.code || 'search_failed' }); continue; }
-      const search_id = r.results.length || r.status === 'no_results' ? st.saveSearch(id, r, { source: 'serp' }) : null;
-      captured.push({ condition: `${c.device}/${c.session}`, status: r.status, search_id, coverage: r.coverage, engines: r.engines, left_out: r.left_out, ...(conditions.length === 1 ? { results: r.results } : {}) });
+      const runs = [];
+      for (let look = 0; look < (a.looks || 1) && !signal?.aborted; look++) {
+        let r;
+        try { r = await registry.search({ query: a.query, engines: a.engines, device: c.device, session: c.session, location: c.location, language: c.language, num: a.num }, { signal, clientID: id }); }
+        catch (e) { runs.push({ status: e?.code || 'search_failed' }); continue; }
+        const search_id = r.results.length || r.status === 'no_results' ? st.saveSearch(id, r, { source: 'serp', label: a.looks > 1 ? `look ${look + 1}/${a.looks}` : null }) : null;
+        runs.push({ status: r.status, search_id, r });
+      }
+      const last = [...runs].reverse().find(x => x.r) || runs[runs.length - 1] || { status: 'cancelled' };
+      captured.push({ condition: `${c.device}/${c.session}`, status: last.status, search_id: last.search_id ?? null, coverage: last.r?.coverage, engines: last.r?.engines, left_out: last.r?.left_out,
+        ...(a.looks > 1 ? { looks: lookStats(runs) } : {}), ...(conditions.length === 1 && last.r ? { results: last.r.results } : {}) });
     }
     if (conditions.length === 1) return { status: captured[0]?.status || 'cancelled', query: a.query, ...captured[0] };
     return { ...st.compare(id, { query: a.query, conditions }), captured };
@@ -291,5 +298,38 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
       if (name === 'status') return status(id, signal);
       return { status: 'unknown_tool', error: true };
     },
+  };
+}
+
+// 95% Wilson score interval for k successes in n trials.
+export function wilson(k, n, z = 1.96) {
+  if (!n) return null;
+  const p = k / n, d = 1 + z * z / n, c = p + z * z / (2 * n), m = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n));
+  return [Math.max(0, (c - m) / d), Math.min(1, (c + m) / d)].map(x => Math.round(x * 1000) / 1000);
+}
+
+// Several looks at one condition -> how stable it was. Pages are compared by their saved url_key.
+export function lookStats(runs) {
+  const ok = runs.filter(x => x.r);
+  const n = ok.length, shown = ok.filter(x => (x.r.left_out?.ai_overview || 0) > 0).length;
+  const byPage = new Map();
+  ok.forEach((x, i) => (x.r.results || []).forEach(res => {
+    const key = res.url_key || res.url, rank = res.fused_rank ?? res.rank ?? null;
+    const e = byPage.get(key) || { url: res.url, ranks: Array(n).fill(null) }; e.ranks[i] = rank; byPage.set(key, e);
+  }));
+  const pages = [...byPage.values()].map(e => {
+    const seen = e.ranks.filter(r => r !== null);
+    return { url: e.url, seen_in: seen.length, ranks: e.ranks, best: Math.min(...seen), worst: Math.max(...seen) };
+  }).sort((a, b) => b.seen_in - a.seen_in || a.best - b.best);
+  const sets = ok.map(x => new Set((x.r.results || []).slice(0, 10).map(r => r.url_key || r.url)));
+  const pairs = [];
+  for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) {
+    const u = new Set([...sets[i], ...sets[j]]); pairs.push(u.size ? [...sets[i]].filter(k => sets[j].has(k)).length / u.size : 1);
+  }
+  return {
+    requested: runs.length, completed: n, search_ids: ok.map(x => x.search_id),
+    ai_overview: { shown, of: n, rate: n ? Math.round(shown / n * 1000) / 1000 : null, interval_95: wilson(shown, n) },
+    top10_overlap_mean: pairs.length ? Math.round(pairs.reduce((a, b) => a + b, 0) / pairs.length * 1000) / 1000 : null,
+    in_every_look: pages.filter(p => p.seen_in === n).length, pages: pages.slice(0, 20),
   };
 }

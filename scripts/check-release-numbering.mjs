@@ -27,12 +27,16 @@ function walk(dir, out = []) {
     if (SKIP.has(name)) continue;
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p, out);
-    else if (['package.json', 'pyproject.toml', 'CITATION.cff', 'version.mjs', '__init__.py'].includes(name)) out.push(p);
+    else if (['package.json', 'pyproject.toml', 'CITATION.cff', 'version.mjs', '__init__.py', 'server.json'].includes(name)) out.push(p);
   }
   return out;
 }
 function versionIn(file, text) {
   if (file.endsWith('package.json')) { const j = JSON.parse(text); return j.version ?? null; }
+  if (file.endsWith('server.json')) {   // MCP Registry metadata: its version and every image tag must match the release
+    const j = JSON.parse(text); const tags = (j.packages || []).map(p => String(p.identifier || '').split(':').pop());
+    return tags.every(t => t === j.version) ? j.version ?? null : `${j.version} (image tags: ${tags.join(', ')})`;
+  }
   if (file.endsWith('pyproject.toml')) return (text.match(/^version\s*=\s*"([^"]+)"/m) || [])[1] ?? null;
   if (file.endsWith('CITATION.cff')) return (text.match(/^version:\s*"?([^"\s]+)"?\s*$/m) || [])[1] ?? null;
   if (file.endsWith('__init__.py')) return (text.match(/__version__\s*=\s*["']([^"']+)["']/) || [])[1] ?? null;

@@ -79,9 +79,16 @@ export function officialCandidates(objective = '') {
 // A listing page for another place: the question names a city ("in Sarasota, Florida") and the address names a
 // different "<city>-<state>" (".../hudson-fl", "Used-Cars-in-Machesney-Park-IL"). Seen live: listings for the server's
 // area filled the page budget.
-// State codes that are also common words or endings in addresses ("sign-in", "near-me", "check-ok", "and-co") are
-// left out, so those addresses never count as a place: AL, AR, CO, DE, GA, HI, ID, IN, LA, MA, ME, MO, NE, OH, OK, OR.
+// Every state code counts, but the codes that are also common address words (IN, OR, ME, OK, CO, DE, LA, …) only
+// when the word before them is a place-like word of 4+ letters that is not a common address word: "atlanta-ga"
+// counts, "sign-in", "near-me", "check-in", "opt-in" and "drive-in" never do. Seen live: an Atlanta, GA listing page
+// got through when GA was left out entirely.
 const STATES = 'ak|az|ca|ct|fl|ia|il|ks|ky|md|mi|mn|ms|mt|nc|nd|nh|nj|nm|nv|ny|pa|ri|sc|sd|tn|tx|ut|va|vt|wa|wi|wv|wy|dc';
+const AMBIGUOUS = 'al|ar|co|de|ga|hi|id|in|la|ma|me|mo|ne|oh|ok|or';
+const ADDRESS_WORDS = new Set(['sign', 'log', 'login', 'logon', 'opt', 'check', 'near', 'contact', 'made', 'plug', 'built', 'drive', 'walk', 'drop',
+  'roll', 'tie', 'carry', 'dine', 'shop', 'add', 'about', 'email', 'call', 'text', 'help', 'home', 'save', 'find', 'tell', 'join', 'trade', 'book',
+  'more', 'demo', 'start', 'share', 'follow', 'like', 'view', 'show', 'come', 'take', 'make', 'give', 'pay', 'ask', 'try', 'rate', 'love', 'meet',
+  'only', 'what', 'where', 'when', 'who', 'how', 'why', 'this', 'that', 'free', 'best', 'cheap', 'used', 'cars', 'sale', 'deals', 'offers', 'search']);
 const NAMED_STATES = { alabama: 'al', alaska: 'ak', arizona: 'az', arkansas: 'ar', california: 'ca', colorado: 'co', connecticut: 'ct', delaware: 'de', florida: 'fl', georgia: 'ga',
   hawaii: 'hi', idaho: 'id', illinois: 'il', indiana: 'in', iowa: 'ia', kansas: 'ks', kentucky: 'ky', louisiana: 'la', maine: 'me', maryland: 'md', massachusetts: 'ma', michigan: 'mi',
   minnesota: 'mn', mississippi: 'ms', missouri: 'mo', montana: 'mt', nebraska: 'ne', nevada: 'nv', ohio: 'oh', oklahoma: 'ok', oregon: 'or', pennsylvania: 'pa', tennessee: 'tn',
@@ -97,11 +104,15 @@ export function placeOf(objective = '') {
 export function otherPlace(url, place) {
   if (!place) return false;
   let path = ''; try { const u = new URL(url); path = decodeURIComponent(u.pathname + u.search).toLowerCase().replace(/[_+ ]/g, '-'); } catch { return false; }
-  const re = new RegExp(`(?:^|[/=-])((?:[a-z]+-){0,3}?[a-z]+)-(${STATES})(?=$|[/_?&.-])`, 'g');
+  const re = new RegExp(`(?:^|[/=-])((?:[a-z]+-){0,3}?[a-z]+)-(${STATES}|${AMBIGUOUS})(?=$|[/_?&.-])`, 'g');
   let seen = false;
   for (const m of path.matchAll(re)) {
     const slug = m[1].replace(/^(?:used-cars-in|cars-for-sale-in|used|in|cars|shopping)-/, '');
     if (!slug || slug.length < 3) continue;
+    if (new RegExp(`^(?:${AMBIGUOUS})$`).test(m[2])) {
+      const last = slug.split('-').pop();
+      if (last.length < 4 || ADDRESS_WORDS.has(last)) continue;   // "sign-in", "near-me": not a place
+    }
     if (m[2] === place.state && (slug === place.city || slug.endsWith('-' + place.city) || slug.startsWith(place.city))) return false;   // the place asked for
     seen = true;
   }

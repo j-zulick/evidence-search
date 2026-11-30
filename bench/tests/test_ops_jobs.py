@@ -18,17 +18,31 @@ PAGES = [{"url_key": "a.example/1", "ranks": [1, 1, None]}, {"url_key": "b.examp
 
 class Fake(BaseHTTPRequestHandler):
     calls = []
+    hooks = []
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         Fake.calls.append(body)
+        if self.path == "/hook":
+            Fake.hooks.append(body)
+            self.send_response(204); self.end_headers(); return
         a = body.get("arguments", {})
         if body["tool"] == "status":
             out = {"status": "ok", "version": "9.9.9"}
         elif body["tool"] == "serp" and a.get("action") == "compare":
             out = {"status": "ok", "conditions": [{"search_id": 1}, {"search_id": 2}, {"search_id": 3}], "pages": PAGES}
+        elif body["tool"] == "serp" and a.get("action") == "history":
+            s1 = {"id": 2, "device": "desktop", "session": "signed_out", "fetched_at": "t2", "left_out": {"ai_overview": 1},
+                  "results": [{"url_key": "a.example/1"}, {"url_key": "z.example/9"}]}
+            s0 = {"id": 1, "device": "desktop", "session": "signed_out", "fetched_at": "t1", "left_out": {},
+                  "results": [{"url_key": "a.example/1"}, {"url_key": "b.example/2"}]}
+            out = {"status": "ok", "searches": [s1, s0]}
         elif body["tool"] == "serp":
             out = {"status": "ok", "search_id": 7, "label": "import:other", "results": [{"rank": 1}], "page": {"session_seen_on_page": "signed_out"}}
+        elif body["tool"] == "search":
+            out = {"status": "ok", "results": [] if a.get("engines") == ["brave"] else [{"url": "https://a.example/"}]}
+        elif self.path == "/hook":
+            out = {"ok": True}
         else:
             out = {"status": "ok", "results": []}
         data = json.dumps(out).encode()
@@ -46,6 +60,7 @@ class OpsJobsTest(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         self.tok = os.path.join(self.d, "token"); open(self.tok, "w").write("synthetic-token\n")
         Fake.calls = []
+        Fake.hooks = []
 
     def tearDown(self):
         self.srv.shutdown()
@@ -76,6 +91,21 @@ class OpsJobsTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn('"in_vs_off": 0.333', p.stdout)
         self.assertEqual(self.run_job(JOB="nope").returncode, 2)
+
+    def test_drift_and_engines_alert_through_the_webhook(self):
+        hook = "http://127.0.0.1:%d/hook" % self.srv.server_port
+        p = self.run_job(JOB="drift", QUERIES="acme roadster", ALERT_WEBHOOK=hook)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('"top10_overlap": 0.333', p.stdout)
+        self.assertEqual(Fake.hooks[-1]["job"], "drift")
+        self.assertEqual(Fake.hooks[-1]["changed"][0]["came"], ["z.example/9"])
+        p = self.run_job(JOB="engines", ENGINES="bing,brave", GAP="0", ALERT_WEBHOOK=hook)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual([f["engine"] for f in Fake.hooks[-1]["failing"]], ["brave"])
+        n = len(Fake.hooks)
+        p = self.run_job(JOB="engines", ENGINES="bing", GAP="0")
+        self.assertIn('"alert": "nothing_to_send"', p.stdout)
+        self.assertEqual(len(Fake.hooks), n, "no webhook set and nothing failing: nothing sent")
 
 
 if __name__ == "__main__":

@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+### Added
+
+- **Repeated looks** (`serp` capture `looks: 2-5`): each condition is captured several times and reported as a rate,
+  not a single look: AI Overview presence with a 95% Wilson interval, mean top-10 overlap between looks, and each
+  page's best and worst rank. Every look is saved.
+- **Drift and engine checks** in `bench/ops_jobs.py`: `JOB=drift` compares each query's new desktop capture with its
+  previous one (overlap, pages that came and went, AI Overview change); `JOB=engines` runs one search per engine. Both
+  POST a summary to `ALERT_WEBHOOK` (for example an n8n webhook) when something changed or failed.
+- **Yahoo** as an open engine through SearXNG, last in every routing list (a fallback when Brave is rate-limited). It
+  draws largely on Bing's index, so its agreement with Bing is not independent. Every other candidate was tested from
+  the live server first; the results are in `docs/SEARCH.md` ("Open engines, tested from the server").
+- **MCP Registry metadata:** `server.json` (the gateway image as an OCI package) and the image label the registry
+  checks. `check-release-numbering` verifies its version and image tag.
+- `docs/examples/f150-sarasota/queries-shopper.txt`: the searches of a Sarasota shopper who wants no accidents, a
+  clean CARFAX report, under 50,000 miles and original paint.
+
+### Fixed
+
+- **Listing pages for another state got through** when the state code is also a common address word (an Atlanta, GA
+  page in a live run). Those codes now count when the word before them is a place-like word ("atlanta-ga"), never in
+  addresses such as `/sign-in`, `/near-me` or `/check-in`.
+
 ## [0.8.2] - 2026-11-30
 
 ### Fixed

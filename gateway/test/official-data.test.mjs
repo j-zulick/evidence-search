@@ -43,10 +43,11 @@ test('listing pages for another city than the question names are recognised', ()
   assert.deepEqual(placeOf('used trucks near Sarasota, FL'), { city: 'sarasota', state: 'fl' });
   assert.equal(placeOf('What changed between model years?'), null);
   for (const u of ['https://www.carfax.example/Used-Cars-in-Hudson-FL_c6095', 'https://www.autotrader.example/cars-for-sale/hudson-fl',
-    'https://www.carfax.example/Used-Cars-in-Machesney-Park-IL_c333', 'https://www.autotrader.example/cars-for-sale/ford/f150/fx4/pittsburgh-pa'])
+    'https://www.carfax.example/Used-Cars-in-Machesney-Park-IL_c333', 'https://www.autotrader.example/cars-for-sale/ford/f150/fx4/pittsburgh-pa',
+    'https://www.carfax.example/Used-Cars-in-Atlanta-GA_c16158', 'https://www.dealer.example/used-inventory/columbus-oh', 'https://www.dealer.example/denver-co/used-trucks'])
     assert.equal(otherPlace(u, place), true, u);
   for (const u of ['https://www.autotrader.example/cars-for-sale/ford/f150/lariat/sarasota-fl', 'https://www.cars.example/shopping/ford-f_150-lariat/north_sarasota-fl/',
-    'https://www.carfax.example/Used-Ford-F-150-Sarasota-FL_w236', 'https://example.org/sign-in', 'https://example.org/used-trucks-near-me', 'https://www.ford.example/trucks/f150/'])
+    'https://www.carfax.example/Used-Ford-F-150-Sarasota-FL_w236', 'https://example.org/sign-in', 'https://example.org/used-trucks-near-me', 'https://example.org/check-in', 'https://example.org/opt-in/newsletter', 'https://example.org/drive-in-specials', 'https://example.org/la-la-land', 'https://www.ford.example/trucks/f150/'])
     assert.equal(otherPlace(u, place), false, u);
   assert.equal(otherPlace('https://x.example/hudson-fl', null), false, 'no place named: nothing skipped');
 });

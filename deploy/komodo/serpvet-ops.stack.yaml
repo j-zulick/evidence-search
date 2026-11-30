@@ -8,6 +8,7 @@
 #   SERPVET_SECRETS_DIR=/srv/serpvet/secrets    the gateway's secrets directory (make-bench-client writes here)
 #   SERPVET_BENCH_OUT_DIR=/srv/serpvet/bench-out  results: <job>-<UTC time>/ per run
 #   LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY   only for JOB=lfpush (the keys as Komodo secret variables)
+#   ALERT_WEBHOOK=                              JOB=drift and JOB=engines POST a JSON summary here (e.g. an n8n webhook)
 # Deploy runs the job; Komodo's container log shows its summary (never the token).
 name: serpvet-ops
 
@@ -86,6 +87,9 @@ services:
       IMP_SESSION: ${IMP_SESSION:-}
       IMP_METHOD: ${IMP_METHOD:-}
       IMP_ACCOUNT: ${IMP_ACCOUNT:-}
+      ENGINES: ${ENGINES:-}
+      DRIFT_MIN_OVERLAP: ${DRIFT_MIN_OVERLAP:-}
+      ALERT_WEBHOOK: ${ALERT_WEBHOOK:-}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
