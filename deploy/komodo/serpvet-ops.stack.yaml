@@ -7,7 +7,7 @@
 #   QUESTION= / QUERY= / FAIL_URL= / ...        that job's inputs (see bench/ops_jobs.py)
 #   SERPVET_SECRETS_DIR=/srv/serpvet/secrets    the gateway's secrets directory (make-bench-client writes here)
 #   SERPVET_BENCH_OUT_DIR=/srv/serpvet/bench-out  results: <job>-<UTC time>/ per run
-#   LANGFUSE_HOST= / LANGFUSE_PUBLIC_KEY=[[...]] / LANGFUSE_SECRET_KEY=[[...]]   only for JOB=lfpush
+#   LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY   only for JOB=lfpush (the keys as Komodo secret variables)
 # Deploy runs the job; Komodo's container log shows its summary (never the token).
 name: serpvet-ops
 

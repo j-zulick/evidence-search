@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-11-30
+
+### Fixed
+
+- **Komodo stack files contained double-square-bracket variable names in comments.** Komodo fills those names anywhere
+  in a stack file, comments included: the jobs stack's placeholder failed its first live deploy, and the main stack's
+  comment wrote secret values into the compose file on the server's disk. Both files now describe the secret
+  variables in words, and a test fails if a stack file contains one again.
+
 ## [0.8.1] - 2026-11-30
 
 ### Fixed
