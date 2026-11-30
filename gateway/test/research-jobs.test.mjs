@@ -244,3 +244,23 @@ test('pages whose title shares no word with the query are not read; the skip is 
   assert.ok(skipped, 'skip event recorded'); assert.equal(skipped.count, 1); assert.deepEqual(skipped.urls, ['https://dictionary.example/does']);
   jobs.close();
 });
+
+test('synthesis: a cut-off or non-JSON reply is retried once with a shorter-answer note (live: synthesis_failed:invalid_json)', async () => {
+  const bodies = [];
+  const cut = { ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'length', message: { content: goodDraft.slice(0, 60) } }] }) };
+  let jobs = createResearchJobs({ env, call: fakeGateway({ queries: ['x'] }).call, stateDir: tmp(), fetchImpl: async (u, o) => { bodies.push(JSON.parse(o.body)); return bodies.length === 1 ? cut : chat(goodDraft); } });
+  let s = await jobs.handle('c1', 'research_start', jobSchemas.research_start.parse({ objective: 'retry test', depth: 1, budgets: { max_pages: 3 } }));
+  let j = await jobs.wait(s.job_id);
+  assert.equal(bodies.length, 2); assert.equal(bodies[0].messages.length, 2); assert.equal(bodies[1].messages.length, 3);
+  assert.match(bodies[1].messages[2].content, /ONLY the JSON object/);
+  assert.equal(j.report.findings.length, 1); assert.equal(j.usage.model_calls, 3, 'the plan plus two write-up tries, all counted');
+  assert.ok(j.warnings.includes('synthesis_retried:output_cut_off'), JSON.stringify(j.warnings));
+  jobs.close();
+  // still broken after the retry: reported as failed with the reason, after exactly two calls
+  let n = 0;
+  jobs = createResearchJobs({ env, call: fakeGateway({ queries: ['x'] }).call, stateDir: tmp(), fetchImpl: async () => { n++; return chat('Sorry, here is the answer in prose.'); } });
+  s = await jobs.handle('c1', 'research_start', jobSchemas.research_start.parse({ objective: 'retry test 2', depth: 1, budgets: { max_pages: 3 } }));
+  j = await jobs.wait(s.job_id);
+  assert.equal(n, 2); assert.ok(j.warnings.includes('synthesis_failed:invalid_json')); assert.equal(j.report.findings.length, 0);
+  jobs.close();
+});
