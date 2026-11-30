@@ -112,6 +112,9 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
   overflow. Google's markup changes, so the parser can need updates (fixture tests catch it).
 - **Mobile, tablet and signed-in are emulated conditions,** not physical phones or a person's own account. One
   difference between two result lists cannot identify its cause.
+- **Free mobile and tablet Google results don't work yet:** in a live check the browser route's mobile and tablet pages
+  returned 0 results, so it stays desktop-only and mobile or tablet capture needs a SERP API key
+  ([comparison case](docs/examples/comparison/)).
 - **Signed-in capture needs a dedicated Google account** and is off by default; Google's terms restrict automated
   searching, so volume stays low (20 a day by default).
 - **AI Overview citations need a SERP API key,** and AI Overviews vary between looks, so rates from a few looks are
