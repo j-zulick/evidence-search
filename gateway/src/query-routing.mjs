@@ -6,12 +6,14 @@ export const EXPLICIT_ONLY = new Set(['google cse']);
 // routing-20261110: with RESEARCH_BROWSER_ROUTING=on, SearXNG's google/duckduckgo engines (CAPTCHA-blocked from this
 // server) are left out of automatic routing; the gateway sends those names to the private-browser tools instead.
 export const BROWSER_ROUTED = new Set(process.env.RESEARCH_BROWSER_ROUTING === 'on' ? ['duckduckgo', 'google'] : []);
+// Yahoo (added 0.9.0) draws largely on Bing's index: it is last in every list, a fallback when Brave is rate-limited,
+// and its agreement with Bing is not independent evidence.
 const PREFERENCES = {
- general: ['brave', 'bing', 'google cse', 'duckduckgo'],
- technical: ['brave', 'google cse', 'bing', 'duckduckgo'],
- scholarly: ['google cse', 'brave', 'bing', 'duckduckgo'],
- news: ['bing', 'brave', 'google cse', 'duckduckgo'],
- comparison: ['brave', 'duckduckgo', 'google cse', 'bing'],
+ general: ['brave', 'bing', 'google cse', 'duckduckgo', 'yahoo'],
+ technical: ['brave', 'google cse', 'bing', 'duckduckgo', 'yahoo'],
+ scholarly: ['google cse', 'brave', 'bing', 'duckduckgo', 'yahoo'],
+ news: ['bing', 'brave', 'google cse', 'duckduckgo', 'yahoo'],
+ comparison: ['brave', 'duckduckgo', 'google cse', 'bing', 'yahoo'],
 };
 const STOP = new Set('a an and are as at be by for from how in is it of on or the this to what which with'.split(' '));
 export function queryKind(args) {

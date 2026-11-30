@@ -43,7 +43,7 @@ services:
 
   gateway:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-gateway:0.8.2
+    image: ghcr.io/j-zulick/serpvet-gateway:0.9.0
     # provider.env holds optional provider keys (one NAME=value per line); it may be absent.
     command: ["node", "--env-file-if-exists=/run/secrets/provider.env", "src/server.mjs"]
     environment:
@@ -53,7 +53,7 @@ services:
       RESEARCH_STATE_DIR: /state
       RESEARCH_CLIENTS_FILE: /run/secrets/clients.json      # one hashed token per client; see docs/DEPLOY.md
       SEARXNG_URL: http://searxng:8080
-      RESEARCH_ENGINES: brave,bing                           # open engines through SearXNG; Google and DuckDuckGo use the browser route
+      RESEARCH_ENGINES: brave,bing,yahoo                           # open engines through SearXNG; Google and DuckDuckGo use the browser route
       MODEL_MODE: openrouter
       OPENROUTER_MODEL: anthropic/claude-haiku-5.5
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY in the Komodo stack Environment}
@@ -104,14 +104,14 @@ services:
 
   camoufox-reader:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.8.2
+    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.9.0
     read_only: false            # the browser needs a writable profile directory
     shm_size: 512m
     mem_limit: 1500m
 
   app:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-app:0.8.2
+    image: ghcr.io/j-zulick/serpvet-app:0.9.0
     environment:
       PORT: "8792"
       GATEWAY_URL: http://gateway:8788
@@ -130,7 +130,7 @@ configs:
     content: |
       use_default_settings:
         engines:
-          keep_only: [brave, bing, duckduckgo, google, yacy, wikipedia, arxiv, semantic scholar]
+          keep_only: [brave, bing, yahoo, duckduckgo, google, yacy, wikipedia, arxiv, semantic scholar]
       general:
         instance_name: serpvet
         contact_url: https://github.com/j-zulick/serpvet   # SearXNG needs one for its Wikipedia engine
@@ -149,6 +149,8 @@ configs:
           disabled: false
         - name: brave
           disabled: false
+        - name: yahoo
+          disabled: false   # mostly Bing's index; a fallback when Brave is rate-limited
         - name: duckduckgo
           disabled: true
         - name: google

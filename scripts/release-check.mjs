@@ -46,7 +46,8 @@ for (const f of mdFiles) {
 ok.push(`${links} relative links checked`);
 
 // 5. Default engines are ones verified to work (a search route that no longer works is never shipped)
-const VERIFIED = new Set(['brave', 'bing', 'duckduckgo', 'google', 'google_direct', 'duckduckgo_direct', 'yacy', 'wikipedia', 'arxiv', 'semantic scholar']);
+// yahoo: tested from the live server on 30 Nov 2026 (docs/SEARCH.md, "Open engines, tested from the server").
+const VERIFIED = new Set(['brave', 'bing', 'yahoo', 'duckduckgo', 'google', 'google_direct', 'duckduckgo_direct', 'yacy', 'wikipedia', 'arxiv', 'semantic scholar']);
 const envEngines = (/^RESEARCH_ENGINES=(.*)$/m.exec(read('deploy/.env.example'))?.[1] || '').split(',').map(s => s.trim()).filter(Boolean);
 const keepOnly = (/keep_only:\s*\[([^\]]*)\]/.exec(read('deploy/searxng/settings.yml'))?.[1] || '').split(',').map(s => s.trim()).filter(Boolean);
 const unverified = [...envEngines, ...keepOnly].filter(e => !VERIFIED.has(e));

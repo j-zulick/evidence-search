@@ -83,6 +83,10 @@ result carries the conditions it was captured under, and every engine says how i
   sits with that account, which is why volume stays low.
 - **Comparing:** saved searches live in the SERP store, so the latest desktop, mobile, signed-in and signed-out results
   for a query can be put side by side (rank per page, spread, overlap).
+- **Repeated looks:** `serp` capture with `looks: 2-5` repeats each condition and reports how stable it was: AI Overview
+  presence as a rate with a 95% Wilson interval (shown in 2 of 3 looks: 0.67, interval 0.21-0.94), the mean top-10
+  overlap between looks, and each page's best and worst rank. One look at Google is one sample, not a fact about the
+  query.
 - **Importing a page captured in a signed-in browser:** `serp` with `action: "import"` saves a Google results page
   captured somewhere else: a browser already signed in to the dedicated account, or Chrome's DevTools device mode
   ("Save page as", HTML only) for a real Chrome mobile layout. Give one device, one session, `capture_method`
@@ -130,6 +134,24 @@ Free versions of the refinements paid search engines offer, applied by `search` 
 Keyword lists for tracked sets come in through `track` with `action: "keywords"`: plain text, CSV or TSV, including
 Ahrefs and Semrush exports. Metrics the file has are kept (volume, difficulty, CPC, parent topic, traffic potential,
 intent); missing ones stay empty, and the queries to run are deduplicated.
+
+## Open engines, tested from the server
+
+The open engines run through SearXNG. Tested on 30 November 2026 from the live server (a datacenter address), two
+queries each:
+
+| Engine | Result | In SerpVet |
+|---|---|---|
+| Bing | answers (7 results a query) | on |
+| Brave | answers at low volume; "too many requests" after about 30 searches in 25 minutes | on |
+| Yahoo | answers (7 results a query); draws largely on Bing's index | on since 0.9.0, last in every routing list, and not counted as independent agreement with Bing |
+| DuckDuckGo, Google | CAPTCHA / access denied through SearXNG | off in SearXNG; they run through the browser route |
+| Qwant | "access denied" | off |
+| Startpage, Marginalia, Presearch | not available in the pinned SearXNG release | off |
+| Mwmbl | answers | left out: its licence (CC BY-NC-SA) has no commercial path |
+
+`bench/ops_jobs.py` `JOB=engines` repeats this check (one search per engine) and can alert a webhook when an engine
+fails; the project's own deployment runs it on a schedule in Komodo.
 
 ## Your own index: YaCy
 

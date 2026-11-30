@@ -1,0 +1,12 @@
+# A Sarasota, Florida shopper's searches for a used 2021-2023 Ford F-150 Lariat FX4 that meets four conditions:
+# no accidents, a CARFAX report included that shows it clean, under 50,000 miles, all original paint.
+# A shopper searching from Florida lands on dealer and marketplace listings, not on the maker's site.
+# "intent | query", one per line. Run with bench/serp_study.py (or bench/ops_jobs.py JOB=study QFILE=<this file>).
+transactional, local | used ford f-150 lariat fx4 sarasota fl
+transactional, condition | used f-150 lariat fx4 clean carfax sarasota
+transactional, mileage | 2021 f-150 lariat fx4 under 50k miles near sarasota
+transactional, history | 2022 ford f-150 lariat fx4 one owner no accidents florida
+transactional, certified | certified pre-owned ford f-150 lariat sarasota
+navigational, local | ford dealers sarasota fl used trucks
+transactional, implicit local | f-150 lariat fx4 carfax no accidents near me
+informational, condition | how to tell if a used truck has original paint
