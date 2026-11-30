@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-30
+
+### Fixed
+
+- **Official record pages were skipped as off-topic.** NHTSA recall PDFs, titled with record numbers, share no word
+  with the question. Pages on an official site, and pages found by a search limited to one site, are no longer skipped.
+- **A maker's front pages still used the page budget.** Front pages such as `/homepage/`, `/home/default.aspx`,
+  `/us/en/home.html` and `/showroom/` now drop back like a bare home page, and the two-pages-first limit applies to the
+  organisation (`corporate.ford.com`, `shop.ford.com` and `shareholder.ford.com` count as one site).
+
+### Changed
+
+- The F-150 example adds the 0.6.0 run (8 findings, 3 citing NHTSA recall records; primary share 0.44) and lists what
+  is still open.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
