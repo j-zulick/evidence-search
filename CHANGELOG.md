@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **SERP study runner** (`bench/serp_study.py`): a set of related queries, each captured on Google desktop, mobile and
+  tablet, asked of the open engines, and checked for SERP features (AI Overview and its cited domains, People Also Ask
+  and other blocks). Writes which cells were observed and why not, top domains by page type, pages shared between
+  devices, the biggest rank moves and each open engine's agreement with Google. Pages are reported by domain only.
+- **Redirect steps in `read`:** each hop (address, HTTP status, where it pointed) is listed in the answer's
+  `redirects`, next to the final address.
+- **AI Overview citations on mobile and tablet:** citations behind Google's opaque links (the basic layout) are
+  resolved with one redirect request each, so the AI Overview audit and SERP features get real addresses on every
+  device; a citation that can't be resolved is dropped, never shown as a google.com address.
+- **Kagi result blocks:** the typed blocks Kagi returns besides organic results (news, adjacent questions, infobox and
+  the rest) are counted on its engine entry. Contents are not kept. Kagi stays off without a key.
+
 ## [0.3.2] - 2026-11-30
 
 ### Fixed
