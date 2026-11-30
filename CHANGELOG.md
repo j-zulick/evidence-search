@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
 ### Added
 
 - **Comparison case runner** (`bench/comparison_case.py`): one query captured under every device and session; each of
@@ -19,6 +21,15 @@ All notable changes to this project are documented here. The format follows
   ships them off, so `search` with the open engines answered `engine_unavailable` and combined searches had Google only.
 - SearXNG now loads its Wikipedia engine: `deploy/searxng/settings.yml` sets `general.contact_url`, which current
   SearXNG requires for Wikipedia (without it the engine was dropped at start-up).
+- Research jobs no longer fail with `internal_error` when a model mode is set. The report's output check treated the
+  model summary's token counts (`context_tokens`, `max_output_tokens`) as secret fields and refused every report; it
+  now refuses credential names only.
+- Search results whose address has a single-label host (engine redirect stubs such as `http://go/v1/...`) are dropped;
+  they can't be read and used up research page budget.
+- `read` reports `page_http_error` with the source's status when a page is gone (404 or 410) and the fallback reader
+  only fetched the same error page. It used to return that error page as a successful read. A fallback that sees a
+  4xx or 5xx is never accepted.
+- The comparison case shows each observed cell's result count, so a page that didn't parse (0 results) is visible.
 
 ## [0.2.0] - 2026-11-30
 

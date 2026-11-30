@@ -33,19 +33,25 @@ export class FirecrawlFallbackReader {
     let u; try { u = new URL(url); } catch { if (error) throw error; return result; }
     if (!['http:', 'https:'].includes(u.protocol) || (u.port && !['80', '443'].includes(u.port)) || u.username || u.password) { if (error) throw error; return result; }
     const why = error ? 'native_' + (error.code || 'failed') : (blocked ? 'native_blocked' : 'native_thin');
+    // A fallback that only fetched an error page is not a read. The page is gone (404/410 from the source) unless the
+    // fallback itself saw a 2xx; any fallback that reports 4xx/5xx is refused whatever the native error was.
+    const gone = error?.code === 'page_http_error' && [404, 410].includes(error.http_status);
+    const errorPage = st => (Number.isInteger(st) && st >= 400) || (gone && !(Number.isInteger(st) && st >= 200 && st < 300));
     const notes = [];
     if (this.firecrawl) {
       const fc = await this.firecrawl.read(u.href, { signal });
       // Phase 7.2: a browser tier may have followed a redirect/navigation somewhere private; never return that content.
       if (fc.status === 'ok' && fc.final_url && !(await this.#publicOk(fc.final_url))) throw new ToolError('blocked_url', 'Fallback reader ended on a non-public address.');
-      if (fc.status === 'ok' && !looksBlocked(fc.markdown, fc.title, fc.http_status)) return asResult(url, { extractor: 'firecrawl', ...fc }, why);
-      notes.push('firecrawl_fallback_unavailable:' + (fc.status === 'ok' ? 'blocked_by_site' : fc.outcome));
+      if (fc.status === 'ok' && !errorPage(fc.http_status) && !looksBlocked(fc.markdown, fc.title, fc.http_status)) return asResult(url, { extractor: 'firecrawl', ...fc }, why);
+      notes.push('firecrawl_fallback_unavailable:' + (fc.status !== 'ok' ? fc.outcome : errorPage(fc.http_status) ? 'http_' + (fc.http_status ?? 'unknown') : 'blocked_by_site'));
+      if (gone && error) throw error;   // the source said the page is gone; a browser can't change that
       if (signal?.aborted) { if (error) throw error; return { ...result, limitations: [...(result.limitations || []), ...notes] }; }
     }
     if (this.camoufox) {
       const cf = await this.camoufox.read(u.href, { signal });
       if (cf.status === 'ok' && cf.final_url && !(await this.#publicOk(cf.final_url))) throw new ToolError('blocked_url', 'Fallback reader ended on a non-public address.');
-      if (cf.status === 'ok') return asResult(url, { extractor: 'camoufox', ...cf }, why, notes);
+      if (cf.status === 'ok' && !errorPage(cf.http_status)) return asResult(url, { extractor: 'camoufox', ...cf }, why, notes);
+      if (cf.status === 'ok') { notes.push('camoufox_fallback_unavailable:http_' + (cf.http_status ?? 'unknown')); if (error) throw error; return { ...result, limitations: [...(result.limitations || []), ...notes] }; }
       if (cf.outcome === 'blocked_url') throw new ToolError('blocked_url', 'Fallback reader refused a non-public address.');
       notes.push('camoufox_fallback_unavailable:' + cf.outcome);
     }

@@ -29,3 +29,21 @@ test('nonstandard ports are not sent to firecrawl', async () => {
   const out = await new FirecrawlFallbackReader({ read: async () => ({ text: 'short', limitations: [] }) }, { read: async () => { called = true; } }).read('https://a.example:8443/');
   assert.equal(called, false); assert.equal(out.text, 'short');
 });
+
+test('a 404/410 page stays a page_http_error when the fallback only fetched the error page (live: fueleconomy.gov 404 read as ok)', async () => {
+  const gone = st => async () => { throw Object.assign(Error('page_http_error'), { code: 'page_http_error', http_status: st }); };
+  const fcPage = st => ({ read: async () => ({ status: 'ok', markdown: 'Page not found. '.repeat(60), title: 'Not found', final_url: 'https://a.example/x', http_status: st, truncated: false }) });
+  for (const st of [404, null]) await assert.rejects(new FirecrawlFallbackReader({ read: gone(404) }, fcPage(st)).read('https://a.example/x'), e => e.code === 'page_http_error' && e.http_status === 404);
+  await assert.rejects(new FirecrawlFallbackReader({ read: gone(410) }, fcPage(410)).read('https://a.example/x'), e => e.http_status === 410);
+  // gone: camoufox is not tried after firecrawl is refused
+  let cfCalled = false;
+  await assert.rejects(new FirecrawlFallbackReader({ read: gone(404) }, fcPage(404), { camoufox: { read: async () => { cfCalled = true; return { status: 'ok', markdown: 'x'.repeat(900) }; } } }).read('https://a.example/x'), /page_http_error/);
+  assert.equal(cfCalled, false);
+  // a real 2xx from the fallback after a 404 is still accepted (some sites answer bots with 404)
+  const ok = await new FirecrawlFallbackReader({ read: gone(404) }, fcPage(200)).read('https://a.example/x');
+  assert.equal(ok.coverage.http_status, 200);
+  // a 403 bot block can still be read by the fallback when it gets the page, but not when the fallback also sees 403
+  const blockedOk = await new FirecrawlFallbackReader({ read: gone(403) }, fcOk).read('https://a.example/x');
+  assert.equal(blockedOk.coverage.extractor, 'firecrawl');
+  await assert.rejects(new FirecrawlFallbackReader({ read: gone(403) }, fcPage(403)).read('https://a.example/x'), e => e.http_status === 403);
+});

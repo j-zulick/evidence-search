@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SearchService, allowedSite } from '../src/search.mjs';
+import { SearchService, allowedSite, cleanResults } from '../src/search.mjs';
+import { cleanResults as cleanGoogleResults } from '../src/google-direct.mjs';
 
 function fixture(t, handler, options={}) {
   const dir=mkdtempSync(join(tmpdir(),'research-search-'));let calls=[];let now=1000000;
@@ -51,4 +52,17 @@ test('unexpected engine provenance cannot be attributed to the requested engine'
   const f=fixture(t,()=>({results:[{url:'https://docs.searxng.org/',engines:['google cse']}]}));
   const r=await f.service.search({query:'SearXNG docs'});assert.equal(r.status,'degraded');assert.equal(r.results.length,0);
   assert.ok(f.calls.every(u=>!u.searchParams.has('categories')));
+});
+
+test('engine redirect stubs with single-label hosts are dropped (live: http://go/v1/... from the open engines)', () => {
+  const raw = [
+    { url: 'http://go/v1/Acxi123', title: 'stub', engines: ['bing'] },
+    { url: 'https://intranet/page', title: 'single label', engines: ['bing'] },
+    { url: 'https://towing.example.com/f150', title: 'real', engines: ['bing'] },
+    { url: 'https://trailing-dot.example.org./x', title: 'fqdn', engines: ['bing'] },
+  ];
+  const { results, rejected } = cleanResults(raw, [], 'bing');
+  assert.deepEqual(results.map(r => r.url), ['https://towing.example.com/f150', 'https://trailing-dot.example.org./x']);
+  assert.equal(rejected, 2);
+  assert.deepEqual(cleanGoogleResults([{ url: 'http://go/v1/x' }, { url: 'https://a.example.net/p' }], 10).map(r => r.url), ['https://a.example.net/p']);
 });
