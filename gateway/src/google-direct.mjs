@@ -142,13 +142,29 @@ export class GoogleDirectSearch {
         raw = parsed.results.map(x => x.url ? { url: x.url, google_url: x.google_url, link_kind: x.link_kind, title: x.title, snippet: x.snippet }
           : { url: (byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? byTitle.get(x.title) : x.google_url), google_url: x.google_url, link_kind: byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? 'resolved' : x.link_kind, title: x.title, snippet: x.snippet });
         for (const x of raw) if (x.link_kind === 'resolved' && x.google_url && x.url) this.links?.set(x.google_url, x.url);
-        left_out = parsed.left_out; if (parsed.ai_overview) this.aiOverview = parsed.ai_overview;
+        left_out = parsed.left_out;
+        if (parsed.ai_overview) this.aiOverview = await this.#resolveRefs(parsed.ai_overview, signal);
       }
     }
     const { results: resolved, stats } = await resolveGoogleLinks(raw, { fetchImpl: this.fetch, signal, links: this.links });
     this.counters.links_resolved += stats.resolved + stats.decoded; this.counters.links_unresolved += stats.unresolved;
     const results = cleanResults(resolved, 10);
     return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}), ...(this.aiOverview ? { ai_overview: this.aiOverview } : {}) }; }
+  // AI Overview citations behind opaque Google links: one redirect request each (same as result links); a reference
+  // that can't be resolved is dropped rather than shown as a google.com address. Re-indexed in page order.
+  async #resolveRefs(ai, signal) {
+    const refs = Array.isArray(ai.references) ? ai.references : [];
+    if (!refs.some(r => !r.url && r.google_url)) return ai;
+    const { results, stats } = await resolveGoogleLinks(refs.map(r => (r.url ? r : { ...r, url: r.google_url })), { fetchImpl: this.fetch, signal, links: this.links, max: 40 });
+    this.counters.links_resolved += stats.resolved + stats.decoded; this.counters.links_unresolved += stats.unresolved;
+    const seen = new Set(), out = [];
+    for (const r of results) {
+      if (isGoogleRedirect(r.url)) continue;
+      const k = urlKey(r.url); if (!k || seen.has(k)) continue; seen.add(k);
+      out.push({ index: out.length, url: cleanUrl(r.url) || r.url, title: r.title ?? null, ...(r.google_url ? { google_url: r.google_url } : {}) });
+    }
+    return { ...ai, references: out };
+  }
   async #serp(query, num, hl, jar, signal) {
     try {
       const s = AbortSignal.any([AbortSignal.timeout(70000), ...(signal ? [signal] : [])]);

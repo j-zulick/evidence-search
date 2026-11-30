@@ -7,8 +7,9 @@
 //   200 -> { meta, data: { search: [{ url, title, snippet, time, props }], news: [...], adjacent_question: [...], ... } }
 //   401 missing/invalid key, 403 IP not authorized, 429 rate limited or usage limit exhausted (one code for both).
 //   402 is not in the spec; it is mapped to quota_exhausted in case the service sends it.
-// Only data.search (organic) is used. The typed arrays (adjacent_question, direct_answer, infobox, news,
-// related_search, interesting_finds, ...) would need segment support in the registry and are ignored for now.
+// data.search (organic) becomes results. The typed blocks (adjacent_question, direct_answer, infobox, news,
+// related_search, interesting_finds, ...) are reported as counts per block (`blocks` on the engine's entry), so a
+// comparison can show which result features Kagi returned; their contents are not kept (storage terms unconfirmed).
 //
 // Storage: Kagi's API terms on keeping results are unconfirmed, so only URL, rank and title are kept; snippets,
 // dates and props are dropped before the registry sees them.
@@ -43,6 +44,18 @@ export function kagiBody(req, now = Date.now()) {
   if (RELATIVE[req.time_range]) body.lens = { time_relative: RELATIVE[req.time_range] };
   else if (req.time_range === 'year') body.filters = { after: new Date(now - 365 * 864e5).toISOString().slice(0, 10) };
   return body;
+}
+
+// Pure: which typed blocks Kagi returned besides organic results, as counts ({ news: 3, infobox: 1 }); null if none.
+export function kagiBlocks(json) {
+  const data = json?.data; if (!data || typeof data !== 'object') return null;
+  const out = {};
+  for (const [name, v] of Object.entries(data)) {
+    if (name === 'search' || !/^[a-z][a-z_]{0,39}$/.test(name)) continue;
+    const n = Array.isArray(v) ? v.length : v && typeof v === 'object' ? 1 : 0;
+    if (n) out[name] = n;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // Pure: Kagi's organic results -> registry items, keeping only URL, title and rank.
@@ -84,8 +97,8 @@ export function kagiProvider({ policy, fetchImpl = fetch, stateDir = null, now =
       if (res.status === 429) return { status: 'rate_limited', items: [] };
       if (!res.ok) return { status: 'provider_error', items: [] };
       let j; try { j = await res.json(); } catch { return { status: 'bad_response', items: [] }; }
-      const items = kagiItems(j, req.num || 10);
-      return { status: items.length ? 'ok' : 'no_results', items };
+      const items = kagiItems(j, req.num || 10), blocks = kagiBlocks(j);
+      return { status: items.length ? 'ok' : 'no_results', items, ...(blocks ? { blocks } : {}) };
     },
   };
 }
