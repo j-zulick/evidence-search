@@ -17,6 +17,10 @@ outgoing:
   request_timeout: 4.0
   max_request_timeout: 8.0
 engines:
+  - name: bing
+    disabled: false       # current SearXNG ships Bing and Brave off; keep_only alone does not turn them on
+  - name: brave
+    disabled: false
   - name: duckduckgo
     disabled: true        # challenged from datacenter IPs; the gateway uses the browser route instead
   - name: google
