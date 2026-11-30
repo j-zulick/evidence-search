@@ -1,5 +1,8 @@
 # Case study: building a research engine whose citations can be re-checked
 
+[The problem](#the-problem) · [Key decisions](#key-decisions) · [What broke, and the fixes](#things-that-broke-in-production-and-the-fixes) ·
+[Results](#results) · [What's next](#whats-next)
+
 ## The problem
 
 AI research agents are good at producing confident reports with links. They are bad at proving those links still
