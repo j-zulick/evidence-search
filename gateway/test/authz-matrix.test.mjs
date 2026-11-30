@@ -123,5 +123,12 @@ test('client id cannot be smuggled through arguments', async () => {
   assert.equal(r.code, 200); assert.equal(r.body.status, 'invalid_arguments');
 });
 test('body size limit 16 KiB', async () => { const r = await req('/v1/call', { token: T.full, body: { tool: 'research_search', arguments: { query: 'x'.repeat(20000) } } }); assert.equal(r.code, 413); });
+test('a results-page import may send up to 1 MiB; nothing else may exceed 16 KiB', async () => {
+  const imp = n => req('/v1/call', { token: T.full, body: { tool: 'serp', arguments: { action: 'import', query: 'q', html_gz_b64: 'A'.repeat(n) } } });
+  assert.notEqual((await imp(20000)).code, 413, 'a 20 KB import passes the size check');
+  assert.equal((await imp(1_100_000)).code, 413);
+  const disguised = await req('/v1/call', { token: T.full, body: { tool: 'research_search', arguments: { action: 'import', query: 'x'.repeat(20000) } } });
+  assert.equal(disguised.code, 413, 'action=import on another tool does not lift the cap');
+});
 test('batch JSON-RPC rejected', async () => { const r = await fetch(base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + T.full }, body: '[{"jsonrpc":"2.0","id":1,"method":"tools/list"}]' }); assert.equal(r.status, 400); });
 test('non-JSON content type rejected', async () => { const r = await req('/v1/call', { token: T.full, ctype: 'text/plain', body: { tool: 'research_status' } }); assert.equal(r.code, 415); });
