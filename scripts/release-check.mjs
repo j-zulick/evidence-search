@@ -58,6 +58,7 @@ check(unverified.length === 0, `default engines verified (${[...new Set([...envE
 const PRIVATE_HASHES = new Set([
   '540ccb96e9f505a1', 'e4277f546682945c', '9d0bebc10593877a', '3f778eed441cc73a', '66394503a090aa0c', 'a5f3e12a767f8bbe',
   'f40003343aa18661', '35286e6a3672a11b', '0679a3e43295f125', '6edfdc067ab22831', 'ba5ac26d3b8e8429', '26a05696580846bd',
+  'd01f059d12cf4495',
 ]);
 const h16 = t => createHash('sha256').update(t).digest('hex').slice(0, 16);
 const PRIVATE_PATHS = [/\/Users\/[a-z][\w.-]*\//i, /\/home\/(?!node\b|runner\b|user\b)[a-z][\w-]*\//];

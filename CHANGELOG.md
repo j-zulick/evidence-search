@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- The release check's private-name list now includes the server owner's name, so a server or host name like the one
+  that reached `docs/EVALS.md` in 0.4.0 stops the release; that mention is removed.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added
