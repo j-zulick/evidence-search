@@ -12,6 +12,9 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { mergeRecords, captureTags } from './search/record.mjs';
 
+// One Markdown table cell: backslashes and pipes escaped, line breaks folded.
+const cell = v => String(v ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+
 const SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const DOMAIN = /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 export const geoSetShape = z => z.object({
@@ -195,7 +198,7 @@ export class GeoTracker {
       '## Trend', '', `| Run | Visibility | Share of voice | Avg rank |${set.competitors.map(c => ` ${c} visibility |`).join('')}`, `|---|---|---|---|${set.competitors.map(() => '---|').join('')}`,
       ...recent.map(r => `| ${r.run_at.slice(0, 16).replace('T', ' ')} | ${pct(r.summary.target.visibility)} | ${pct(r.summary.target.share_of_voice)} | ${r.summary.target.avg_rank ?? '–'} |${set.competitors.map(c => ` ${pct(r.summary.competitors[c]?.visibility)} |`).join('')}`),
       '', '## Latest run by query', '', '| Query | Target rank | Top domains |', '|---|---|---|',
-      ...last.queries.map(q => `| ${q.query.replace(/\|/g, '\\|')}${q.device ? ` (${q.device})` : ''} | ${q.status !== 'ok' ? q.status : q.target.rank ?? 'not in top ' + set.top_n} | ${(q.top_domains || []).slice(0, 5).join(', ')} |`)];
+      ...last.queries.map(q => `| ${cell(q.query)}${q.device ? ` (${q.device})` : ''} | ${q.status !== 'ok' ? q.status : q.target.rank ?? 'not in top ' + set.top_n} | ${(q.top_domains || []).slice(0, 5).join(', ')} |`)];
     if (last.summary.by_device) {
       const bd = last.summary.by_device;
       lines.push('', '## By device (latest run)', '', '| Device | Visibility | Share of voice | Avg rank |', '|---|---|---|---|',
@@ -213,15 +216,15 @@ export class GeoTracker {
         '| Run | AI Overview share | Target citation share |', '|---|---|---|',
         ...recent.filter(r => r.summary.serp).map(r => `| ${r.run_at.slice(0, 16).replace('T', ' ')} | ${pct(r.summary.serp.ai_overview_share)} | ${pct(r.summary.serp.target_citation_share)} |`),
         '', '| Query | Segment | AI Overview cites | Snippet | PAA answers owned | Features |', '|---|---|---|---|---|---|',
-        ...last.queries.map(q => q.serp?.status !== 'ok' ? `| ${q.query.replace(/\|/g, '\\|')} | ${q.serp?.status ?? '–'} | | | | |` :
-          `| ${q.query.replace(/\|/g, '\\|')} | ${SEG[q.serp.ai_overview_segment] || '–'}${q.serp.samples > 1 ? ` (${pct(q.serp.ai_overview_trigger_rate)} of ${q.serp.samples} looks)` : ''} | ${q.serp.ai_overview_cited_domains.slice(0, 4).join(', ') || '–'} | ${q.serp.featured_snippet_owner || '–'} | ${q.serp.target_paa_answers} | ${q.serp.features.join(', ') || 'organic only'} |`));
+        ...last.queries.map(q => q.serp?.status !== 'ok' ? `| ${cell(q.query)} | ${q.serp?.status ?? '–'} | | | | |` :
+          `| ${cell(q.query)} | ${SEG[q.serp.ai_overview_segment] || '–'}${q.serp.samples > 1 ? ` (${pct(q.serp.ai_overview_trigger_rate)} of ${q.serp.samples} looks)` : ''} | ${q.serp.ai_overview_cited_domains.slice(0, 4).join(', ') || '–'} | ${q.serp.featured_snippet_owner || '–'} | ${q.serp.target_paa_answers} | ${q.serp.features.join(', ') || 'organic only'} |`));
     }
     // AI Overview audits (serp action audit) saved for the set's queries: latest per query, and how to open the full report.
     const audits = this.#audits(clientID, set);
     if (audits.length) lines.push('', '## AI Overview audits', '',
       'Claims in the AI Overview graded against the pages it cites and against independent sources. Open the full audit with the `serp` tool, `action: "audit_report"` and the query.', '',
       '| Query | Latest captured | Audits | Claims | Citation fidelity | Support rate | Open with |', '|---|---|---|---|---|---|---|',
-      ...audits.map(a => `| ${a.query.replace(/\|/g, '\\|')} | ${a.latest.captured_at.slice(0, 16).replace('T', ' ')} | ${a.count}${a.count >= 50 ? '+' : ''} | ${a.latest.summary?.claims ?? '–'} | ${pct(a.latest.summary?.citation_fidelity)} | ${pct(a.latest.summary?.support_rate)} | \`serp\` action \`audit_report\`, query "${a.query.replace(/\|/g, '\\|').replace(/[`"]/g, '')}" |`));
+      ...audits.map(a => `| ${cell(a.query)} | ${a.latest.captured_at.slice(0, 16).replace('T', ' ')} | ${a.count}${a.count >= 50 ? '+' : ''} | ${a.latest.summary?.claims ?? '–'} | ${pct(a.latest.summary?.citation_fidelity)} | ${pct(a.latest.summary?.support_rate)} | \`serp\` action \`audit_report\`, query "${cell(a.query).replace(/[`"]/g, '')}" |`));
     if (last.pages.length) lines.push('', '## Tracked pages', '', '| Page | Status | Changed since previous run |', '|---|---|---|', ...last.pages.map(p => `| ${p.url} | ${p.status} | ${p.changed_since_last_run == null ? '–' : p.changed_since_last_run ? 'yes' : 'no'} |`));
     lines.push('', '_Visibility: share of queries where the domain appears in the top results. Share of voice: share of all top-result slots it holds.' +
       (set.serp_features ? ' AI Overview data comes from a SERP API response (hash kept per query); AI Overviews vary between looks, so use serp_samples ≥ 3 for rates._' : ' SERP features (AI Overviews, PAA) are off for this set; set serp_features: true to add them._'));

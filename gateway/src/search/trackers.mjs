@@ -49,7 +49,7 @@ function attrs(s) {
 export function trackerHosts(html, pageUrl) {
   const pageSite = siteOf(hostOf(pageUrl));
   const found = new Set();
-  const text = String(html || '').slice(0, MAX_HTML).replace(/<!--[\s\S]*?-->/g, '');
+  const text = String(html || '').slice(0, MAX_HTML).replace(/<!--[\s\S]*?(?:-->|$)/g, '')   // an unclosed comment runs to the end, as in a browser;
   for (const [, tag, rest] of text.matchAll(TAG)) {
     const a = attrs(rest), name = tag.toLowerCase();
     let ref;

@@ -1,3 +1,5 @@
+
+
 // AI Overview audit: capture Google's AI Overview as shown, then grade it with an independent check.
 //   capture  - store the overview's text, cited links, provider, conditions and response hash (SERP store).
 //   evaluate - split the text into claims; for each claim, read the pages the overview cites and look for support;
@@ -9,6 +11,8 @@
 // Verdict per claim: supported_by_citation, supported_elsewhere_only, contradicted, unsupported, unchecked.
 // Gemini grounded answers are never captured or evaluated here (the Gemini API terms forbid it).
 
+// One Markdown table cell: backslashes and pipes escaped, line breaks folded.
+const cell = v => String(v ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 const STOP = new Set('a an and are as at be by can for from has have in is it its may more most not of on or so that the their there these this to was were what when which who will with you your'.split(' '));
 const words = s => String(s || '').toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu)?.filter(w => w.length > 2 && !STOP.has(w)) || [];
 const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
@@ -173,10 +177,10 @@ export class AiOverviewAudit {
     const lines = [`# AI Overview audit${query ? `: ${query}` : ''}`, '', `${evs.length} evaluation(s), newest first.`, '',
       '| Captured | Query | Device / session | Claims | Supported by citation | Supported elsewhere only | Unsupported | Contradicted | Citation fidelity | Support rate |',
       '|---|---|---|---|---|---|---|---|---|---|',
-      ...evs.map(e => `| ${e.captured_at.slice(0, 16).replace('T', ' ')} | ${e.query.replace(/\|/g, '\\|')} | ${e.device} / ${e.session} | ${e.summary.claims} | ${e.summary.supported_by_citation} | ${e.summary.supported_elsewhere_only} | ${e.summary.unsupported} | ${e.summary.contradicted} | ${pct(e.summary.citation_fidelity)} | ${pct(e.summary.support_rate)} |`)];
+      ...evs.map(e => `| ${e.captured_at.slice(0, 16).replace('T', ' ')} | ${cell(e.query)} | ${e.device} / ${e.session} | ${e.summary.claims} | ${e.summary.supported_by_citation} | ${e.summary.supported_elsewhere_only} | ${e.summary.unsupported} | ${e.summary.contradicted} | ${pct(e.summary.citation_fidelity)} | ${pct(e.summary.support_rate)} |`)];
     const last = evs[0];
     lines.push('', `## Latest: ${last.query}`, '', '| Claim | Verdict | Evidence |', '|---|---|---|',
-      ...last.claims.map(c => `| ${c.claim.replace(/\|/g, '\\|').slice(0, 160)} | ${c.verdict.replace(/_/g, ' ')} | ${(c.citation || c.elsewhere) ? `${(c.citation || c.elsewhere).url}${(c.citation || c.elsewhere).quote ? ` — "${(c.citation || c.elsewhere).quote.slice(0, 100).replace(/\|/g, '\\|')}"` : ''}` : '–'} |`),
+      ...last.claims.map(c => `| ${cell(c.claim.slice(0, 160))} | ${c.verdict.replace(/_/g, ' ')} | ${(c.citation || c.elsewhere) ? `${(c.citation || c.elsewhere).url}${(c.citation || c.elsewhere).quote ? ` — "${cell((c.citation || c.elsewhere).quote.slice(0, 100))}"` : ''}` : '–'} |`),
       '', `_Method: ${last.method}. Citation fidelity = claims supported by a page the overview cites, out of claims checked. Support rate also counts claims supported only by independent sources. AI Overviews vary between looks; compare several captures before drawing conclusions._`);
     return { status: 'ok', format: 'markdown', content: lines.join('\n') + '\n', evaluations: evs.length };
   }

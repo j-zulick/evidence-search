@@ -55,7 +55,7 @@ test('evaluate: cited support, support found only elsewhere, unsupported; captur
   assert.deepEqual({ ...r.summary, cited_domains: undefined }, { claims: 4, checked: 4, supported_by_citation: 2, supported_elsewhere_only: 1, unsupported: 1, contradicted: 0, unchecked: 0,
     citation_fidelity: 0.5, support_rate: 0.75, cited_pages_read: 2, cited_pages: 2, cited_domains: undefined });
   assert.deepEqual(t.searches[0].exclude_domains, ['brightkettle.example', 'coffee.example']);
-  assert.ok(!t.reads.includes('https://brightkettle.example/other'), 'independent reads skip the cited sites');
+  assert.ok(!t.reads.some(u => u === 'https://brightkettle.example/other'), 'independent reads skip the cited sites');
   assert.equal(JSON.stringify(t.store.aiOverview('c1', c.overview_id)), before, 'the evaluator cannot change the capture');
   assert.equal(t.store.evaluations('c1').length, 1); assert.equal(t.store.evaluations('c2').length, 0, 'per client');
   assert.equal((await t.audit.evaluate('c2', c.overview_id)).status, 'not_found');
@@ -93,7 +93,7 @@ test('daily cap, report, and nothing captured when the page shows no readable AI
 test('capture from the browser route: the AI Overview text and links are parsed from the page, never as organic results', () => {
   const html = readFileSync(new URL('./fixtures/google/serp-mixed.html', import.meta.url), 'utf8');
   const parsed = parseGoogleSerp(html);
-  assert.ok(!parsed.results.some(r => (r.url || '').includes('ai-cited.example.org')));
+  assert.ok(!parsed.results.some(r => { try { return new URL(r.url).hostname === 'ai-cited.example.org'; } catch { return false; } }));
   const f = featuresFromLeftOut(parsed.left_out, parsed.results, parsed.ai_overview);
   assert.equal(f.coverage, 'browser_parsed'); assert.equal(f.ai_overview.citations, 'listed');
   assert.deepEqual(f.ai_overview.cited_domains, ['ai-cited.example.org']); assert.match(f.ai_overview.text, /removes the GIL/);
