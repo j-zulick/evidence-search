@@ -30,6 +30,8 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
                   each URL in SEEDS (";;;"-separated, depth CRAWL_DEPTH, default 2, same domain), reports the index size and
                   runs QUERY against the local index. The admin password comes from YACY_PASSWORD (a Komodo secret) and is
                   never printed.
+    JOB=planner   the local planner model at PLANNER_URL (OpenAI-compatible, e.g. http://<private-ip>:8080/v1): lists its models
+                  and asks for a short search plan for QUESTION, reporting status, time and the queries it proposed.
     JOB=engines   one search per engine in ENGINES (default bing,brave,yahoo,duckduckgo,google) for QUERY; alerts on an engine
                   that fails or returns nothing. Sends LOCATION (default "none": no location, not even Google's default).
 
@@ -507,8 +509,35 @@ def job_yacy(j):
     return out
 
 
+def job_planner(j):
+    base = env("PLANNER_URL", "http://llm:8080/v1").rstrip("/")
+    op = urllib.request.build_opener()
+    code, body = http_status(op, base + "/models")
+    try:
+        models = [m.get("id") for m in json.loads(body).get("data", [])] if code == 200 else []
+    except ValueError:
+        models = []
+    out = {"planner_url": base, "models_status": code, "models": models[:5]}
+    if code != 200:
+        out["status"] = "unreachable" if not isinstance(code, int) else "error"
+        return out
+    question = env("QUESTION", "Is free-threaded Python supported in Python 3.14?")
+    req = {"model": models[0] if models else "local", "max_tokens": 200, "temperature": 0,
+           "messages": [{"role": "system", "content": "Return 3 short web search queries for the question, one per line, nothing else."},
+                        {"role": "user", "content": question}]}
+    t0 = time.time()
+    try:
+        r = op.open(urllib.request.Request(base + "/chat/completions", data=json.dumps(req).encode(), headers={"content-type": "application/json"}), timeout=60)
+        text = (json.loads(r.read()).get("choices") or [{}])[0].get("message", {}).get("content") or ""
+        out.update({"status": "ok", "seconds": round(time.time() - t0, 1), "queries": [q.strip(" -•\t") for q in text.splitlines() if q.strip()][:5]})
+    except Exception as e:
+        out.update({"status": "error", "error": type(e).__name__, "seconds": round(time.time() - t0, 1)})
+    j.save("planner.json", out)
+    return out
+
+
 JOBS = {"check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
-        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy}
+        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy, "planner": job_planner}
 
 
 def main():

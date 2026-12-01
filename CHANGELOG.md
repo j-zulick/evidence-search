@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
   the table below (rank per condition, pages present everywhere in bold, top ranks shaded), served from saved searches
   only. With `RESEARCH_APP_URL` set, `serp` compare answers carry `grid_url` linking to it, and the text table ends
   with the link. `docs/DEVICE-GRID.md` covers all three grid options and how to move the page to a Vercel app.
+- **`JOB=planner`** asks the local planner model directly (models, one short search plan, time), to check it answers
+  from the server before the gateway uses it.
 - **`JOB=yacy`** for your own YaCy index: checks the instance answers (anonymous 401, admin login 200), starts a
   same-domain crawl for each seed URL, reports the index size and runs a test query against the local index. The admin
   password comes from a Komodo secret and is never printed.

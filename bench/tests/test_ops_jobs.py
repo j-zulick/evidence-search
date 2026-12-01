@@ -272,3 +272,39 @@ class YacyJob(unittest.TestCase):
         finally:
             ops_jobs.ENV.clear(); ops_jobs.ENV.update(old)
             srv.shutdown()
+
+
+class FakeLlm(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(json.dumps({"data": [{"id": "qwen3-1.7b"}]}).encode())
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["content-length"]))
+        self.send_response(200); self.end_headers()
+        self.wfile.write(json.dumps({"choices": [{"message": {"content": "python 3.14 free threading\n- PEP 779 status\nfree-threaded build support"}}]}).encode())
+
+
+class PlannerJob(unittest.TestCase):
+    def test_lists_models_and_returns_queries(self):
+        srv = HTTPServer(("127.0.0.1", 0), FakeLlm)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        class J:
+            def save(self, name, obj):
+                pass
+
+        old = dict(ops_jobs.ENV)
+        try:
+            ops_jobs.ENV["PLANNER_URL"] = "http://127.0.0.1:%d/v1" % srv.server_address[1]
+            out = ops_jobs.job_planner(J())
+            self.assertEqual(out["status"], "ok")
+            self.assertEqual(out["models"], ["qwen3-1.7b"])
+            self.assertEqual(out["queries"], ["python 3.14 free threading", "PEP 779 status", "free-threaded build support"])
+            ops_jobs.ENV["PLANNER_URL"] = "http://127.0.0.1:1/v1"
+            self.assertEqual(ops_jobs.job_planner(J())["status"], "unreachable")
+        finally:
+            ops_jobs.ENV.clear(); ops_jobs.ENV.update(old)
+            srv.shutdown()
