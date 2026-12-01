@@ -79,7 +79,7 @@ export function citeToUrl(text) {
   let u; try { u = new URL(head.replace(/\/+$/, '') + (segs.length ? '/' + segs.join('/') : '/')); } catch { return null; }
   if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash) return null;
   const host = u.hostname.toLowerCase();
-  if (!/\.[a-z0-9-]{2,}$/.test(host) || ANY_GOOGLE.test(host)) return null;
+  if (!/\.[a-z][a-z0-9-]*[a-z0-9]$/.test(host) || ANY_GOOGLE.test(host)) return null;   // a name with a letter-led TLD: no IP literals
   return cleanUrl(u.href);
 }
 

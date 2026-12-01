@@ -249,12 +249,19 @@ async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="sign
             return web.json_response({"status":"captcha","renderer":VERSION})
         if session != "signed_out" and await page.evaluate(SIGNED_OUT_JS):
             return web.json_response({"status":"not_signed_in","renderer":VERSION})
+        if not await page.query_selector("#search, #rso, #main"):
+            # not a results page, and not one Google marked as a captcha: say why instead of "no results" (title, path and
+            # whether the text reads like a challenge; never the page text)
+            summ = {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "challenge_text": bool(_CHALLENGE.search(body))}
+            return web.json_response({"status": "challenge" if summ["challenge_text"] else "unrecognised_page", "renderer": VERSION, "page": summ})
         res = await page.evaluate(SERP_JS, n)
         await ctx.route("**/*", guard)   # covers the click-fallback tab; this page keeps its own page.route(guard)
         res, rstats = await resolve_links(ctx, page, res, page.url)
         if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, seen + [page.url]):
             return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
         out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True, "device": device, "device_applied": True,
+               # title, path and whether the text reads like a challenge (never the text), so an empty page can be told apart
+               "page": {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "challenge_text": bool(_CHALLENGE.search(body))},
                "device_method": "native" if device == "desktop" else "browser_emulation", "session": session, "session_applied": True}
         if want_html:
             # The page without scripts, styles and inline image data: results and their markup stay, the bulk goes.

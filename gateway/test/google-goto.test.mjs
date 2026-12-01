@@ -125,3 +125,32 @@ test('browser resolutions match by their Google link before title; an unresolved
   assert.equal(out.link_resolution.candidates, 3);
   assert.equal(out.link_resolution.kept, 2);
 });
+
+test('a Google page with no results container is said, not passed off as "no results": a challenge cools the route down', async () => {
+  const mk = body => new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12, fetchImpl: async () => json(200, body) });
+  const odd = await mk({ status: 'unrecognised_page', page: { title: 'Before you continue', path: '/interstitial', challenge_text: false } }).search({ query: 'acme roadster' });
+  assert.equal(odd.status, 'engine_unavailable'); assert.equal(odd.reason, 'unrecognised_page');
+  assert.deepEqual(odd.page, { title: 'Before you continue', path: '/interstitial' }, 'title and path only, never the text');
+  const s = mk({ status: 'challenge', page: { title: 'Unusual traffic', path: '/sorry/index', challenge_text: true } });
+  const blocked = await s.search({ query: 'acme roadster' });
+  assert.equal(blocked.status, 'engine_blocked'); assert.equal(blocked.reason, 'challenge');
+  assert.ok(s.cooldownUntil > 1e12, 'a challenge starts the cooldown');
+});
+
+test('a page with a results container but nothing in it (live shape: layout main, 13 KB, 0 title links, no headings) is not "no results"', async () => {
+  const filler = '<p>' + 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(220) + '</p>';
+  const html = `<html><body><div id="main"><div class="x">${filler}</div></div></body></html>`;
+  assert.ok(html.length > 12000 && html.length < 15000, 'about the live page\'s size');
+  const mk = page => new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12, fetchImpl: async () => json(200, { status: 'ok', html, results: [], page }) });
+  const odd = await mk({ title: 'Google', path: '/search', challenge_text: false }).search({ query: 'used f-150 lariat fx4 clean carfax sarasota' });
+  assert.equal(odd.status, 'engine_unavailable'); assert.equal(odd.reason, 'unrecognised_page');
+  assert.equal(odd.page.layout, 'main'); assert.equal(odd.page.title, 'Google'); assert.equal(odd.page.path, '/search');
+  assert.ok(!JSON.stringify(odd).includes('Lorem'), 'never the page text');
+  const s = mk({ title: 'Google', path: '/search', challenge_text: true });
+  const blocked = await s.search({ query: 'used f-150 lariat fx4 clean carfax sarasota' });
+  assert.equal(blocked.status, 'engine_blocked'); assert.equal(blocked.reason, 'challenge'); assert.ok(s.cooldownUntil > 1e12);
+  // a real page that only holds blocks (People also ask, no organic links) is still a results page
+  const paa = '<html><body><div id="search"><div id="rso"><div class="MjjYud"><div><h2>People also ask</h2><div class="related-question-pair">Q?</div></div></div></div></div></body></html>';
+  const blocksOnly = await new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12, fetchImpl: async () => json(200, { status: 'ok', html: paa, results: [] }) }).search({ query: 'x' });
+  assert.notEqual(blocksOnly.reason, 'unrecognised_page');
+});
