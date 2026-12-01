@@ -34,6 +34,8 @@ test('items: http(s) links only, no duplicates, tags stripped from title and sni
     { url: 'https://docs.example/a', title: 'A title', snippet: 'one two', engine: 'yacy', rank: 1 },
     { url: 'http://b.example/', title: null, snippet: null, engine: 'yacy', rank: 2 }]);
   assert.deepEqual(yacyItems({}), []);
+  const nested = yacyItems({ channels: [{ items: [{ link: 'https://example.org/n', title: '<scr<script>ipt>alert(1)</script> ok', description: 'a <b>b</b> > c' }] }] })[0];
+  assert.ok(!/[<>]/.test(nested.title) && !/[<>]/.test(nested.snippet), 'no angle brackets survive');
 });
 
 test('provider: answers the Digest challenge, asks the local index only, never exposes the password', async () => {

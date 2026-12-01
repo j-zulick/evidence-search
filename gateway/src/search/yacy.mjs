@@ -59,7 +59,7 @@ export function yacyItems(json, num = 10) {
     const url = typeof r?.link === 'string' ? r.link.trim() : '';
     if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
     seen.add(url);
-    const clean = s => typeof s === 'string' && s.trim() ? s.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 300) : null;
+    const clean = s => typeof s === 'string' && s.trim() ? s.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 300) : null;
     out.push({ url, title: clean(r.title), snippet: clean(r.description), engine: 'yacy', rank: out.length + 1 });
     if (out.length >= num) break;
   }
