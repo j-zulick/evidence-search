@@ -147,12 +147,15 @@ export class GoogleDirectSearch {
     if (typeof r.html === 'string' && r.html.length) {
       if (signedOut) page_shape = pageShape(r.html);   // never for signed-in pages
       const parsed = parseGoogleSerp(r.html, { num: 10 });
+      // the page's blocks are kept even when the parser finds no organic result: they say why it rejected every candidate
+      left_out = parsed.left_out;
+      if (page_shape) page_shape = { ...page_shape, parser_results: parsed.results.length };
       if (parsed.results.length) {
         const byTitle = new Map((Array.isArray(r.results) ? r.results : []).map(x => [String(x.title || '').trim(), x.url]));
         raw = parsed.results.map(x => x.url ? { url: x.url, google_url: x.google_url, link_kind: x.link_kind, title: x.title, snippet: x.snippet }
           : { url: (byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? byTitle.get(x.title) : x.google_url), google_url: x.google_url, link_kind: byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? 'resolved' : x.link_kind, title: x.title, snippet: x.snippet });
         for (const x of raw) if (x.link_kind === 'resolved' && x.google_url && x.url) this.links?.set(x.google_url, x.url);
-        left_out = parsed.left_out; extraction = 'parser';
+        extraction = 'parser';
         if (parsed.ai_overview) this.aiOverview = await this.#resolveRefs(parsed.ai_overview, signal);
       }
     }

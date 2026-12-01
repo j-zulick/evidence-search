@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-01
+
+### Fixed
+
+- **When the parser found no organic result on a page, its reasons were thrown away.** Live server pages now arrive with
+  their HTML (440–770 KB after slimming, 9–12 title links each), yet the parser accepted none of them and the browser's
+  simpler extraction was used. The page's `left_out` counts are now kept whatever the parser found, and
+  `page_shape.parser_results` says how many organic results it accepted, so a rejected page shows why.
+
 ## [0.12.1] - 2026-12-01
 
 ### Fixed
