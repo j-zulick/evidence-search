@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-01
+
+### Fixed
+
+- **`JOB=drift` dropped what the new page showed.** Each row (and each changed row in a drift alert) now carries
+  `blocks`: the capture's non-zero `left_out` counts, such as a map pack, listing carousels, ads or a business panel.
+  The capture already returned them; the job threw them away.
+
 ## [0.11.0] - 2026-12-01
 
 ### Added
