@@ -51,6 +51,17 @@ export function digestAuthorization({ challenge, user, password, method, uri, cn
   return 'Digest ' + parts.join(', ');
 }
 
+// Pure: drop everything from '<' to the next '>' and any stray '>' (one pass, so nested or broken tags leave no '<' or '>').
+function textOnly(s) {
+  let out = '', inTag = false;
+  for (const ch of s) {
+    if (ch === '<') inTag = true;
+    else if (ch === '>') inTag = false;
+    else if (!inTag) out += ch;
+  }
+  return out;
+}
+
 // Pure: YaCy's yacysearch.json answer -> registry items.
 export function yacyItems(json, num = 10) {
   const items = json?.channels?.[0]?.items;
@@ -59,7 +70,7 @@ export function yacyItems(json, num = 10) {
     const url = typeof r?.link === 'string' ? r.link.trim() : '';
     if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
     seen.add(url);
-    const clean = s => typeof s === 'string' && s.trim() ? s.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 300) : null;
+    const clean = s => typeof s === 'string' && s.trim() ? textOnly(s).replace(/\s+/g, ' ').trim().slice(0, 300) : null;
     out.push({ url, title: clean(r.title), snippet: clean(r.description), engine: 'yacy', rank: out.length + 1 });
     if (out.length >= num) break;
   }
