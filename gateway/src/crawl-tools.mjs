@@ -26,6 +26,8 @@ export function crawlToolSchemas(z) {
     max_pages: z.number().int().min(1).max(300).default(50),
     max_depth: z.number().int().min(0).max(3).default(2),
     selectors: z.record(z.string(), z.string().max(300)).optional().describe('Per-site CSS selectors. crawl_site: extra named fields to return; crawl_inventory: overrides for vin, price, mileage, …'),
+    render: z.enum(['http', 'browser']).default('http').describe('http = plain HTTP (default); browser = render each page in a browser first, for listing pages built by JavaScript (needs the crawler\'s browser image).'),
+    device: z.enum(['desktop', 'mobile', 'tablet']).optional().describe('render=browser only: render as this device (default desktop).'),
   };
   return {
     crawl_site: z.object({ ...common, profile: z.enum(['generic', 'vehicle']).default('generic') }).shape,
@@ -46,7 +48,12 @@ export class CrawlClient {
     try { const r = await this.fetcher(this.policy.url + '/healthz', { signal: AbortSignal.timeout(5000) }); return r.ok ? await r.json() : { ok: false, status: r.status }; }
     catch { return { ok: false, error: 'unreachable' }; }
   }
-  async crawl(args, signal) {
+  async crawl(input, signal) {
+    // render=http is the crawler's default, so it is never sent (older crawlers don't know the field); a device only
+    // means something when the page is rendered in a browser.
+    const { render, device, ...rest } = input || {};
+    if (device && render !== 'browser') return { error: 'device_requires_render_browser', reason: 'device applies only with render=browser' };
+    const args = render === 'browser' ? { ...rest, render: 'browser', device: device || 'desktop' } : rest;
     let token;
     try { token = this.readToken(this.policy.tokenFile); } catch { return { error: 'crawler_token_unavailable' }; }
     const signals = [AbortSignal.timeout(this.policy.timeoutMs)]; if (signal) signals.push(signal);
@@ -62,6 +69,7 @@ export class CrawlClient {
     }
     let body; try { body = await res.json(); } catch { body = {}; }
     if (res.status === 429) return { error: 'crawler_busy', retry_after_s: body.retry_after_s ?? 30 };
+    if (res.status === 400 && body.error === 'browser_not_configured') return { error: 'browser_not_configured', reason: body.reason || 'the crawler runs its standard image; render=browser needs its browser image (render=http still works)' };
     if (res.status === 400) return { error: body.error || 'bad_request', ...(body.reason ? { reason: body.reason } : {}) };
     if (!res.ok) return { error: 'crawler_error', status: res.status };
     return fitReply(body, this.policy.maxReplyBytes);

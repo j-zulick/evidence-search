@@ -164,7 +164,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (!toolSchemas[name]) return { status: 'unknown_tool', error: true };
       const args = toolSchemas[name].parse(input);
       if(extractionReady)await extractionReady;
-      if(args.render && !extraction)return {status:'rendering_unavailable',error:true};
+      if(args.render === true && !extraction)return {status:'rendering_unavailable',error:true};   // page reads' render flag; the crawl tools' render ('http' | 'browser') goes to the crawler
       if (Object.hasOwn(simpleTools, name)) return await simple.handle(clientID, name, args, signal);
       if (Object.hasOwn(jobSchemas, name)) return jobs ? await jobs.handle(clientID, name, args) : { status: 'jobs_disabled', error: true };
       if (name === 'map_site') {

@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-01
+
+### Added
+
+- **Rendered listing reads.** `crawl` (actions `site` and `listings`), `crawl_site` and `crawl_inventory` take
+  `render: "browser"` and `device` (`desktop`, `mobile` or `tablet`; default desktop), so dealer inventory and marketplace
+  pages built by JavaScript, which come back empty over plain HTTP, are rendered by the crawler first. This needs
+  crawlee-server's browser image (2.3.1-browser or later). A crawler on the standard image answers
+  `browser_not_configured`, and SerpVet passes that on with the reason. `render` defaults to `http` and is then not sent,
+  so older crawlers keep working; a `device` without `render: "browser"` is refused before the crawler is called.
+
+### Fixed
+
+- A tool argument named `render` that wasn't the page-read flag (`true`) was refused as `rendering_unavailable`; only
+  `render: true` needs the page renderer now.
+
 ## [0.14.2] - 2026-12-01
 
 ### Fixed

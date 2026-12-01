@@ -31,6 +31,7 @@ test('with CRAWLEE_URL: forwards args, forces vehicle profile, maps errors', asy
   const srv = http.createServer((req, res) => {
     let b = ''; req.on('data', c => { b += c; }); req.on('end', () => {
       const body = JSON.parse(b || '{}'); seen.push({ auth: req.headers.authorization, body });
+      if (body.render === 'browser' && String(body.start_urls?.[0]).includes('standard')) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'browser_not_configured' })); }
       if (String(body.start_urls?.[0]).includes('169.254')) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'url_refused', reason: 'private_address' })); }
       res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ status: 'ok', profile: body.profile, stats: { records: 1 }, records: [{ url: body.start_urls[0] }], limitations: [] }));
     });
@@ -45,4 +46,14 @@ test('with CRAWLEE_URL: forwards args, forces vehicle profile, maps errors', asy
   assert.equal(seen[0].auth, 'Bearer ' + 'z'.repeat(40));
   assert.deepEqual(await p.call('c1', 'crawl_site', { start_urls: ['http://169.254.169.254/'] }), { status: 'url_refused', error: true, reason: 'private_address' });
   assert.equal((await p.call('c1', 'research_status', {})).crawler.enabled, true);
+  assert.equal('render' in seen[0].body, false, 'render=http is never sent'); assert.equal('device' in seen[0].body, false);
+  await p.call('c1', 'crawl_inventory', { start_urls: ['https://dealer.example/inventory'], render: 'browser', device: 'mobile' });
+  assert.equal(seen.at(-1).body.render, 'browser'); assert.equal(seen.at(-1).body.device, 'mobile');
+  await p.call('c1', 'crawl_site', { start_urls: ['https://dealer.example/'], render: 'browser' });
+  assert.equal(seen.at(-1).body.device, 'desktop', 'browser rendering defaults to desktop');
+  const n = seen.length;
+  assert.deepEqual(await p.call('c1', 'crawl_site', { start_urls: ['https://a.example/'], device: 'tablet' }), { status: 'device_requires_render_browser', error: true, reason: 'device applies only with render=browser' });
+  assert.equal(seen.length, n, 'refused before calling the crawler');
+  const std = await p.call('c1', 'crawl_site', { start_urls: ['https://standard.example/'], render: 'browser' });
+  assert.equal(std.status, 'browser_not_configured'); assert.match(std.reason, /browser image/);
 });
