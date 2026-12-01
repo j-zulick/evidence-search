@@ -24,6 +24,7 @@ The web app's search URL can be shared, for example `/app/#search?q=python+3.14&
 Results come only from Google's organic listings:
 
 - **Left out:** the AI Overview, top, bottom and in-results ads ("Sponsored"), People also ask, top stories and other answer boxes. The response's `left_out` field counts what was dropped, so you can see that it happened.
+- **Counted as present, not read:** Shopping blocks, map packs (`local_pack`), listing carousels for a vertical such as vehicles, homes, jobs or hotels (`listings`), the same carousels when paid (`sponsored_listings`, also counted as ads) and entity or business panels (`knowledge_panel`). Links inside them are never taken as organic results. A results page for a local purchase often holds more of these blocks than organic results, which is why a capture can list only a few pages.
 - **Real destinations:**
   - `/url?q=` and `/imgres` redirect links are decoded without a request;
   - opaque `/goto?url=` tokens are resolved once and remembered for 30 days;
@@ -146,7 +147,7 @@ queries each:
 | Brave | answers at low volume; "too many requests" after about 30 searches in 25 minutes | on |
 | Yahoo | answers (7 results a query); draws largely on Bing's index | on since 0.9.0, last in every routing list, and not counted as independent agreement with Bing |
 | DuckDuckGo, Google | CAPTCHA / access denied through SearXNG | off in SearXNG; they run through the browser route |
-| DuckDuckGo (browser route) | returned no results on every live check on 30 November, while an ordinary browser got ten | a page it doesn't recognise is reported as `unrecognised_page` (or `challenge`) since 0.10.1; left out of the scheduled engine check until it answers |
+| DuckDuckGo (browser route) | answers the server with a bot challenge (reason `challenge`, checked live on 0.10.1); an ordinary browser gets results | not worked around; left out of the scheduled engine check |
 | Qwant | "access denied" | off |
 | Startpage, Marginalia, Presearch | not available in the pinned SearXNG release | off |
 | Mwmbl | answers | left out: its licence (CC BY-NC-SA) has no commercial path |

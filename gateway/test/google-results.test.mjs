@@ -127,3 +127,15 @@ test('basic layout (mobile and tablet captures): results under #main, AI Overvie
   assert.equal(r.left_out.ai_overview, 0, 'the AI Overview has no titled links, so nothing is counted as left out from it');
   assert.ok(r.ai_overview, 'the AI Overview block is still captured');
 });
+
+test('map packs, listing carousels, sponsored listings and business panels are counted as present and never read as organic results', () => {
+  const html = readFileSync(new URL('./fixtures/google/serp-local-listings.html', import.meta.url), 'utf8');
+  const { results, left_out } = parseGoogleSerp(html, { num: 10 });
+  assert.deepEqual(results.map(r => new URL(r.url).hostname), ['dealer-one.example.com', 'marketplace.example.org', 'history.example.com', 'news.example.com'],
+    'organic results only; a result titled "Places" (inside its link) stays organic');
+  for (const bad of ['dealer-two', 'dealer-three', 'listings.example', 'reviews.example', 'ads.example']) assert.ok(!JSON.stringify(results).includes(bad), bad + ' must be left out');
+  assert.equal(left_out.local_pack, 1);
+  assert.equal(left_out.listings, 1);
+  assert.equal(left_out.sponsored_listings, 1);
+  assert.equal(left_out.knowledge_panel, 1);
+});
