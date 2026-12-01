@@ -6,6 +6,8 @@
 import { parseGoogleSerp, pageShape, cleanUrl, urlKey } from './google-results.mjs';
 import { uule as uuleFor } from './google-location.mjs';
 import { createSignedIn } from './signed-in.mjs';
+import { parseAiMode } from './answers/ai-mode.mjs';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 export function googleDirectPolicy(env = {}) {
@@ -162,6 +164,48 @@ export class GoogleDirectSearch {
       if (signedIn && !(r.session_applied && r.session === session)) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates signed-in capture' }); }
       if (signedIn) this.signedIn.result('signed_in');
       return await this.#ok(r, q, null, signal);
+    } finally { this.busy = false; }
+  }
+  // Google AI Mode (udm=50) through the same browser service, inside the same budget as every other Google search from
+  // the server: one call counts against the daily limit, the hourly cap (default 6) and the pacing interval, and a
+  // captcha cools the whole route down. No waiting for a slot: an AI Mode look is refused when the budget is spent.
+  async aiMode({ query, language = 'en', device = null, session = 'signed_out', location = null }, { signal } = {}) {
+    const fail = (status, extra = {}) => ({ status, engine: 'google_ai_mode', ...extra });
+    const signedIn = session === 'signed_in' || session === 'signed_in_unpersonalized';
+    if (signedIn && !this.signedIn) return fail('session_not_supported');
+    const q = String(query || '').trim().slice(0, 300); if (!q) return fail('invalid_arguments', { error: true });
+    if (this.cooldownUntil > this.now()) { this.counters.rate_limited++; return fail('engine_cooldown', { retry_after_s: Math.ceil((this.cooldownUntil - this.now()) / 1000) }); }
+    const day = new Date(this.now()).toISOString().slice(0, 10); if (day !== this.day) { this.day = day; this.used = 0; }
+    if (this.used >= this.policy.dailyLimit) { this.counters.rate_limited++; return fail('daily_limit'); }
+    this.recent = this.recent.filter(t => t > this.now() - 3600000);
+    if (this.recent.length >= this.policy.hourlyLimit) { this.counters.rate_limited++; return fail('rate_limited', { reason: 'hourly_limit', retry_after_s: Math.max(1, Math.ceil((this.recent[0] + 3600000 - this.now()) / 1000)) }); }
+    if (this.busy || this.now() - this.last < this.policy.minIntervalMs) { this.counters.rate_limited++; return fail('rate_limited', { retry_after_s: Math.max(1, Math.ceil((this.policy.minIntervalMs - (this.now() - this.last)) / 1000)) }); }
+    let jar = null;
+    if (signedIn) { const t = this.signedIn.take(); if (!t.ok) return fail(t.status, t.retry_after_s ? { retry_after_s: t.retry_after_s } : {}); jar = { cookies: t.cookies }; }
+    const dev = ['mobile', 'tablet'].includes(device) ? device : null;
+    this.busy = true; this.last = this.now(); this.used++; this.recent.push(this.last); this.counters.calls++; this.#persist();
+    try {
+      let r;
+      try {
+        const s = AbortSignal.any([AbortSignal.timeout(80000), ...(signal ? [signal] : [])]);
+        const res = await this.fetch(this.policy.endpoint + '/serp', { method: 'POST', signal: s, headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ query: q, hl: language, mode: 'ai_mode', want_html: true, ...(dev ? { device: dev } : {}), ...(location ? { uule: uuleFor(location) } : {}), ...(signedIn ? { session } : {}), ...(jar ? { cookies: jar.cookies } : {}) }) });
+        r = await res.json().catch(() => ({}));
+        if (res.status === 429 || r.status === 'busy') r = { status: 'busy' };
+      } catch { r = { status: signal?.aborted ? 'cancelled' : 'transport_error' }; }
+      if (r.status === 'captcha' || r.status === 'challenge') { this.counters.captcha++; this.cooldownUntil = this.now() + this.policy.cooldownMs; this.#persist(); return fail('engine_blocked', { reason: r.status === 'captcha' ? 'captcha_or_consent' : 'challenge' }); }
+      if (signedIn && r.status === 'not_signed_in') { this.signedIn.result('not_signed_in'); this.counters.failed++; return fail('session_expired'); }
+      if (r.status !== 'ok') { this.counters.failed++; return fail('engine_unavailable', { reason: String(r.status || 'unknown').slice(0, 40), ...(r.page ? { page: { title: String(r.page.title || '').slice(0, 120), path: String(r.page.path || '').slice(0, 80) } } : {}) }); }
+      if (r.mode !== 'ai_mode') { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates AI Mode' }); }
+      if (dev && !(r.device_applied && r.device === dev)) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates device emulation' }); }
+      if (typeof r.html !== 'string' || !r.html) { this.counters.failed++; return fail('engine_unavailable', { reason: r.html_omitted ? 'html_' + String(r.html_omitted).slice(0, 20) : 'html_not_returned' }); }
+      if (signedIn) this.signedIn.result('signed_in');
+      const p = parseAiMode(r.html);
+      if (p.status === 'not_ai_mode_page') { this.counters.failed++; return fail('engine_unavailable', { reason: 'unrecognised_page' }); }
+      this.counters.ok++;
+      const shown = r.page?.location_shown && typeof r.page.location_shown.place === 'string' ? { place: r.page.location_shown.place.slice(0, 80), basis: String(r.page.location_shown.basis || '').slice(0, 60) } : null;
+      return { status: p.status, engine: 'google_ai_mode', provenance: 'camoufox_browser', query: q, answer: p.answer, sources: p.sources, device: dev || 'desktop', session, location: location || null,
+        ...(location ? { location_method: 'uule' } : {}), location_shown: shown, page: { sha256: createHash('sha256').update(r.html).digest('hex'), bytes: r.html.length }, fetched_at: new Date(this.now()).toISOString() };
     } finally { this.busy = false; }
   }
   async #ok(r, q, clearance, signal) { this.counters.ok++; this.aiOverview = null;

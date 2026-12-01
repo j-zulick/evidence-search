@@ -207,7 +207,10 @@ async def serp(req):
     # is checked for a signed-in state before anything is returned.
     session = str(body.get("session") or "signed_out")
     if session not in ("signed_out", "signed_in", "signed_in_unpersonalized"): return web.json_response({"status":"bad_session"}, status=400)
-    params = {"q": q, "hl": hl, "num": n, **({} if session == "signed_in" else {"pws": 0})}
+    # mode=ai_mode opens Google AI Mode (udm=50) instead of the results page; the gateway parses the answer and its links
+    mode = str(body.get("mode") or "results")
+    if mode not in ("results", "ai_mode"): return web.json_response({"status":"bad_mode"}, status=400)
+    params = {"q": q, "hl": hl, **({"udm": 50} if mode == "ai_mode" else {"num": n}), **({} if session == "signed_in" else {"pws": 0})}
     try: start = int(body.get("start", 0))
     except Exception: start = 0
     if 0 < start <= 90 and start % n == 0: params["start"] = start
@@ -234,12 +237,22 @@ async def serp(req):
     ck, ua = jar(body, url)
     if session != "signed_out" and not ck: return web.json_response({"status":"no_session_cookies"}, status=400)
     async with LOCK:
-        try: return await asyncio.wait_for(_serp(url, n, ck, ua, want_html, device, session), timeout=60)
+        try: return await asyncio.wait_for(_serp(url, n, ck, ua, want_html, device, session, mode), timeout=60)
         except asyncio.TimeoutError:
             await _reset(); return web.json_response({"status":"timeout"}, status=504)
 # a Google page offers a sign-in link only when the visitor is signed out.
 SIGNED_OUT_JS = """() => Boolean(document.querySelector('a[href*="accounts.google.com/ServiceLogin"], a[href*="accounts.google.com/v3/signin"], a[href*="accounts.google.com/signin"]'))"""
-async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="signed_out"):
+AIM_LEN_JS = """() => { const m = document.querySelector('[data-container-id="main-col"], [data-subtree="aimc"]'); return m ? m.innerText.length : -1; }"""
+async def _ai_mode_settle(page, budget_s=25.0):
+    """AI Mode streams its answer: wait until the answer column stops growing (unchanged for 2.5 s) or the budget ends."""
+    deadline = time.monotonic() + budget_s; last, since = -2, time.monotonic()
+    while time.monotonic() < deadline:
+        cur = await page.evaluate(AIM_LEN_JS)
+        if cur != last: last, since = cur, time.monotonic()
+        elif cur > 0 and time.monotonic() - since >= 2.5: return cur
+        await asyncio.sleep(0.5)
+    return last
+async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="signed_out", mode="results"):
     global BROWSER, CM
     if BROWSER is None:
         CM = AsyncCamoufox(headless="virtual", humanize=False, geoip=False, block_webrtc=True, i_know_what_im_doing=True)
@@ -252,13 +265,28 @@ async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="sign
     try:
         await page.route("**/*", guard)
         await page.goto(url, timeout=40000, wait_until="domcontentloaded")
-        try: await page.wait_for_selector("#search, #rso, form#captcha-form, #recaptcha", timeout=10000)
+        try: await page.wait_for_selector('[data-container-id="main-col"], [data-subtree="aimc"], form#captcha-form, #recaptcha' if mode == "ai_mode" else "#search, #rso, form#captcha-form, #recaptcha", timeout=15000 if mode == "ai_mode" else 10000)
         except Exception: pass
         cur = page.url; body = (await page.evaluate("document.body ? document.body.innerText.slice(0,3000) : ''")).lower()
         if "/sorry/" in cur or "consent.google" in cur or "unusual traffic" in body or await page.query_selector("#captcha-form, #recaptcha"):
             return web.json_response({"status":"captcha","renderer":VERSION})
         if session != "signed_out" and await page.evaluate(SIGNED_OUT_JS):
             return web.json_response({"status":"not_signed_in","renderer":VERSION})
+        if mode == "ai_mode":
+            # the answer and its links are read by the gateway from the page HTML; no organic results, no link resolution
+            chars = await _ai_mode_settle(page)
+            if chars <= 0:
+                return web.json_response({"status": "unrecognised_page", "renderer": VERSION, "mode": mode, "page": {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "challenge_text": bool(_CHALLENGE.search(body))}})
+            if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, seen + [page.url]):
+                return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
+            html = await page.evaluate(SLIM_HTML_JS)
+            out = {"status": "ok", "renderer": VERSION, "mode": mode, "answer_chars": chars, "params_applied": True, "device": device, "device_applied": True,
+                   "device_method": "native" if device == "desktop" else "browser_emulation", "session": session, "session_applied": True,
+                   "page": {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "location_shown": (await location_shown(page)) if session == "signed_out" else None},
+                   "html_bytes": len(html)}
+            if len(html) <= 3_000_000: out["html"] = html
+            else: out["html_omitted"] = "too_large"
+            return web.json_response(out)
         no_match = bool(_NO_MATCH.search(body))   # Google's own "did not match any documents": a real empty result
         if not no_match and not await page.query_selector("#search, #rso, #main"):
             # not a results page, and not one Google marked as a captcha: say why instead of "no results" (title, path and

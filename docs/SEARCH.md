@@ -276,6 +276,27 @@ node gateway/bin/clients.mjs limits web-app --tool-limit google_search=200
 
 You add the grants by editing the client's `tools`, or by recreating it with `--preset research`.
 
+## Answer engines: Google AI Mode, ChatGPT, Perplexity, Gemini
+`serp` with `action: "answers"` asks the query of the answer engines in `answer_engines` (default `chatgpt`,
+`perplexity`, `gemini`; add `google_ai_mode`) and returns each answer with its citations. Every cited page (up to 6 per
+answer) is then read live with the same reader as `read` and checked: is the sentence the citation is attached to on
+the page (exact, word overlap, NLI when configured), and is the engine's own excerpt there (the verify path's quote
+check)? Verdicts: `supported`, `partial`, `unsupported`, `no_claim`, `page_gone`, `blocked`, `unreachable`. Answers,
+citations and checks are saved per client in the SERP store.
+
+- **Google AI Mode** runs through the server's browser (`/serp` with `mode: "ai_mode"` on the Camoufox service) under
+  the first device and session and the `location`, inside the hourly Google cap. An AI Mode page captured in a browser
+  (for example signed in with the dedicated test account in the Claude app's browser pane) is imported with
+  `action: "import"`, `surface: "ai_mode"`; signed-in imports need `account: "dedicated_test"`. The AI Mode threads list
+  (the account's earlier conversations) is removed before anything is read and is never stored.
+- **ChatGPT, Perplexity, Gemini** go through OpenRouter with `OPENROUTER_API_KEY` (the key the stack already has).
+  Models: `RESEARCH_ANSWER_MODEL_CHATGPT` (default `openai/gpt-5-mini`, OpenAI web search),
+  `RESEARCH_ANSWER_MODEL_PERPLEXITY` (`perplexity/sonar`), `RESEARCH_ANSWER_MODEL_GEMINI` (`google/gemini-3.5-flash`,
+  Exa web search). Gemini never uses Google Search grounding here, for the reason in the next section.
+- **Spend cap:** $2 per UTC day in code (`RESEARCH_ANSWER_ENGINES_DAILY_USD` may lower it), 60 calls per day
+  (`RESEARCH_ANSWER_ENGINES_DAILY_CALLS`), answers capped at 700 tokens. `RESEARCH_ANSWER_ENGINES_ENABLED=false` turns the
+  OpenRouter engines off. `status` shows the day's spend.
+
 ## Google-grounded answers
 
 SerpVet can show a **Google-grounded answer** next to its own verified report: the same question sent to

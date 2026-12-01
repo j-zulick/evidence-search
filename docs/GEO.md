@@ -126,6 +126,38 @@ otherwise it says audits are not enabled. A GEO set's Markdown report adds an "A
 tracked query with saved audits: latest capture, citation fidelity, support rate, and the `serp` `audit_report` call
 that opens the full audit.
 
+## Answer engines
+Add `answer_engines` to a set and each query is also asked of answer engines, once per run (on the set's first device):
+
+| Engine | How it is asked | Conditions |
+|---|---|---|
+| `google_ai_mode` | Google AI Mode (`udm=50`) in the server's browser, inside the hourly Google cap (default 6 per hour, shared with every other Google search from the server); or a page captured in a browser and imported with `serp` `action: "import"`, `surface: "ai_mode"` | the set's device, session and location |
+| `chatgpt` | OpenAI model with OpenAI's own web search, through OpenRouter | none: the API has no device, place or sign-in |
+| `perplexity` | Perplexity Sonar (search is built into the model), through OpenRouter | none |
+| `gemini` | Gemini with OpenRouter's Exa web search, **not** Google Search grounding (whose terms forbid storing or checking the results) | none |
+
+For each answer the run keeps whether the target and each competitor is **cited** (one of the answer's links) or
+**named** (the answer text names the target domain or one of the set's `brands`), the cited domains, and how many
+citations the cited pages support. Every cited page (up to 6 per answer) is read live and the sentence the citation is
+attached to is matched against it (exact, word overlap, and the NLI scorer when configured); the engine's own excerpt
+is looked for with the verify path's quote check. A citation whose page is gone, blocked or unreachable is counted
+apart, not as unsupported. `check_citations: false` skips the reads.
+
+```json
+{"name": "kettles", "target_domain": "brightkettle.example", "competitors": ["steamco.example"],
+ "queries": [{"query": "best gooseneck kettle"}], "answer_engines": ["chatgpt", "perplexity", "gemini", "google_ai_mode"],
+ "brands": ["Bright Kettle"]}
+```
+
+The report gains an **Answer engines** table (answered, cited, named, competitors cited, citations, supported by the
+page), a per-run trend of the target's citation share and a per-query row for each engine; the CSV gains five columns
+per engine. One question, outside a set: `serp` with `action: "answers"` (`answer_engines`, `target_domain`,
+`check_citations`); `JOB=answers` runs it from the ops stack.
+
+**Spend:** OpenRouter calls stop for the day at **$2** (`RESEARCH_ANSWER_ENGINES_DAILY_USD` can lower it, never raise
+it) and at 60 calls. Each call must leave room for a $0.05 reserve and is charged what OpenRouter reports, or the whole
+reserve when it reports nothing; the count survives restarts. A refused call returns `answer_budget_exhausted`.
+
 ## Using it
 ```bash
 # one query, three looks, from the target's point of view
@@ -155,7 +187,9 @@ remaining queries instead of overspending.
 ## What it does not do
 - **It does not use Gemini grounded results.** The Gemini API terms forbid collecting or analyzing them (see
   [SEARCH.md](SEARCH.md#google-grounded-answers)), so AI Overview data comes only from SERP API responses.
-- **It does not track other AI assistants** (ChatGPT, Perplexity and the like).
+- **Answer engines are asked through their APIs, not their consumer apps.** ChatGPT, Perplexity and Gemini answers
+  come from OpenRouter, so they don't reflect a signed-in user's history or the app's own interface; only Google AI
+  Mode is captured as a browser shows it.
 - Location is set by `country` and the provider; city-level emulation depends on the provider and isn't exposed yet.
 - Failed queries and failed looks are reported per query and left out of the averages.
 

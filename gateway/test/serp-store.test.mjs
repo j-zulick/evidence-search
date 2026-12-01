@@ -33,7 +33,7 @@ test('store: a saved search keeps its conditions, engine outcomes and records, p
   assert.deepEqual(store.history('c2', { query: 'gooseneck kettle' }), [], 'another client sees nothing');
   assert.equal(store.results('c2', id), null);
   assert.throws(() => store.history('../c1'), /invalid_client/);
-  assert.deepEqual(store.status(), { enabled: true, schema_version: 2, searches: 1, results: 3, geo_runs: 0, ai_overviews: 0, ai_overview_evaluations: 0 });
+  assert.deepEqual(store.status(), { enabled: true, schema_version: 2, searches: 1, results: 3, geo_runs: 0, ai_overviews: 0, ai_overview_evaluations: 0, answers: 0 });
 });
 
 test('store: compare puts the latest search for each device side by side', async () => {

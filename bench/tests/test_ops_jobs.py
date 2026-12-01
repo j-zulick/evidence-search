@@ -52,6 +52,14 @@ class Fake(BaseHTTPRequestHandler):
             out = {"status": "ok", "condition": "desktop/signed_out", "left_out": {"bing": "not_asked"},
                    "engines": {"google": {"status": "ok", "blocks": {"ad": 0, "local_pack": 1, "sponsored_listings": 1, "knowledge_panel": 0},
                                           "extraction": "parser", "page_shape": {"layout": "rso", "title_links": 7, "headings": ["Places"]}}}}
+        elif body["tool"] == "serp" and a.get("action") == "answers":
+            out = {"status": "partial", "summary": {"engines_answered": 1}, "budget": {"spent_usd_today": 0.01, "daily_usd_cap": 2},
+                   "answers": [{"engine": "chatgpt", "status": "ok", "answer": "A long synthetic answer.", "cost_usd": 0.01, "cost_reported": True,
+                                "citations": [{"url": "https://a.example/1", "check": {"verdict": "supported"}}, {"url": "https://b.example/2"}],
+                                "citation_check": {"checked": 1, "supported": 1}},
+                               {"engine": "gemini", "status": "answer_budget_exhausted"}]}
+        elif body["tool"] == "serp" and a.get("surface") == "ai_mode":
+            out = {"status": "ok", "answer_id": 3, "answer": "synthetic", "citations": [{"url": "https://a.example/1", "check": {"verdict": "partial"}}], "citation_check": {"checked": 1}}
         elif body["tool"] == "serp":
             out = {"status": "ok", "search_id": 7, "label": "import:other", "results": [{"rank": 1}], "page": {"session_seen_on_page": "signed_out"}}
         elif body["tool"] == "crawl":
@@ -171,6 +179,22 @@ class OpsJobsTest(unittest.TestCase):
         self.assertEqual(out["legacy"]["initialize"]["protocolVersion"], "2025-11-25")
         self.assertEqual(out["legacy"]["tools_list"]["tools"], 2)
         self.assertNotIn("synthetic-token", p.stdout)
+
+    def test_answers_reports_each_engine_without_the_answer_text(self):
+        p = self.run_job(JOB="answers", QUESTION="best gooseneck kettle", ANSWER_ENGINES="chatgpt, gemini", TARGET_DOMAIN="brightkettle.example")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        sent = [c["arguments"] for c in Fake.calls if c["tool"] == "serp"][0]
+        self.assertEqual(sent, {"action": "answers", "query": "best gooseneck kettle", "answer_engines": ["chatgpt", "gemini"], "target_domain": "brightkettle.example"})
+        out = json.loads(p.stdout[p.stdout.index("{"):])
+        self.assertEqual([e["status"] for e in out["engines"]], ["ok", "answer_budget_exhausted"])
+        self.assertEqual(out["engines"][0]["verdicts"], ["supported", None])
+        self.assertEqual(out["budget"]["daily_usd_cap"], 2)
+        self.assertNotIn("A long synthetic answer", p.stdout)
+        p = self.run_job(JOB="import", IMPORT_PAGES="q|||H4sIAAAA", IMP_SURFACE="ai_mode", IMP_SESSION="signed_in", IMP_ACCOUNT="dedicated_test", IMP_METHOD="browser_pane")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        sent = [c["arguments"] for c in Fake.calls if c["tool"] == "serp"][-1]
+        self.assertEqual((sent["surface"], sent["account"], sent["capture_method"]), ("ai_mode", "dedicated_test", "browser_pane"))
+        self.assertIn('"verdicts": [', p.stdout)
 
     def test_crawl_runs_plain_then_rendered(self):
         p = self.run_job(JOB="crawl", CRAWL_URL="https://shop.example/item")
