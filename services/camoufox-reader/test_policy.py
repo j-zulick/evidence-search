@@ -68,7 +68,7 @@ rfails = []
 res = [{"url": "https://www.google.com/goto?url=%d" % i, "title": "T%d" % i} for i in range(9)]
 out, st = asyncio.run(rl.resolve_links(Ctx(0.3), Page(), [dict(r) for r in res], "https://www.google.com/search?q=x", budget_s=2.0))
 if st["resolved"] != 9: rfails.append("all 9 resolved within a budget that fits 6 one at a time: %s" % st)
-if any("google.com" in r["url"] for r in out): rfails.append("a google link was left in place")
+if any(rl._ANYG.search((urllib.parse.urlparse(r["url"]).hostname or "").lower()) for r in out): rfails.append("a google link was left in place")
 ctx = Ctx(0.05, bad={"2"}); out, st = asyncio.run(rl.resolve_links(ctx, Page(), [dict(r) for r in res], "r", budget_s=2.0))
 if st != {"resolved": 8, "unresolved": 1, "via_click": 0}: rfails.append("one bad link: %s" % st)
 if ctx.request.peak > 4: rfails.append("more than 4 requests in flight: %d" % ctx.request.peak)
