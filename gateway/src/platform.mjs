@@ -41,7 +41,7 @@ import { createKagi, kagiPolicy } from './search/kagi.mjs';
 import { createYacy } from './search/yacy.mjs';
 import { AiOverviewAudit, auditPolicy } from './serp/ai-overview-audit.mjs';
 import { createAnswerEngines } from './answers/openrouter-engines.mjs';
-import { AnswerEngines } from './answers/answers.mjs';
+import { AnswerEngines, answerClients } from './answers/answers.mjs';
 import { createSupportScorer } from './citations/nli-service.mjs';
 import { llmSupportScorer } from './citations/support.mjs';
 import { crawlToolSchemas, crawlToolDescriptions, CrawlClient, crawlPolicyFromEnv } from './crawl-tools.mjs';
@@ -163,7 +163,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   };
   // Answer engines: ChatGPT, Perplexity and Gemini through OpenRouter (daily dollar cap), Google AI Mode through the
   // Google browser route (its hourly cap); every citation read and checked with the client's own reader.
-  const answers = new AnswerEngines({ openrouter: createAnswerEngines(env), googleDirect, store: storeFor, score: aioScore,
+  const answers = new AnswerEngines({ openrouter: createAnswerEngines(env), googleDirect, store: storeFor, score: aioScore, allowClients: answerClients(env),
     readFor: clientID => async (url, s) => { if (!(await isPublicURL(url))) throw Object.assign(Error('blocked_url'), { code: 'blocked_url' }); return pageFor(clientID).reader.read(url, s, { allowLargeText: true, ...(pageGuard ? { includeRaw: true } : {}) }); },
     guardFor: () => pageGuard ? (url, page, s) => guardForModel(pageGuard, { url, page, fetchedAt: new Date().toISOString() }, s) : null });
   const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s), registry, store: storeFor, audit: auditFor, answers, appUrl: appUrlFromEnv(env) });

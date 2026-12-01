@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 import { answerEnginePolicy, OpenRouterAnswerEngines, parseCompletion, claimFor, DAILY_USD_CEILING, OPENROUTER_CHAT_URL } from '../src/answers/openrouter-engines.mjs';
 import { parseAiMode, isAiModePage } from '../src/answers/ai-mode.mjs';
 import { checkCitations, excerptOnPage } from '../src/answers/check.mjs';
-import { AnswerEngines, targetIn } from '../src/answers/answers.mjs';
+import { AnswerEngines, targetIn, answerClients } from '../src/answers/answers.mjs';
 import { GoogleDirectSearch, googleDirectPolicy } from '../src/google-direct.mjs';
 import { SerpStore } from '../src/search/store.mjs';
 import { GeoTracker } from '../src/geo-tracker.mjs';
@@ -149,6 +149,21 @@ test('AnswerEngines.run: API answers are not labelled with conditions they never
   assert.equal(store.status().answers, 1);
   assert.equal(targetIn({ answer: 'Try Bright Kettle or brightkettle.example.', citations: [] }, { target_domain: 'brightkettle.example', brands: ['Bright Kettle'] }).target.mentioned, true);
   assert.equal(targetIn({ answer: 'notbrightkettle.examples', citations: [] }, { target_domain: 'brightkettle.example' }).target.mentioned, false);
+});
+
+test('RESEARCH_ANSWER_CLIENTS: only listed clients may spend; none = nobody; unset = any client with the grant', async () => {
+  assert.equal(answerClients({}), null); assert.equal(answerClients({ RESEARCH_ANSWER_CLIENTS: ' ' }), null);
+  assert.equal(answerClients({ RESEARCH_ANSWER_CLIENTS: 'none' }).size, 0);
+  assert.deepEqual([...answerClients({ RESEARCH_ANSWER_CLIENTS: 'serpvet-bench, web-app' })], ['serpvet-bench', 'web-app']);
+  assert.throws(() => answerClients({ RESEARCH_ANSWER_CLIENTS: 'Bad Id' }), /invalid_answer_clients/);
+  const calls = [];
+  const openrouter = new OpenRouterAnswerEngines({ policy: answerEnginePolicy({ OPENROUTER_API_KEY: KEY }), fetchImpl: okFetch(calls) });
+  const ae = new AnswerEngines({ openrouter, readFor: () => read, allowClients: answerClients({ RESEARCH_ANSWER_CLIENTS: 'serpvet-bench' }) });
+  const no = await ae.run('public-site', { query: 'q', engines: ['chatgpt', 'google_ai_mode'] });
+  assert.equal(no.status, 'answer_engines_not_allowed'); assert.deepEqual(no.answers.map(a => a.status), ['answer_engines_not_allowed', 'answer_engines_not_allowed']);
+  assert.equal(calls.length, 0, 'no OpenRouter call for a client off the list');
+  assert.equal((await ae.run('serpvet-bench', { query: 'q', engines: ['chatgpt'], check_citations: false })).status, 'ok');
+  assert.equal(ae.status().clients, 'allowlist');
 });
 
 test('Google AI Mode from the server shares the hourly Google cap and cools down on a captcha', async () => {

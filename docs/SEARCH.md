@@ -296,6 +296,9 @@ citations and checks are saved per client in the SERP store.
 - **Spend cap:** $2 per UTC day in code (`RESEARCH_ANSWER_ENGINES_DAILY_USD` may lower it), 60 calls per day
   (`RESEARCH_ANSWER_ENGINES_DAILY_CALLS`), answers capped at 700 tokens. `RESEARCH_ANSWER_ENGINES_ENABLED=false` turns the
   OpenRouter engines off. `status` shows the day's spend.
+- **Who may ask:** asking spends OpenRouter money and Google calls, so `RESEARCH_ANSWER_CLIENTS` can name the client ids
+  that may (comma-separated; `none` = nobody). Unset, any client granted `serp` or `geo_track_run` may; the sign-up
+  presets have neither. A client off the list gets `answer_engines_not_allowed` and no call is made.
 
 ## Google-grounded answers
 

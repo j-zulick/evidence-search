@@ -12,6 +12,15 @@ import { isSignedIn } from '../search/record.mjs';
 
 export const ANSWER_ENGINES = Object.freeze(['google_ai_mode', 'chatgpt', 'perplexity', 'gemini']);
 export const DEFAULT_ANSWER_ENGINES = Object.freeze(['chatgpt', 'perplexity', 'gemini']);
+// RESEARCH_ANSWER_CLIENTS: unset or empty = any client with the serp or geo_track_run grant; "none" = nobody; else ids.
+export function answerClients(env = {}) {
+  const v = String(env.RESEARCH_ANSWER_CLIENTS ?? '').trim();
+  if (!v) return null;
+  if (v === 'none') return new Set();
+  const ids = v.split(',').map(x => x.trim()).filter(Boolean);
+  if (ids.some(x => !/^[a-z0-9_-]{1,60}$/.test(x))) throw Error('invalid_answer_clients');
+  return new Set(ids);
+}
 const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
 const inDomain = (h, d) => h === d || h.endsWith('.' + d);
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -28,11 +37,14 @@ export function targetIn({ answer, citations }, { target_domain = null, brands =
 export class AnswerEngines {
   // openrouter: OpenRouterAnswerEngines or null. googleDirect: GoogleDirectSearch or null. store: () => SerpStore or null.
   // readFor(client) -> read(url, signal). score / guardFor(client): as in the AI Overview audit (optional).
-  constructor({ openrouter = null, googleDirect = null, store = () => null, readFor, score = null, guardFor = () => null, maxChecks = 6, now = () => new Date() }) {
-    this.openrouter = openrouter; this.googleDirect = googleDirect; this.store = store; this.readFor = readFor; this.score = score; this.guardFor = guardFor; this.maxChecks = maxChecks; this.now = now;
+  // allowClients: null = every client granted serp or geo_track_run may ask (sign-up presets have neither); a Set = only
+  // those client ids (RESEARCH_ANSWER_CLIENTS="a,b"; "none" = nobody). Asking spends OpenRouter money and Google calls.
+  constructor({ openrouter = null, googleDirect = null, store = () => null, readFor, score = null, guardFor = () => null, maxChecks = 6, allowClients = null, now = () => new Date() }) {
+    this.openrouter = openrouter; this.googleDirect = googleDirect; this.store = store; this.readFor = readFor; this.score = score; this.guardFor = guardFor; this.maxChecks = maxChecks; this.allowClients = allowClients; this.now = now;
   }
+  allowed(client) { return !this.allowClients || this.allowClients.has(client); }
   available() { return ANSWER_ENGINES.filter(e => e === 'google_ai_mode' ? Boolean(this.googleDirect) : Boolean(this.openrouter?.policy?.engines?.[e])); }
-  status() { return { enabled: this.available().length > 0, engines: this.available(), openrouter: this.openrouter ? this.openrouter.status() : { enabled: false }, google_ai_mode: { enabled: Boolean(this.googleDirect), budget: 'shared with the Google browser route (hourly cap)' } }; }
+  status() { return { enabled: this.available().length > 0, engines: this.available(), clients: this.allowClients ? (this.allowClients.size ? 'allowlist' : 'none') : 'any_with_serp_or_geo', openrouter: this.openrouter ? this.openrouter.status() : { enabled: false }, google_ai_mode: { enabled: Boolean(this.googleDirect), budget: 'shared with the Google browser route (hourly cap)' } }; }
 
   async #check(client, citations, signal) {
     return checkCitations(citations, { read: this.readFor(client), score: this.score, guard: this.guardFor(client), max: this.maxChecks, signal });
@@ -45,6 +57,7 @@ export class AnswerEngines {
 
   async run(client, { query, engines = DEFAULT_ANSWER_ENGINES, device = 'desktop', session = 'signed_out', location = null, language = 'en', check_citations = true, target_domain = null, brands = [], competitors = [] }, { signal } = {}) {
     const conditions = { device, session, location, language };
+    if (!this.allowed(client)) return { status: 'answer_engines_not_allowed', error: true, query, reason: 'this client is not in RESEARCH_ANSWER_CLIENTS', answers: [...new Set(engines)].map(engine => ({ engine, status: 'answer_engines_not_allowed' })) };
     const rows = [];
     for (const engine of [...new Set(engines)]) {
       if (signal?.aborted) { rows.push({ engine, status: 'cancelled' }); continue; }
