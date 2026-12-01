@@ -149,7 +149,7 @@ export class GoogleDirectSearch {
       const parsed = parseGoogleSerp(r.html, { num: 10 });
       // the page's blocks are kept even when the parser finds no organic result: they say why it rejected every candidate
       left_out = parsed.left_out;
-      if (page_shape) page_shape = { ...page_shape, parser_results: parsed.results.length };
+      if (page_shape) page_shape = { ...page_shape, parser_results: parsed.results.length, link_kinds: parsed.link_kinds };
       if (parsed.results.length) {
         const byTitle = new Map((Array.isArray(r.results) ? r.results : []).map(x => [String(x.title || '').trim(), x.url]));
         raw = parsed.results.map(x => x.url ? { url: x.url, google_url: x.google_url, link_kind: x.link_kind, title: x.title, snippet: x.snippet }

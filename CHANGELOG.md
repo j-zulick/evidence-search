@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
+### Added
+
+- **`JOB=crawl`** (ops): one page through the `crawl` tool twice, over plain HTTP and then rendered in a browser as a
+  device (default mobile), reporting how each page was fetched and the crawler's browser counts. It needs a client
+  token granted the `crawl` tool; without that grant both calls come back `http_403`, and the output says so.
+- `page_shape.link_kinds`: how the parser found each organic result's address (`direct`, `decoded`, `decoded_ping`,
+  `decoded_href`, `needs_resolution`).
+
+### Fixed
+
+- **Google result links that are opaque `/goto` tokens were resolved by asking Google, one request each, and dropped when
+  Google didn't answer.** Live, that left 1–6 of 7–9 results per capture. The same anchor often names the destination in
+  its `ping` or `data-href` attribute (`/url?…&url=<destination>`). The parser and the browser's extraction now read it
+  from there when it decodes to a plain, non-Google address, so those results need no request at all; only the rest go
+  through redirect resolution. A ping that names a Google page is never used.
+
 ## [0.15.0] - 2026-12-01
 
 ### Added
