@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The device grid on a web page.** The web app has a `/grid` page: the query and its devices and sessions in a form,
+  the table below (rank per condition, pages present everywhere in bold, top ranks shaded), served from saved searches
+  only. With `RESEARCH_APP_URL` set, `serp` compare answers carry `grid_url` linking to it, and the text table ends
+  with the link. `docs/DEVICE-GRID.md` covers all three grid options and how to move the page to a Vercel app.
 - **The device grid in chat.** A `serp` compare answer now ends with a text table: each page's rank under each
   condition (device, session, location, language), "–" where it was missing, and how many pages appear under every
   condition. Clients that support MCP Apps can show the same grid as a view: the `serp` tool links

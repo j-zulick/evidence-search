@@ -43,3 +43,25 @@ test('MCP: serp links the view through _meta.ui.resourceUri and the resource is 
   assert.equal(Object.keys(other._registeredResources || {}).length, 0, 'no serp, no view');
   p.close();
 });
+
+test('option B link: RESEARCH_APP_URL (https, or localhost) gives compare answers a grid_url that reopens the comparison', async () => {
+  const { appUrlFromEnv, gridUrl } = await import('../src/device-grid.mjs');
+  assert.equal(appUrlFromEnv({}), null);
+  assert.equal(appUrlFromEnv({ RESEARCH_APP_URL: 'https://app.example.com/' }), 'https://app.example.com');
+  assert.equal(appUrlFromEnv({ RESEARCH_APP_URL: 'http://localhost:8792' }), 'http://localhost:8792');
+  assert.throws(() => appUrlFromEnv({ RESEARCH_APP_URL: 'http://app.example.com' }), /invalid_app_url/);
+  assert.throws(() => appUrlFromEnv({ RESEARCH_APP_URL: 'not a url' }), /invalid_app_url/);
+  assert.equal(gridUrl('https://app.example.com', { query: 'used trucks', devices: ['desktop', 'mobile'], sessions: ['signed_out'], location: 'Pittsburgh, PA', language: 'en' }),
+    'https://app.example.com/grid?q=used+trucks&devices=desktop%2Cmobile&sessions=signed_out&location=Pittsburgh%2C+PA');
+  assert.equal(gridUrl(null, { query: 'q' }), null);
+  assert.match(gridText({ ...compare, grid_url: 'https://app.example.com/grid?q=x' }), /Open this grid in the SerpVet app: https:\/\/app\.example\.com\/grid\?q=x/);
+  const { createSimpleTools, simpleSchemas } = await import('../src/simple-tools.mjs');
+  const store = { compare: (id, { query, conditions }) => ({ status: 'ok', query, conditions: conditions.map(c => ({ condition: `${c.device}/${c.session}`, status: 'ok' })), pages: [], overlap_top: null, notes: [] }) };
+  const mk = appUrl => createSimpleTools({ call: async () => ({}), store: () => store, appUrl });
+  const { z } = await import('zod');
+  const args = simpleSchemas(z).serp.parse({ action: 'compare', query: 'used trucks', devices: ['desktop', 'mobile'] });
+  const withUrl = await mk('https://app.example.com').handle('c1', 'serp', args);
+  assert.equal(withUrl.grid_url, 'https://app.example.com/grid?q=used+trucks&devices=desktop%2Cmobile&sessions=signed_out');
+  const without = await mk(null).handle('c1', 'serp', args);
+  assert.equal(without.grid_url, undefined);
+});

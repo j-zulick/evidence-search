@@ -63,6 +63,7 @@ services:
       RESEARCH_HTML_ENABLED: "false"
       RESEARCH_SYNTHESIS_REASONING_EFFORT: low
       RESEARCH_GOOGLE_DIRECT_DEVICES: desktop,mobile,tablet
+      RESEARCH_APP_URL: ${RESEARCH_APP_URL:-}               # the web app's public https address; compare answers then link to its /grid page
       RESEARCH_GOOGLE_LOCATION: ${RESEARCH_GOOGLE_LOCATION:-}   # default place for Google searches, e.g. "City, ST"; set in the Komodo stack Environment
       RESEARCH_BROWSER_FALLBACK_ENGINES: google              # asked when the open engines come back weak
       RESEARCH_CAMOUFOX_ENABLED: "true"

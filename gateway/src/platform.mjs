@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { GRID_URI, GRID_MIME, GRID_HTML, gridText } from './device-grid.mjs';
+import { GRID_URI, GRID_MIME, GRID_HTML, gridText, appUrlFromEnv } from './device-grid.mjs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
@@ -156,7 +156,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       search: (claim, { exclude_domains = [] } = {}, s) => registry.search({ query: [claim.slice(0, 250), ...exclude_domains.slice(0, 4).map(d => `-site:${d}`)].join(' '), engines: ['searxng', 'duckduckgo'], num: 5 }, { signal: s, clientID }) }));
     return audits.get(clientID);
   };
-  const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s), registry, store: storeFor, audit: auditFor });
+  const simple = createSimpleTools({ call: (id, n, a, s) => call(id, n, a, s), registry, store: storeFor, audit: auditFor, appUrl: appUrlFromEnv(env) });
   async function call(clientID, name, input, signal) {
     return tracer.span('tool.' + String(name).slice(0, 40), { tool: String(name).slice(0, 40), client: tracer.hashClient(clientID) }, () => callInner(clientID, name, input, signal), r => resultMeta(String(name), input, r));
   }

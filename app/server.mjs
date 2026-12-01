@@ -1,12 +1,13 @@
 // SerpVet web app: a thin, dependency-free server in front of the gateway.
 // The browser never sees the gateway token. All gateway calls go through /v1/call with a dedicated client id
 // whose grants are limited to the job tools below (plus the `search` tool for the search page; plus `grounded_answer` when Gemini grounding is on;
-// AI Overview audit page: plus `serp`, used only with action audit / audit_report). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
+// AI Overview audit page and device grid page: plus `serp`, used only with action audit / audit_report / compare). Per-user daily limits (UserLimits) sit in front of the gateway's own per-client quotas.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
+import { gridArgs, gridView } from './grid.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const JOB = /^rj_[a-f0-9]{24}$/;
@@ -18,6 +19,8 @@ const STATIC = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
+  '/grid': ['grid.html', 'text/html; charset=utf-8'],
+  '/grid.js': ['grid.js', 'text/javascript; charset=utf-8'],
   '/favicon.ico': ['favicon.svg', 'image/svg+xml'],
 };
 export const SECURITY_HEADERS = {
@@ -195,6 +198,15 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
         if (!s) return send(res, 400, { status: 'invalid_query' });
         const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
         return fromGateway(res, await gateway.call(s.tool, s.args));
+      }
+      if (path === '/api/grid') {   // device grid page: saved searches only (serp compare), so no Google call
+        if (req.method !== 'GET') return send(res, 405, { status: 'method_not_allowed' });
+        if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+        const args = gridArgs(url.searchParams);
+        if (!args) return send(res, 400, { status: 'invalid_grid_query' });
+        const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
+        const r = await gateway.call('serp', args);
+        return fromGateway(res, gridView(r));
       }
       if (path === '/api/read') {   // a pasted page address: read and check that page instead of searching
         if (req.method !== 'POST') return send(res, 405, { status: 'method_not_allowed' });
