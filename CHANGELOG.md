@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-01
+
+### Fixed
+
+- **Google captures on the server kept 3–4 of the 7–9 results the parser read, and nothing said why.** Opaque result
+  links that the browser can't resolve within its budget are dropped (a google.com address is never stored), and the
+  browser's resolver counts were thrown away. Each Google engine entry now carries `link_resolution`: what the browser
+  and then the gateway resolved, what stayed unresolved, how many candidates there were and how many were kept.
+  `JOB=drift` rows show it under `page.links`, with the capture's own result count (`got`) and both lists' lengths.
+
 ## [0.14.0] - 2026-12-01
 
 ### Added
