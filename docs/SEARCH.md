@@ -39,7 +39,7 @@ Results come only from Google's organic listings:
 
 | Provider | Cost | Volume | Setup |
 |---|---|---|---|
-| `browser` | Free | About 1 query per 20 s, 100 a day (`RESEARCH_GOOGLE_DIRECT_*`) | The Camoufox service (already part of the stack) |
+| `browser` | Free | About 1 query per 20 s, at most 12 an hour and 100 a day (`RESEARCH_GOOGLE_DIRECT_*`); the hourly and daily counts and a captcha cooldown survive restarts | The Camoufox service (already part of the stack) |
 | `serper` | 2,500 free queries at sign-up, then paid credits | Seconds per query; your daily cap | `RESEARCH_GOOGLE_SERPER_KEY_FILE` |
 | `serpapi` | Small free monthly allowance, then a paid plan | Seconds per query; your daily cap | `RESEARCH_GOOGLE_SERPAPI_KEY_FILE` |
 
