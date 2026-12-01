@@ -74,7 +74,7 @@ export class SerpStore {
         json(answer.coverage), json(answer.engines), json(answer.left_out), label ? String(label).slice(0, 80) : null);
       const ins = this.db.prepare(`INSERT INTO results (search_id, fused_rank, url, url_key, host, title, snippet, ranks, engines_agreeing, independent_sources, segment) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const r of answer.results || []) {
-        ins.run(id, r.fused_rank, r.url, r.url_key, hostOf(r.url), r.title ?? null, r.snippet ?? null, json(r.ranks), r.engines_agreeing ?? 0, r.independent_sources ?? null, (r.segments || ['organic'])[0]);
+        ins.run(id, r.fused_rank, r.url, r.url_key, hostOf(r.url), r.title ?? null, r.snippet ?? null, json(r.ranks), r.engines_agreeing ?? 0, r.independent_sources ?? null, r.url_exact === false ? 'displayed_url' : (r.segments || ['organic'])[0]);   // displayed_url: the address the page showed, not exact
       }
       this.db.exec('COMMIT');
       return Number(id);
@@ -90,7 +90,7 @@ export class SerpStore {
     const s = this.db.prepare('SELECT id FROM searches WHERE id = ? AND client = ?').get(id, client);
     if (!s) return null;
     return this.db.prepare('SELECT fused_rank, url, url_key, host, title, snippet, ranks, engines_agreeing, independent_sources, segment FROM results WHERE search_id = ? ORDER BY fused_rank')
-      .all(id).map(r => ({ ...r, ranks: parse(r.ranks) }));
+      .all(id).map(r => ({ ...r, ranks: parse(r.ranks), ...(r.segment === 'displayed_url' ? { url_exact: false } : {}) }));
   }
 
   // Saved searches for a client, newest first. Filters: query (exact, case-insensitive), device, session, location, language, since, label.

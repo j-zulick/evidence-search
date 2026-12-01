@@ -139,7 +139,7 @@ SERP_JS = """(n) => { const out = []; const seenBox = new Set(); const BAD = '#t
   if (/^https?:\\/\\/(www\\.)?google\\.[^/]+\\/(goto|url)\\b/i.test(url)) for (const at of ['ping', 'data-href']) { try {
     const v = link.getAttribute(at); if (!v) continue; const u = new URL(v, location.href); const d = u.searchParams.get('url') || u.searchParams.get('q');
     if (d && /^https?:\\/\\//i.test(d) && !/(^|\\.)google\\.[a-z.]+$/i.test(new URL(d).hostname)) { url = d; break; } } catch (e) {} }
-  out.push({url: url, sb: link.getAttribute('data-sb') || '', title: a.innerText, snippet: sn || ''}); if (out.length >= n) break; } return out; }"""
+  out.push({url: url, google_url: link.href, sb: link.getAttribute('data-sb') || '', title: a.innerText, snippet: sn || ''}); if (out.length >= n) break; } return out; }"""
 # goto-20261109: Google wraps result links as /goto?url=<opaque token> (seen Nov 6, 2026). Resolve each one inside the SAME
 # browser context with the search page as referer (what a real click sends): one request, max_redirects=0, read Location.
 # Only genuine Google redirect URLs are requested; the destination page is never fetched here. Unresolved links are left

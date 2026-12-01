@@ -94,7 +94,7 @@ test('withheld page HTML is said, not hidden: extraction "browser" and page_shap
   assert.equal(withHtml.page_shape.layout, 'rso');
   assert.equal(withHtml.page_shape.title_links, 1);
   assert.equal(withHtml.page_shape.parser_results, 1);
-  assert.deepEqual(withHtml.link_resolution, { browser: null, gateway: { resolved: 0, unresolved: 0 }, candidates: 1, kept: 1 }, 'link counts say what was kept');
+  assert.deepEqual(withHtml.link_resolution, { browser: null, gateway: { resolved: 0, unresolved: 0 }, displayed: 0, candidates: 1, kept: 1 }, 'link counts say what was kept');
   const counted = await mk({ status: 'ok', html, results: [], links: { resolved: 3, unresolved: 6, via_click: 1 } }).search({ query: 'acme roadster' });
   assert.deepEqual(counted.link_resolution.browser, { resolved: 3, unresolved: 6, via_click: 1 }, "the browser's own resolver counts are kept");
   // a page whose only title link sits in an AI Overview: the parser finds nothing, and left_out says why
@@ -104,4 +104,24 @@ test('withheld page HTML is said, not hidden: extraction "browser" and page_shap
   assert.equal(rejected.page_shape.parser_results, 0);
   assert.equal(rejected.left_out.ai_overview, 1);
   assert.equal(withHtml.results[0].url, 'https://two.example.com/');
+});
+
+test('browser resolutions match by their Google link before title; an unresolved link is kept under its shown address, not exact', async () => {
+  const box = (tok, title, cite) => `<div class="MjjYud"><div class="g" data-hveid="${tok}"><a href="/goto?url=${tok}"><h3>${title}</h3></a>${cite ? `<cite>${cite}</cite>` : ''}</div></div>`;
+  const html = `<html><body><div id="search"><div id="rso">${box('TOK1', 'Used F-150 at Dealer One', 'https://dealer1.example.com › used › f150')}${box('TOK2', 'Ford F-150 for sale', 'https://www.cars.com<span> › shopping › ford-f_150</span>')}${box('TOK3', 'No address shown', '')}</div></div></body></html>`;
+  const browser = [
+    { google_url: 'https://www.google.com/goto?url=TOK1', url: 'https://dealer1.example.com/used/f150?vin=1', title: 'Dealer One – Used F-150' },   // its title differs from the parser's
+    { google_url: 'https://www.google.com/goto?url=TOK2', url: 'https://www.google.com/goto?url=TOK2', title: 'Ford F-150 for sale' },   // left unresolved
+  ];
+  const s = new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12, fetchImpl: async u => json(200, { status: 'ok', html, results: browser, links: { resolved: 1, unresolved: 2, via_click: 0 } }) });
+  const out = await s.search({ query: 'f-150 lariat for sale' });
+  assert.equal(out.status, 'ok');
+  assert.deepEqual(out.results.map(r => [r.url, r.link_kind, r.url_exact]), [
+    ['https://dealer1.example.com/used/f150?vin=1', 'resolved', undefined],
+    ['https://www.cars.com/shopping/ford-f_150', 'displayed', false],
+  ]);
+  assert.ok(out.results.every(r => !/google\./.test(new URL(r.url).hostname)), 'never a Google address');
+  assert.equal(out.link_resolution.displayed, 1);
+  assert.equal(out.link_resolution.candidates, 3);
+  assert.equal(out.link_resolution.kept, 2);
 });

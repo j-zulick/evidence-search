@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os'; import { join } from 'node:path';
-import { parseGoogleSerp, pageShape, unwrapGoogleUrl, cleanUrl, urlKey, GoogleLinkCache } from '../src/google-results.mjs';
+import { citeToUrl, parseGoogleSerp, pageShape, unwrapGoogleUrl, cleanUrl, urlKey, GoogleLinkCache } from '../src/google-results.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/google/serp-mixed.html', import.meta.url), 'utf8');
 
@@ -203,4 +203,13 @@ test('Google results page: an opaque /goto link takes its destination from the a
   ]);
   assert.ok(p.results.every(r => r.url === null || !/google\./.test(new URL(r.url).hostname)), 'a ping naming a Google page is never used');
   assert.deepEqual(p.link_kinds, { decoded_ping: 1, needs_resolution: 2, direct: 1, decoded_href: 1 });
+});
+
+test('citeToUrl: the address a result shows, cut at the first doubtful part, never a Google address', () => {
+  assert.equal(citeToUrl('https://www.cars.com › shopping › ford-f_150-lariat'), 'https://www.cars.com/shopping/ford-f_150-lariat');
+  assert.equal(citeToUrl('www.cargurus.com › Cars › t-Used-Ford'), 'https://www.cargurus.com/Cars/t-Used-Ford');
+  assert.equal(citeToUrl('https://www.autotrader.com › cars-for-sale › ...'), 'https://www.autotrader.com/cars-for-sale');
+  assert.equal(citeToUrl('https://a.example.com › used inventory › x'), 'https://a.example.com/');
+  assert.equal(citeToUrl('https://site.example.org › page?id=3'), 'https://site.example.org/');
+  for (const bad of ['', 'https://www.google.com › search', 'not a url at all', 'https://user:pw@a.example.com', 'localhost › x', 'x'.repeat(600)]) assert.equal(citeToUrl(bad), null, bad.slice(0, 40));
 });

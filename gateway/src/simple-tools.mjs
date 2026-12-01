@@ -248,7 +248,7 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
     if (a.action === 'history') {
       const searches = st.history(id, { query: a.query, limit: a.limit });
       // with_results: each search's top 10 (rank, url, url_key), so two captures can be compared without another call
-      if (a.with_results) for (const s of searches) s.results = (st.results(id, s.id) || []).slice(0, 10).map(r => ({ rank: r.fused_rank, url: r.url, url_key: r.url_key }));
+      if (a.with_results) for (const s of searches) s.results = (st.results(id, s.id) || []).slice(0, 10).map(r => ({ rank: r.fused_rank, url: r.url, url_key: r.url_key, ...(r.url_exact === false ? { url_exact: false } : {}) }));
       return { status: 'ok', query: a.query, searches };
     }
     const conditions = a.devices.flatMap(device => a.sessions.map(session => ({ device, session, location: a.location ?? null, language: a.language })));

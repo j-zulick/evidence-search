@@ -83,6 +83,12 @@ result carries the conditions it was captured under, and every engine says how i
   google.com cookies (a JSON export or `cookies.txt`), save them as `deploy/google-cookies.json`, uncomment its line in
   `compose.yaml` and set `RESEARCH_GOOGLE_SIGNED_IN_ENABLED=true`. Google's terms restrict automated searching; the risk
   sits with that account, which is why volume stays low.
+- **Result addresses on the browser route:** Google can wrap result links as opaque `/goto` tokens, resolved inside the
+  browser. A link that still can't be resolved keeps its place under the address the page showed for it (its cite line,
+  cut at the first shortened part) with `url_exact: false`, so a capture never comes back empty just because Google held
+  its links back. Such an address can be a site's section page rather than the exact page; it is never a Google address,
+  and another engine that has the exact address clears the mark. Each Google engine entry's `link_resolution` says how
+  many were resolved, shown (`displayed`) and kept.
 - **Comparing:** saved searches live in the SERP store, so the latest desktop, mobile, signed-in and signed-out results
   for a query can be put side by side (rank per page, spread, overlap).
 - **Repeated looks:** `serp` capture with `looks: 2-5` repeats each condition (every look is a fresh page, never the search cache) and reports how stable it was: AI Overview
