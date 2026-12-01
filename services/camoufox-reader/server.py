@@ -226,7 +226,8 @@ async def serp(req):
     # UULE_PLUS=literal sends uule's "+" unencoded (Google then reads it as a space), as many published examples do;
     # the default sends it as %2B. Which one Google honours is measured live with page.location_shown.
     if UULE_PLUS == "literal" and "uule" in params:
-        u = params.pop("uule"); url = "https://www.google.com/search?" + urllib.parse.urlencode(params) + "&uule=" + u
+        # only the fixed "w+CAIQICI" prefix goes out raw; the rest (base64 may hold "+" or "/") is percent-encoded
+        u = params.pop("uule"); url = "https://www.google.com/search?" + urllib.parse.urlencode(params) + "&uule=w+CAIQICI" + urllib.parse.quote(u[9:], safe="")
     else:
         url = "https://www.google.com/search?" + urllib.parse.urlencode(params)
     if LOCK.locked(): return web.json_response({"status":"busy"}, status=429)

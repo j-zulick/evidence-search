@@ -86,3 +86,15 @@ test('browser route: the place Google says it used is kept on page_shape (signed
   const c = await mk({ place: 42 }).search({ query: 'used trucks' });
   assert.equal(c.page_shape.location_shown, null);
 });
+
+test('a failed browser call keeps its reason up to the engine entry (status and error type, never text)', async () => {
+  const mk = body => new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12, fetchImpl: async () => json(502, body) });
+  const a = await mk({ status: 'failed', error: 'TimeoutError' }).search({ query: 'used trucks' });
+  assert.equal(a.status, 'engine_unavailable'); assert.equal(a.reason, 'failed:TimeoutError');
+  const b = await mk({ status: 'failed', error: 'has spaces and <html>' }).search({ query: 'used trucks' });
+  assert.equal(b.reason, 'failed');
+  const direct = mk({ status: 'timeout' });
+  const g = new GoogleSearch({ policy: googleSearchPolicy({ RESEARCH_GOOGLE_PROVIDERS: 'browser' }), browser: new BrowserProvider({ direct }) });
+  const r = await g.search({ query: 'used trucks' });
+  assert.equal(r.status, 'engine_unavailable'); assert.equal(r.reason, 'timeout');
+});
