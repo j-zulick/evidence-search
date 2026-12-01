@@ -37,5 +37,7 @@ s2 = g.ddg_page_summary({"title": "x" * 500, "markers": ["m%d" % i for i in rang
 if len(s2["title"]) != 120 or len(s2["markers"]) != 20 or s2["challenge_text"] or "text" in s2: gfails.append("limits")
 for name in ('"unrecognised_page"', 'if not d.get("no_results_message")'):
     if name not in full: gfails.append("missing " + name)
+for name in ('SLIM_HTML_JS', "script, style, noscript", 'html_omitted', '3_000_000'):
+    if name not in full: gfails.append("missing " + name)
 print("ddg diagnosis cases", 3, "failures", gfails)
 sys.exit(1 if fails or dfails or gfails else 0)

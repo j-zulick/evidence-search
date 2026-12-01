@@ -307,7 +307,8 @@ def job_drift(j):
         cap = j.call("serp", {"action": "capture", "query": q, "devices": ["desktop"], "sessions": ["signed_out"], "engines": ["google"]})
         blocks = page_blocks(cap if "engines" in cap else (cap.get("captured") or [{}])[0])   # what the page showed besides organic results
         item = cap if "engines" in cap else (cap.get("captured") or [{}])[0]
-        page = ((item.get("engines") or {}).get("google") or {}).get("page")   # the page's shape (signed-out captures)
+        g = (item.get("engines") or {}).get("google") or {}
+        page = dict(g.get("page_shape") or {}, extraction=g.get("extraction")) if g.get("page_shape") or g.get("extraction") else None   # page shape (signed out) and which extraction ran
         hist = j.call("serp", {"action": "history", "query": q, "limit": 20}).get("searches") or []
         same = [h for h in hist if h.get("device") == "desktop" and h.get("session") == "signed_out" and h.get("results")][:2]
         if len(same) < 2:

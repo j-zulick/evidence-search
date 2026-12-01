@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-01
+
+### Fixed
+
+- **Google pages over 1.5 MB came back without their HTML**, so the browser route fell back to the browser's simpler
+  extraction: fewer results, no block counts, no page shape. The browser service now returns the page without its
+  scripts, styles and inline image data (results and their markup intact), up to 3 MB, and says `html_omitted` when it
+  still can't. Every capture records `engines.google.extraction` (`parser` or `browser`), and a withheld page shows as
+  `page_shape.omitted` with the reason, instead of passing silently.
+- **The page shape clashed with the results-page number** (`page`); it is now `engines.google.page_shape`.
+- `JOB=drift` rows carry the page shape and the extraction.
+
 ## [0.12.0] - 2026-12-01
 
 ### Added

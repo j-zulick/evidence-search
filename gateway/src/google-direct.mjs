@@ -140,23 +140,26 @@ export class GoogleDirectSearch {
   async #ok(r, q, clearance, signal) { this.counters.ok++; this.aiOverview = null;
     if (r.params_applied) this.supportsPaging = true;
     // Prefer the tested parser on the page HTML (organic only); fill opaque /goto links from the browser's own resolution.
-    let raw = r.results, left_out, page;
+    let raw = r.results, left_out, page_shape, extraction = 'browser';
+    const signedOut = !this.session || this.session === 'signed_out';
+    // without the page's HTML only the browser's simpler extraction is available: say so, and why (never silently)
+    if (!(typeof r.html === 'string' && r.html.length) && signedOut) page_shape = { omitted: r.html_omitted || 'not_returned', bytes: Number.isInteger(r.html_bytes) ? r.html_bytes : null };
     if (typeof r.html === 'string' && r.html.length) {
-      if (!this.session || this.session === 'signed_out') page = pageShape(r.html);   // never for signed-in pages
+      if (signedOut) page_shape = pageShape(r.html);   // never for signed-in pages
       const parsed = parseGoogleSerp(r.html, { num: 10 });
       if (parsed.results.length) {
         const byTitle = new Map((Array.isArray(r.results) ? r.results : []).map(x => [String(x.title || '').trim(), x.url]));
         raw = parsed.results.map(x => x.url ? { url: x.url, google_url: x.google_url, link_kind: x.link_kind, title: x.title, snippet: x.snippet }
           : { url: (byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? byTitle.get(x.title) : x.google_url), google_url: x.google_url, link_kind: byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? 'resolved' : x.link_kind, title: x.title, snippet: x.snippet });
         for (const x of raw) if (x.link_kind === 'resolved' && x.google_url && x.url) this.links?.set(x.google_url, x.url);
-        left_out = parsed.left_out;
+        left_out = parsed.left_out; extraction = 'parser';
         if (parsed.ai_overview) this.aiOverview = await this.#resolveRefs(parsed.ai_overview, signal);
       }
     }
     const { results: resolved, stats } = await resolveGoogleLinks(raw, { fetchImpl: this.fetch, signal, links: this.links });
     this.counters.links_resolved += stats.resolved + stats.decoded; this.counters.links_unresolved += stats.unresolved;
     const results = cleanResults(resolved, 10);
-    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}), ...(page ? { page } : {}), ...(this.aiOverview ? { ai_overview: this.aiOverview } : {}) }; }
+    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, extraction, ...(left_out ? { left_out } : {}), ...(page_shape ? { page_shape } : {}), ...(this.aiOverview ? { ai_overview: this.aiOverview } : {}) }; }
   // AI Overview citations behind opaque Google links: one redirect request each (same as result links); a reference
   // that can't be resolved is dropped rather than shown as a google.com address. Re-indexed in page order.
   async #resolveRefs(ai, signal) {
