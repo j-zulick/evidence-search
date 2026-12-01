@@ -4,7 +4,7 @@
 //   --next X.Y.Z  the version about to be released (must be free and higher than every existing tag)
 //   --tags        also check the repository's tags (run it in the repo being released)
 // Exit 0 when every check passes. Exit 1 when a check fails or cannot run: unknown counts as failed.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -65,6 +65,20 @@ try {
   else if (version && m[1] !== version) bad(`CHANGELOG.md top entry is ${m[1]}, expected ${version}`);
   else ok(`CHANGELOG.md top entry: [${m[1]}] - ${m[2]}`);
 } catch (e) { bad(`CHANGELOG.md: cannot read (${e.message})`); }
+
+// 2b. tag-on-merge reads the newest version with its own grep pattern: it must pick the same entry (rc included),
+// or merging tags nothing while the stack already points at images that were never built.
+for (const wf of ['.github/workflows/tag-on-merge.yml', 'ops/github/tag-on-merge.yml']) {
+  if (!existsSync(join(root, wf))) continue;
+  const pat = (readFileSync(join(root, wf), 'utf8').match(/grep -m1 -oE '([^']+)' CHANGELOG\.md/) || [])[1];
+  if (!pat) { bad(`${wf}: cannot find the grep pattern that reads the newest version`); continue; }
+  let re; try { re = new RegExp(pat); } catch (e) { bad(`${wf}: pattern does not parse (${e.message})`); continue; }
+  const lines = readFileSync(join(root, 'CHANGELOG.md'), 'utf8').split('\n');
+  const want = (lines.map(l => HEADING.exec(l.trim())).find(Boolean) || [])[1];
+  const got = ((lines.find(l => re.test(l)) || '').match(/^## \[([^\]]+)\]/) || [])[1];
+  if (got && got === want) ok(`${wf} picks ${got} from CHANGELOG.md`);
+  else bad(`${wf} picks ${got ?? 'nothing'} from CHANGELOG.md, but the newest entry is ${want ?? '(none)'}`);
+}
 
 // 3. Tags (in the repo being released): all vX.Y.Z[-rc.N]; the new version is free and higher than every tag.
 if (argv.includes('--tags')) {

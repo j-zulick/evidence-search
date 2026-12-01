@@ -38,6 +38,7 @@ import { SerpStore } from './search/store.mjs';
 import { marginaliaProvider, smallWebHosts } from './search/refine.mjs';
 import { TrackerSignalReader } from './search/trackers.mjs';
 import { createKagi, kagiPolicy } from './search/kagi.mjs';
+import { createYacy } from './search/yacy.mjs';
 import { AiOverviewAudit, auditPolicy } from './serp/ai-overview-audit.mjs';
 import { createSupportScorer } from './citations/nli-service.mjs';
 import { llmSupportScorer } from './citations/support.mjs';
@@ -138,6 +139,8 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   const extraProviders = env.RESEARCH_MARGINALIA_ENABLED === 'true' ? [marginaliaProvider({ key: env.RESEARCH_MARGINALIA_KEY || 'public' })] : [];
   const kagiLimit = kagiPolicy(env).dailyLimit, kagi = createKagi(env);   // optional paid provider: registered only when a Kagi key is configured
   if (kagi) extraProviders.push(kagi);
+  const yacy = createYacy(env);   // your own YaCy index (Digest login done by the gateway): registered only when configured
+  if (yacy) extraProviders.push(yacy);
   let smallWeb = null;
   if (env.RESEARCH_SMALLWEB_FILE) { try { smallWeb = smallWebHosts(readFileSync(env.RESEARCH_SMALLWEB_FILE, 'utf8')); } catch { smallWeb = null; } }
   const registry = new SearchRegistry({ providers: [...createProviders({ searchService: search, google, ddg: ddgDirect }), ...extraProviders], smallWeb, domainSignals: hosts => storeFor()?.domainSignals(hosts) ?? null });   // // AI Overview audit: captures go to the SERP store; the evaluator reads them read-only, reads cited pages with the
