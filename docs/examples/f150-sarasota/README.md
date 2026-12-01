@@ -25,10 +25,12 @@ desktop, mobile and tablet. Main findings:
 - **The server sees short lists.** The browser pages had 9 organic results (7 on the paint question); the server's
   desktop captures had 3–6, mobile and tablet 1–2, and counted nothing as left out (no ads, no AI Overview). The rest
   of those pages is most likely listing carousels, map packs and other blocks the parser doesn't read yet: a gap in the
-  parser, not in Google's results.
+  parser, not in Google's results. *(Update, 1 December: confirmed and largely fixed; the short lists came from the
+  parser and from links Google withholds, not from Google's results. See [below](#update-1-december-what-the-overnight-runs-changed).)*
 - **The paint question is a different kind of search.** "how to tell if a used truck has original paint" returned
   forums, Q&A sites and how-to pages, no listings. The server got the Spanish-language Quora subdomain.
-- **No AI Overview** on any of the 16 server feature looks (one look per query and device, so not a rate).
+- **No AI Overview** on any of the 16 server feature looks (one look per query and device, so not a rate). *(Update,
+  1 December: later looks did show one, on the paint question and on a listing query; see below.)*
 
 | Query (intent) | Results: signed in / pws=0 / server | Sites shared: in ∩ pws=0 / in ∩ server | Top 3 signed in | Top 3 server (desktop) |
 |---|---|---|---|---|
@@ -61,6 +63,45 @@ What a dealer's SEO reads in this:
 
 Data: [`study.md`](study.md) (the first pass) and the runs above. Pages are reported by domain only, so listing
 titles, prices, VINs and vehicle details are not republished here.
+
+## Update, 1 December: what the overnight runs changed
+
+Between 05:00 and 09:30 UTC on 1 December, `JOB=drift` captured three of the shopper's searches from the server
+(signed out, desktop) about a dozen times while SerpVet went from 0.12.1 to 0.17.2: "used f-150 lariat fx4 clean carfax
+sarasota", "how to tell if a used truck has original paint" and "f-150 lariat fx4 for sale florida". Three findings
+change how the first pass reads.
+
+**The short lists were SerpVet's, not Google's.** Two things cut the server's lists to 3–6 results:
+
+- The parser rejected every result on live server pages. Google's header tabs ("AI Mode", "Images", "Videos") matched
+  its labels for AI Overviews and answer blocks, so it set aside the whole page (fixed in 0.12.2). Since then the
+  parser reads 7–9 organic results per page, as many as the browser showed signed in.
+- Google wraps result links as opaque redirect tokens on these pages. SerpVet resolves them in the browser; links it
+  couldn't resolve were dropped, and how many resolve varies from page to page (2 to 6 of 9 overnight). Since 0.17.0 an
+  unresolved result keeps its place under the address the page shows for it, marked `url_exact: false`. On the 09:14
+  UTC run, "f-150 lariat fx4 for sale florida" kept **9 of 9** results (6 resolved, 3 by shown address) and the paint
+  question 7 of 8 (one result showed no address).
+
+**Google does show blocks around these results, and they vary from look to look.** Counted once per block (0.12.3 and
+0.14.0):
+
+| Query | What the server's looks showed (one look per row, 1 December, UTC) |
+|---|---|
+| how to tell if a used truck has original paint | 05:35: People also ask, 2 video blocks · 06:03: **AI Overview**, People also ask, videos · 08:40: **AI Overview**, People also ask, 2 video blocks |
+| f-150 lariat fx4 for sale florida | 05:35: **AI Overview**, 2 ads, People also ask · 06:03: 2 ads · 06:44: **AI Overview**, 2 ads, People also ask · 08:50: 1 ad |
+| used f-150 lariat fx4 clean carfax sarasota | 05:23: 2 ads · 05:35: nothing · 06:44: 1 ad, People also ask |
+
+The informational paint question draws the AI Overview and People also ask; the listing queries draw ads. One look
+per row, so these are sightings, not rates: the same query a few minutes apart can show an AI Overview or not.
+
+**Without a set location, a server's "ranking change" can be a location change.** Drift sends no location, so Google
+places each request itself. Two fresh captures of "f-150 lariat fx4 for sale florida" minutes apart shared **no page**
+(top-10 overlap 0.0): one listed marketplace pages for Live Oak, Mount Dora and Leesburg, the other for North Port,
+Sebring and Fort Lauderdale. For a dealer's SEO, a rank check on a place-dependent query needs a fixed location;
+without one, low overlap on such a query says the location moved, not that rankings did.
+
+Data: drift runs `drift-20261201T052323Z` to `drift-20261201T091431Z` in the ops output, read with `page.links`,
+`blocks` and `top10_overlap`. Pages are reported by domain and town only.
 
 ## The research job on the shopper's question
 
