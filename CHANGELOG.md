@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-01
+
+### Fixed
+
+- **A failed Google browser call says why.** When the browser service answered anything but ok, captcha or challenge,
+  the Google route returned `engine_unavailable` with no reason, because the wrapper dropped it. The engine entry now
+  carries the service's status, with its error type when it failed (for example `failed:TimeoutError`), never page
+  text. Seen live on 0.20.0, where every Google capture failed with no reason given.
+- `CAMOUFOX_UULE_PLUS=literal` sends only the fixed `w+CAIQICI` prefix raw and percent-encodes the rest, so a name
+  whose base64 holds `+` or `/` still arrives intact.
+
 ## [0.20.0] - 2026-12-01
 
 ### Added

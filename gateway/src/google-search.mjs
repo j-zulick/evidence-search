@@ -218,6 +218,7 @@ export class GoogleSearch {
     const last = attempts.at(-1);
     return { status: !order.length ? 'engine_unavailable' : signal?.aborted ? 'cancelled' : (last?.status === 'daily_limit' ? 'daily_limit' : ['session_expired', 'session_not_configured', 'session_not_supported'].includes(last?.status) ? last.status : 'engine_unavailable'), error: true, engine: 'google', query: args.query, results: [], attempts,
       ...(attempts.find(a => a.retry_after_s) ? { retry_after_s: Math.min(...attempts.filter(a => a.retry_after_s).map(a => a.retry_after_s)) } : {}),
+      ...(last?.reason ? { reason: last.reason } : {}),
       hint: order.length ? 'Every Google provider is cooling down or out of budget. Retry later, or add a SERP API key (docs/SEARCH.md).' : 'No Google provider is configured.' };
   }
 

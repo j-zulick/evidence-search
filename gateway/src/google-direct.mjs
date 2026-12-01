@@ -134,7 +134,8 @@ export class GoogleDirectSearch {
       const pageInfo = p => (p && typeof p === 'object' ? { title: String(p.title || '').slice(0, 120), path: String(p.path || '').slice(0, 80) } : null);
       if (r.status === 'challenge') { this.counters.captcha++; this.cooldownUntil = this.now() + this.policy.cooldownMs; return fail('engine_blocked', { reason: 'challenge', page: pageInfo(r.page) }); }
       if (r.status === 'unrecognised_page') { this.counters.failed++; return fail('engine_unavailable', { reason: 'unrecognised_page', page: pageInfo(r.page) }); }
-      if (r.status !== 'ok') { this.counters.failed++; return fail('engine_unavailable', { reason: r.status }); }
+      // the browser service's own status, with its error type when it failed (e.g. failed:TimeoutError), never its text
+      if (r.status !== 'ok') { this.counters.failed++; return fail('engine_unavailable', { reason: typeof r.error === 'string' && /^[A-Za-z_]{1,40}$/.test(r.error) ? `${r.status}:${r.error}` : String(r.status || 'unknown').slice(0, 40) }); }
       if (this.needsParams && !r.params_applied) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates paging/time filters' }); }
       // an older browser service ignores device; never pass its desktop page off as mobile or tablet.
       if (this.device && !(r.device_applied && r.device === this.device)) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates device emulation' }); }
