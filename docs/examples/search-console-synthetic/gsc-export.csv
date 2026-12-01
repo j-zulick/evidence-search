@@ -1,0 +1,57 @@
+period,start,end,query,page,device,clicks,impressions,ctr,position
+previous,2026-09-01,2026-09-28,how to tell if a used truck has original paint,https://dealer.example/guides/original-paint,DESKTOP,174,2184,0.0797,4.1
+current,2026-10-27,2026-11-23,how to tell if a used truck has original paint,https://dealer.example/guides/original-paint,DESKTOP,123,2607,0.0472,3.9
+previous,2026-09-01,2026-09-28,how to tell if a used truck has original paint,https://dealer.example/guides/original-paint,MOBILE,241,3016,0.0799,4.5
+current,2026-10-27,2026-11-23,how to tell if a used truck has original paint,https://dealer.example/guides/original-paint,MOBILE,172,3611,0.0476,4.2
+previous,2026-09-01,2026-09-28,what does lariat mean on a ford f-150,https://dealer.example/guides/f-150-trims,DESKTOP,204,2562,0.0796,3.6
+current,2026-10-27,2026-11-23,what does lariat mean on a ford f-150,https://dealer.example/guides/f-150-trims,DESKTOP,145,3206,0.0452,3.5
+previous,2026-09-01,2026-09-28,what does lariat mean on a ford f-150,https://dealer.example/guides/f-150-trims,MOBILE,282,3537,0.0797,4.0
+current,2026-10-27,2026-11-23,what does lariat mean on a ford f-150,https://dealer.example/guides/f-150-trims,MOBILE,208,4415,0.0471,4.2
+previous,2026-09-01,2026-09-28,fx4 package what is it,https://dealer.example/guides/fx4-package,DESKTOP,198,1806,0.1096,2.8
+current,2026-10-27,2026-11-23,fx4 package what is it,https://dealer.example/guides/fx4-package,DESKTOP,137,2219,0.0617,3.0
+previous,2026-09-01,2026-09-28,fx4 package what is it,https://dealer.example/guides/fx4-package,MOBILE,274,2494,0.1099,3.2
+current,2026-10-27,2026-11-23,fx4 package what is it,https://dealer.example/guides/fx4-package,MOBILE,199,3108,0.0640,3.5
+previous,2026-09-01,2026-09-28,f-150 vs silverado reliability,https://dealer.example/guides/f-150-vs-silverado,DESKTOP,98,1638,0.0598,5.2
+current,2026-10-27,2026-11-23,f-150 vs silverado reliability,https://dealer.example/guides/f-150-vs-silverado,DESKTOP,84,1815,0.0463,5.4
+previous,2026-09-01,2026-09-28,f-150 vs silverado reliability,https://dealer.example/guides/f-150-vs-silverado,MOBILE,101,2262,0.0447,5.6
+current,2026-10-27,2026-11-23,f-150 vs silverado reliability,https://dealer.example/guides/f-150-vs-silverado,MOBILE,89,2495,0.0357,5.7
+previous,2026-09-01,2026-09-28,how many miles is too many for a used truck,https://dealer.example/guides/truck-mileage,DESKTOP,88,1974,0.0446,6.0
+current,2026-10-27,2026-11-23,how many miles is too many for a used truck,https://dealer.example/guides/truck-mileage,DESKTOP,62,2420,0.0256,6.0
+previous,2026-09-01,2026-09-28,how many miles is too many for a used truck,https://dealer.example/guides/truck-mileage,MOBILE,122,2726,0.0448,6.4
+current,2026-10-27,2026-11-23,how many miles is too many for a used truck,https://dealer.example/guides/truck-mileage,MOBILE,85,3231,0.0263,6.3
+previous,2026-09-01,2026-09-28,clean carfax meaning,https://dealer.example/guides/clean-carfax,DESKTOP,70,882,0.0794,3.9
+current,2026-10-27,2026-11-23,clean carfax meaning,https://dealer.example/guides/clean-carfax,DESKTOP,73,928,0.0787,3.6
+previous,2026-09-01,2026-09-28,clean carfax meaning,https://dealer.example/guides/clean-carfax,MOBILE,97,1218,0.0796,4.3
+current,2026-10-27,2026-11-23,clean carfax meaning,https://dealer.example/guides/clean-carfax,MOBILE,96,1263,0.0760,4.3
+previous,2026-09-01,2026-09-28,best years for used f-150,https://dealer.example/guides/best-f-150-years,DESKTOP,110,1386,0.0794,4.4
+current,2026-10-27,2026-11-23,best years for used f-150,https://dealer.example/guides/best-f-150-years,DESKTOP,96,1520,0.0632,4.5
+previous,2026-09-01,2026-09-28,best years for used f-150,https://dealer.example/guides/best-f-150-years,MOBILE,114,1913,0.0596,4.8
+current,2026-10-27,2026-11-23,best years for used f-150,https://dealer.example/guides/best-f-150-years,MOBILE,99,2119,0.0467,5.0
+previous,2026-09-01,2026-09-28,f-150 lariat fx4 review,https://dealer.example/reviews/f-150-lariat-fx4,DESKTOP,34,756,0.0450,5.7
+current,2026-10-27,2026-11-23,f-150 lariat fx4 review,https://dealer.example/reviews/f-150-lariat-fx4,DESKTOP,33,765,0.0431,5.8
+previous,2026-09-01,2026-09-28,f-150 lariat fx4 review,https://dealer.example/reviews/f-150-lariat-fx4,MOBILE,46,1044,0.0441,6.1
+current,2026-10-27,2026-11-23,f-150 lariat fx4 review,https://dealer.example/reviews/f-150-lariat-fx4,MOBILE,47,1085,0.0433,6.3
+previous,2026-09-01,2026-09-28,used f-150 lariat fx4 for sale,https://dealer.example/inventory/f-150/lariat-fx4,DESKTOP,38,630,0.0603,6.3
+current,2026-10-27,2026-11-23,used f-150 lariat fx4 for sale,https://dealer.example/inventory/f-150/lariat-fx4,DESKTOP,53,760,0.0697,6.1
+previous,2026-09-01,2026-09-28,used f-150 lariat fx4 for sale,https://dealer.example/inventory/f-150/lariat-fx4,MOBILE,41,869,0.0472,6.7
+current,2026-10-27,2026-11-23,used f-150 lariat fx4 for sale,https://dealer.example/inventory/f-150/lariat-fx4,MOBILE,56,1055,0.0531,6.7
+previous,2026-09-01,2026-09-28,used f-150 lariat fx4 clean carfax sarasota,https://dealer.example/inventory/f-150/lariat-fx4?loc=sarasota,DESKTOP,40,176,0.2273,2.4
+current,2026-10-27,2026-11-23,used f-150 lariat fx4 clean carfax sarasota,https://dealer.example/inventory/f-150/lariat-fx4?loc=sarasota,DESKTOP,52,202,0.2574,2.5
+previous,2026-09-01,2026-09-28,used f-150 lariat fx4 clean carfax sarasota,https://dealer.example/inventory/f-150/lariat-fx4?loc=sarasota,MOBILE,36,243,0.1481,2.8
+current,2026-10-27,2026-11-23,used f-150 lariat fx4 clean carfax sarasota,https://dealer.example/inventory/f-150/lariat-fx4?loc=sarasota,MOBILE,48,279,0.1720,3.0
+previous,2026-09-01,2026-09-28,2021 f-150 lariat fx4 crew cab 5.0 for sale florida,https://dealer.example/inventory/f-150/2021-lariat-fx4-5-0,DESKTOP,25,109,0.2294,1.9
+current,2026-10-27,2026-11-23,2021 f-150 lariat fx4 crew cab 5.0 for sale florida,https://dealer.example/inventory/f-150/2021-lariat-fx4-5-0,DESKTOP,35,130,0.2692,2.0
+previous,2026-09-01,2026-09-28,2021 f-150 lariat fx4 crew cab 5.0 for sale florida,https://dealer.example/inventory/f-150/2021-lariat-fx4-5-0,MOBILE,34,150,0.2267,2.3
+current,2026-10-27,2026-11-23,2021 f-150 lariat fx4 crew cab 5.0 for sale florida,https://dealer.example/inventory/f-150/2021-lariat-fx4-5-0,MOBILE,45,175,0.2571,2.1
+previous,2026-09-01,2026-09-28,certified used f-150 near me,https://dealer.example/inventory/f-150/certified,DESKTOP,21,462,0.0455,7.1
+current,2026-10-27,2026-11-23,certified used f-150 near me,https://dealer.example/inventory/f-150/certified,DESKTOP,29,551,0.0526,7.1
+previous,2026-09-01,2026-09-28,certified used f-150 near me,https://dealer.example/inventory/f-150/certified,MOBILE,25,638,0.0392,7.5
+current,2026-10-27,2026-11-23,certified used f-150 near me,https://dealer.example/inventory/f-150/certified,MOBILE,33,741,0.0445,7.3
+previous,2026-09-01,2026-09-28,f-150 lariat fx4 price sarasota fl,https://dealer.example/inventory/f-150/lariat-fx4?loc=sarasota,DESKTOP,36,159,0.2264,2.2
+current,2026-10-27,2026-11-23,f-150 lariat fx4 price sarasota fl,https://dealer.example/inventory/f-150/lariat-fx4?loc=sarasota,DESKTOP,49,189,0.2593,2.1
+previous,2026-09-01,2026-09-28,f-150 lariat fx4 price sarasota fl,https://dealer.example/inventory/f-150/lariat-fx4?loc=sarasota,MOBILE,32,220,0.1455,2.6
+current,2026-10-27,2026-11-23,f-150 lariat fx4 price sarasota fl,https://dealer.example/inventory/f-150/lariat-fx4?loc=sarasota,MOBILE,42,254,0.1654,2.6
+previous,2026-09-01,2026-09-28,used truck financing bad credit sarasota,https://dealer.example/finance/used-trucks,DESKTOP,39,268,0.1455,3.4
+current,2026-10-27,2026-11-23,used truck financing bad credit sarasota,https://dealer.example/finance/used-trucks,DESKTOP,50,307,0.1629,3.5
+previous,2026-09-01,2026-09-28,used truck financing bad credit sarasota,https://dealer.example/finance/used-trucks,MOBILE,40,371,0.1078,3.8
+current,2026-10-27,2026-11-23,used truck financing bad credit sarasota,https://dealer.example/finance/used-trucks,MOBILE,56,442,0.1267,3.6

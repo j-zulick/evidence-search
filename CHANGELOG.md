@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-01
+
+### Added
+
+- **Search Console × SerpVet report.** `scripts/gsc-report.mjs` joins a Search Console performance export (two
+  periods, one CSV with a `period` column or two files) with SerpVet's looks at the same queries, and reports how
+  impressions, clicks, CTR and position moved by funnel stage and by whether Google showed an AI Overview, with query
+  length split within each stage. Reads Search Console's own headers; a `stage` column overrides the wording rules;
+  queries SerpVet hasn't looked at are reported as unknown, never guessed.
+- **Example with synthetic data** (`docs/examples/search-console-synthetic`): a made-up dealer whose top-funnel
+  queries with an AI Overview gain impressions but lose clicks and CTR, while long-tail purchase queries gain both.
+  The generator, export and looks are included; a test checks the README table against the script's output.
+
 ## [0.18.0] - 2026-12-01
 
 ### Added

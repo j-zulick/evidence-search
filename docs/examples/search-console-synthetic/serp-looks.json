@@ -1,0 +1,269 @@
+{
+ "note": "Synthetic SerpVet looks for the example; real ones come from serp action=history.",
+ "looks": [
+  {
+   "query": "how to tell if a used truck has original paint",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "how to tell if a used truck has original paint",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "what does lariat mean on a ford f-150",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "what does lariat mean on a ford f-150",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "fx4 package what is it",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "fx4 package what is it",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "f-150 vs silverado reliability",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "f-150 vs silverado reliability",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "how many miles is too many for a used truck",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "how many miles is too many for a used truck",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "clean carfax meaning",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "clean carfax meaning",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "best years for used f-150",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "best years for used f-150",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ai_overview": 1,
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "f-150 lariat fx4 review",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "f-150 lariat fx4 review",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "people_also_ask": 1
+   }
+  },
+  {
+   "query": "used f-150 lariat fx4 for sale",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "used f-150 lariat fx4 for sale",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "used f-150 lariat fx4 clean carfax sarasota",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "used f-150 lariat fx4 clean carfax sarasota",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "2021 f-150 lariat fx4 crew cab 5.0 for sale florida",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "2021 f-150 lariat fx4 crew cab 5.0 for sale florida",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "certified used f-150 near me",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "certified used f-150 near me",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "f-150 lariat fx4 price sarasota fl",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "f-150 lariat fx4 price sarasota fl",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "used truck financing bad credit sarasota",
+   "device": "desktop",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  },
+  {
+   "query": "used truck financing bad credit sarasota",
+   "device": "mobile",
+   "captured_at": "2026-11-20T14:00:00Z",
+   "source": "synthetic",
+   "blocks": {
+    "ads": 2
+   }
+  }
+ ]
+}
