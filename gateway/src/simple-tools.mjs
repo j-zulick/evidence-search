@@ -71,6 +71,7 @@ export function simpleSchemas(z) {
       samples: z.number().int().min(1).max(3).default(1).describe('features only: looks per query (AI Overviews vary between looks).'),
       target_domain: z.string().toLowerCase().regex(domain).optional().describe('features only: is this domain cited in the AI Overview?'),
       limit: z.number().int().min(1).max(50).default(10).describe('history only.'),
+      with_results: z.boolean().default(false).describe('history only: include each saved search\'s top 10 result URLs (for comparing captures over time).'),
       looks: z.number().int().min(1).max(5).default(1).describe('capture only: repeat each condition this many times (1-5) and report how stable it was: AI Overview presence as a rate with a 95% interval, and each page\'s rank spread.'),
       html: z.string().min(100).max(3_000_000).optional().describe('import only: the results page HTML.'),
       html_gz_b64: z.string().min(20).max(1_000_000).optional().describe('import only: the results page, gzipped and base64-encoded (for pages over 16 KB).'),
@@ -242,7 +243,12 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
       return au.evaluate(id, overviewId, { independent: a.independent, signal });
     }
     if (a.action === 'import') return importSerp(id, a, { store: st });
-    if (a.action === 'history') return { status: 'ok', query: a.query, searches: st.history(id, { query: a.query, limit: a.limit }) };
+    if (a.action === 'history') {
+      const searches = st.history(id, { query: a.query, limit: a.limit });
+      // with_results: each search's top 10 (rank, url, url_key), so two captures can be compared without another call
+      if (a.with_results) for (const s of searches) s.results = (st.results(id, s.id) || []).slice(0, 10).map(r => ({ rank: r.fused_rank, url: r.url, url_key: r.url_key }));
+      return { status: 'ok', query: a.query, searches };
+    }
     const conditions = a.devices.flatMap(device => a.sessions.map(session => ({ device, session, location: a.location ?? null, language: a.language })));
     if (a.action === 'compare') return conditions.length < 2 ? { status: 'invalid_arguments', error: true, reason: 'compare needs at least two devices or sessions' } : st.compare(id, { query: a.query, conditions });
     if (!registry) return { status: 'search_unavailable', error: true };

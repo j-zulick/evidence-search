@@ -17,10 +17,18 @@ All notable changes to this project are documented here. The format follows
   with `-32020`, and an unsupported version with `-32022` naming the supported ones. Per-client tool grants, rate limits
   and the request size limit are unchanged.
 
+- `serp action=history` takes `with_results: true` to include each saved search's top 10 result URLs.
+
 ### Changed
 
 - Clients that start with the 2025-era `initialize` handshake are still served exactly as before. The stdio entry
   already spoke both (the SDK's `serveStdio`); tests now cover the HTTP path for both.
+
+### Fixed
+
+- **`JOB=drift` never compared two captures.** History rows carry no results, and drift skipped every row without them,
+  so each query reported `no_previous_capture` however often it was captured (seen live on three shopper queries
+  captured four times). Drift now asks history for results; its test double now matches the real tool.
 
 ## [0.12.3] - 2026-12-01
 

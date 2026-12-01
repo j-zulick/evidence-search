@@ -40,6 +40,10 @@ test('serp capture: every device x session searched, saved and compared in one c
   assert.deepEqual(r.pages.find(p => p.url_key === 'b.example/2').ranks, [2, 1, 1, null]);
   const h = await tools.handle('c1', 'serp', S.serp.parse({ query: 'gooseneck kettle', action: 'history' }));
   assert.equal(h.searches.length, 4);
+  assert.equal(h.searches[0].results, undefined, 'history rows carry no results unless asked');
+  const hr = await tools.handle('c1', 'serp', S.serp.parse({ query: 'gooseneck kettle', action: 'history', with_results: true }));
+  assert.ok(hr.searches.every(x => Array.isArray(x.results) && x.results.length && x.results.length <= 10));
+  assert.deepEqual(Object.keys(hr.searches[0].results[0]).sort(), ['rank', 'url', 'url_key']);
   const c = await tools.handle('c1', 'serp', S.serp.parse({ query: 'gooseneck kettle', action: 'compare', sessions: ['signed_out', 'signed_in'] }));
   assert.deepEqual(c.pages.find(p => p.url_key === 'a.example/1').ranks, [1, 2]);
   const one = await tools.handle('c1', 'serp', S.serp.parse({ query: 'gooseneck kettle', devices: ['mobile'] }));
