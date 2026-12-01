@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os'; import { join } from 'node:path';
-import { parseGoogleSerp, unwrapGoogleUrl, cleanUrl, urlKey, GoogleLinkCache } from '../src/google-results.mjs';
+import { parseGoogleSerp, pageShape, unwrapGoogleUrl, cleanUrl, urlKey, GoogleLinkCache } from '../src/google-results.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/google/serp-mixed.html', import.meta.url), 'utf8');
 
@@ -138,4 +138,18 @@ test('map packs, listing carousels, sponsored listings and business panels are c
   assert.equal(left_out.listings, 1);
   assert.equal(left_out.sponsored_listings, 1);
   assert.equal(left_out.knowledge_panel, 1);
+});
+
+test('pageShape: layout, title links, block headings and markers, size and SHA-256, never the page text', () => {
+  const html = readFileSync(new URL('./fixtures/google/serp-local-listings.html', import.meta.url), 'utf8');
+  const p = pageShape(html);
+  assert.equal(p.layout, 'rso');
+  assert.match(p.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(p.bytes, Buffer.byteLength(html));
+  assert.deepEqual(p.headings, ['Sponsored vehicles', 'Places', 'Vehicles for sale'], 'block headings only; titles inside links are not headings');
+  assert.deepEqual(p.attrids, ['title', 'subtitle', 'kc']);
+  assert.equal(p.title_links, 10);   // the first ad uses an h4, which is not a title
+  assert.equal(p.sections, 8);
+  assert.ok(!JSON.stringify(p).includes('clean history reports'), 'no snippet text');
+  assert.deepEqual(pageShape('').layout, 'none');
 });

@@ -38,8 +38,8 @@ class Fake(BaseHTTPRequestHandler):
                   "results": [{"url_key": "a.example/1"}, {"url_key": "b.example/2"}]}
             out = {"status": "ok", "searches": [s1, s0]}
         elif body["tool"] == "serp" and a.get("action") == "capture":
-            out = {"status": "ok", "captured": [{"condition": "desktop/signed_out", "status": "ok",
-                                                 "left_out": {"ad": 0, "local_pack": 1, "sponsored_listings": 1, "knowledge_panel": 0}}]}
+            out = {"status": "ok", "condition": "desktop/signed_out", "left_out": {"bing": "not_asked"},
+                   "engines": {"google": {"status": "ok", "blocks": {"ad": 0, "local_pack": 1, "sponsored_listings": 1, "knowledge_panel": 0}}}}
         elif body["tool"] == "serp":
             out = {"status": "ok", "search_id": 7, "label": "import:other", "results": [{"rank": 1}], "page": {"session_seen_on_page": "signed_out"}}
         elif body["tool"] == "search":
@@ -95,6 +95,14 @@ class OpsJobsTest(unittest.TestCase):
         self.assertEqual([s["query"] for s in sent], ["q one", "q two"])
         self.assertEqual((sent[0]["devices"], sent[0]["sessions"], sent[0]["html_gz_b64"]), (["mobile"], ["signed_out"], "H4sIAAAA"))
         self.assertNotIn("account", sent[0])
+
+    def test_page_blocks_reads_the_google_engine_entry_not_the_registry_left_out(self):
+        self.assertEqual(ops_jobs.page_blocks({"left_out": {"bing": "engine_unavailable"},
+                                               "engines": {"google": {"blocks": {"ai_overview": 1, "ad": 0}}}}), {"ai_overview": 1})
+        self.assertEqual(ops_jobs.page_blocks({"engine_outcomes": {"google": {"blocks": {"local_pack": 2}}}, "left_out": {}}), {"local_pack": 2})
+        self.assertEqual(ops_jobs.page_blocks({"left_out": {"ai_overview": 1, "unresolved_links": 0}}), {"ai_overview": 1}, "imports")
+        self.assertEqual(ops_jobs.page_blocks({"left_out": {"bing": "engine_unavailable"}}), {})
+        self.assertTrue(ops_jobs.ai_shown({"engine_outcomes": {"google": {"blocks": {"ai_overview": 1}}}}))
 
     def test_report_names_each_source(self):
         run = os.path.join(self.d, "run"); os.makedirs(run)

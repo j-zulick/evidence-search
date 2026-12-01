@@ -3,7 +3,7 @@
 // Optional: one Byparr clearance attempt per cooldown window; clearance cookies are reused for later searches.
 // waits briefly for its pacing slot instead of failing, passes paging/time/country/safe to the browser service, and
 // parses the returned page with the tested parser in google-results.mjs (organic only; AI Overview and ads left out).
-import { parseGoogleSerp, cleanUrl, urlKey } from './google-results.mjs';
+import { parseGoogleSerp, pageShape, cleanUrl, urlKey } from './google-results.mjs';
 import { createSignedIn } from './signed-in.mjs';
 export function googleDirectPolicy(env = {}) {
   const flag = env.RESEARCH_GOOGLE_DIRECT_ENABLED ?? 'true';
@@ -140,8 +140,9 @@ export class GoogleDirectSearch {
   async #ok(r, q, clearance, signal) { this.counters.ok++; this.aiOverview = null;
     if (r.params_applied) this.supportsPaging = true;
     // Prefer the tested parser on the page HTML (organic only); fill opaque /goto links from the browser's own resolution.
-    let raw = r.results, left_out;
+    let raw = r.results, left_out, page;
     if (typeof r.html === 'string' && r.html.length) {
+      if (!this.session || this.session === 'signed_out') page = pageShape(r.html);   // never for signed-in pages
       const parsed = parseGoogleSerp(r.html, { num: 10 });
       if (parsed.results.length) {
         const byTitle = new Map((Array.isArray(r.results) ? r.results : []).map(x => [String(x.title || '').trim(), x.url]));
@@ -155,7 +156,7 @@ export class GoogleDirectSearch {
     const { results: resolved, stats } = await resolveGoogleLinks(raw, { fetchImpl: this.fetch, signal, links: this.links });
     this.counters.links_resolved += stats.resolved + stats.decoded; this.counters.links_unresolved += stats.unresolved;
     const results = cleanResults(resolved, 10);
-    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}), ...(this.aiOverview ? { ai_overview: this.aiOverview } : {}) }; }
+    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, ...(left_out ? { left_out } : {}), ...(page ? { page } : {}), ...(this.aiOverview ? { ai_overview: this.aiOverview } : {}) }; }
   // AI Overview citations behind opaque Google links: one redirect request each (same as result links); a reference
   // that can't be resolved is dropped rather than shown as a google.com address. Re-indexed in page order.
   async #resolveRefs(ai, signal) {

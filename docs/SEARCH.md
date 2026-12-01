@@ -25,6 +25,7 @@ Results come only from Google's organic listings:
 
 - **Left out:** the AI Overview, top, bottom and in-results ads ("Sponsored"), People also ask, top stories and other answer boxes. The response's `left_out` field counts what was dropped, so you can see that it happened.
 - **Counted as present, not read:** Shopping blocks, map packs (`local_pack`), listing carousels for a vertical such as vehicles, homes, jobs or hotels (`listings`), the same carousels when paid (`sponsored_listings`, also counted as ads) and entity or business panels (`knowledge_panel`). Links inside them are never taken as organic results. A results page for a local purchase often holds more of these blocks than organic results, which is why a capture can list only a few pages.
+- **Where the counts are kept:** a capture's Google entry (`engines.google.blocks`, saved with the search) holds the page's own blocks; the top-level `left_out` of a search lists engines that were not asked. Signed-out Google captures also keep `engines.google.page`, the page's shape without its text: size and SHA-256, layout (`rso`, `search` or `main`), how many title links it had, its short block headings and its `data-attrid` markers. It tells a plainer page from blocks the parser skipped. Never kept for signed-in pages.
 - **Real destinations:**
   - `/url?q=` and `/imgres` redirect links are decoded without a request;
   - opaque `/goto?url=` tokens are resolved once and remembered for 30 days;
