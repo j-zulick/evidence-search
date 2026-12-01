@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { GRID_URI, GRID_MIME, GRID_HTML, gridText } from './device-grid.mjs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
@@ -258,11 +259,15 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (!crawler && (name === 'crawl_site' || name === 'crawl_inventory')) continue;
       if (!firecrawl && name === 'map_site') continue;
       if (HTTP_ONLY_TOOLS.has(name)) continue;   // grounded results must reach the asker verbatim, so never to an LLM client
-      server.registerTool(name, { inputSchema, description: descriptions[name], annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export','status','verify','export'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export','status'].includes(name) } }, async (args, ctx) => {
+      // serp links the device-grid view (MCP Apps); hosts without the extension ignore _meta and show the text grid
+      server.registerTool(name, { inputSchema, description: descriptions[name], ...(name === 'serp' ? { _meta: { ui: { resourceUri: GRID_URI } } } : {}), annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export','status','verify','export'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export','status'].includes(name) } }, async (args, ctx) => {
         const result = await call(clientID, name, args, ctx?.mcpReq?.signal);
-        return { isError: Boolean(result.error), content: [{ type: 'text', text: JSON.stringify(result) }] };
+        const grid = name === 'serp' ? gridText(result) : null;
+        return { isError: Boolean(result.error), content: [{ type: 'text', text: JSON.stringify(result) }, ...(grid ? [{ type: 'text', text: grid }] : [])] };
       });
     }
+    if (server._registeredTools?.serp) server.registerResource('device-grid', GRID_URI, { mimeType: GRID_MIME, description: 'Device grid for serp compare results: rank of each page under each device and session (MCP Apps view).' },
+      async uri => ({ contents: [{ uri: uri.href, mimeType: GRID_MIME, text: GRID_HTML }] }));
     return server;
   }
   return { call, mcp, search, jobs, tracer, close() { void tracer.flush(); jobs?.close();extraction?.close();search.close(); serpStore?.close(); for (const p of pages.values()) p.store.close(); } };

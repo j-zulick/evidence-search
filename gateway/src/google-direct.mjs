@@ -21,7 +21,7 @@ export function googleDirectPolicy(env = {}) {
   return { devices, endpoint: u.href.replace(/\/+$/, ''), minIntervalMs: int(env.RESEARCH_GOOGLE_DIRECT_INTERVAL_MS, 20000, 5000, 3600000),
     dailyLimit: int(env.RESEARCH_GOOGLE_DIRECT_DAILY_LIMIT, 100, 1, 2000),
     // at most this many Google searches from the server in any hour (a burst of test runs got the server captcha-blocked)
-    hourlyLimit: int(env.RESEARCH_GOOGLE_DIRECT_HOURLY_LIMIT, 12, 1, 500), cooldownMs: int(env.RESEARCH_GOOGLE_DIRECT_COOLDOWN_MS, 3600000, 60000, 86400000) };
+    hourlyLimit: int(env.RESEARCH_GOOGLE_DIRECT_HOURLY_LIMIT, 6, 1, 500), cooldownMs: int(env.RESEARCH_GOOGLE_DIRECT_COOLDOWN_MS, 3600000, 60000, 86400000) };
 }
 
 export function cleanResults(raw, num) {

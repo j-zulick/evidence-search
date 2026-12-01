@@ -39,7 +39,7 @@ Results come only from Google's organic listings:
 
 | Provider | Cost | Volume | Setup |
 |---|---|---|---|
-| `browser` | Free | About 1 query per 20 s, at most 12 an hour and 100 a day (`RESEARCH_GOOGLE_DIRECT_*`); the hourly and daily counts and a captcha cooldown survive restarts | The Camoufox service (already part of the stack) |
+| `browser` | Free | About 1 query per 20 s, at most 6 an hour and 100 a day (`RESEARCH_GOOGLE_DIRECT_*`); the hourly and daily counts and a captcha cooldown survive restarts | The Camoufox service (already part of the stack) |
 | `serper` | 2,500 free queries at sign-up, then paid credits | Seconds per query; your daily cap | `RESEARCH_GOOGLE_SERPER_KEY_FILE` |
 | `serpapi` | Small free monthly allowance, then a paid plan | Seconds per query; your daily cap | `RESEARCH_GOOGLE_SERPAPI_KEY_FILE` |
 
@@ -63,6 +63,10 @@ Google changes its results-page markup without notice. If results ever include a
 `node services/camoufox-reader/check_serp_js.mjs` runs the in-browser fallback extractor on the same fixture.
 
 ## Devices and signed-in results
+
+**The device grid.** `serp action=compare` answers end with a text table: one row per page, one column per condition,
+each cell the page's rank there ("–" when it wasn't listed). In clients that support MCP Apps the `serp` tool also
+links an interactive view of the same table (`ui://serpvet/device-grid`); other clients show the text.
 
 One `search` call takes `device` (`desktop`, `mobile`, `tablet`) and `session` (`signed_out`, `signed_in`, or `signed_in_unpersonalized`: the signed-in account with Google's personalisation switched off for that search). Every
 result carries the conditions it was captured under, and every engine says how it produced them.
