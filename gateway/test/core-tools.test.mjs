@@ -68,6 +68,8 @@ test('serp features, export, crawl and track call the detailed tools with the ri
   assert.deepEqual(calls[0].args, { query: 'kettle', language: 'en', device: 'tablet', samples: 2, target_domain: 'brightkettle.example' });
   assert.deepEqual(calls[1].args, { job_id: 'rj_' + 'a'.repeat(24), format: 'markdown' });
   assert.deepEqual(calls[2].args, { start_urls: ['https://dealer.example/inventory'], mode: 'crawl', max_pages: 20, max_depth: 2 });
+  await tools.handle('c', 'crawl', S.crawl.parse({ url: 'https://dealer.example/inventory', action: 'listings', render: 'browser', device: 'mobile' }));
+  assert.deepEqual(calls.at(-1).args, { start_urls: ['https://dealer.example/inventory'], mode: 'crawl', max_pages: 50, max_depth: 2, render: 'browser', device: 'mobile' });
   assert.deepEqual(calls[3].args, { url: 'https://dealer.example/', limit: 100, search: 'used' });
   assert.equal(calls[4].args.mode, 'sitemap');
   assert.deepEqual(calls[5].args, { name: 'kettles' });

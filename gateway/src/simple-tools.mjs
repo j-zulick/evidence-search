@@ -94,6 +94,8 @@ export function simpleSchemas(z) {
       selectors: z.record(z.string(), z.string().max(300)).optional(),
       search: z.string().min(2).max(200).optional().describe('map only: keep pages matching this.'),
       limit: z.number().int().min(1).max(500).default(100).describe('map only.'),
+      render: z.enum(['http', 'browser']).default('http').describe('site and listings: browser = render each page in a browser first (listing pages built by JavaScript); needs the crawler\'s browser image.'),
+      device: z.enum(['desktop', 'mobile', 'tablet']).optional().describe('render=browser only: render as this device (default desktop).'),
     }).strict(),
     track: z.object({
       action: z.enum(['run', 'report', 'page_changes', 'keywords']).default('run').describe('run = run a tracked set now; report = trend report; page_changes = has a cited page changed since it was read?; keywords = import a keyword list (TXT, CSV, TSV, Ahrefs or Semrush export) and get queries for a set.'),
@@ -274,7 +276,8 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
   async function crawl(id, a, signal) {
     if (a.action === 'map') return call(id, 'map_site', { url: a.url, limit: a.limit, ...(a.search ? { search: a.search } : {}) }, signal);
     const shared = { start_urls: [a.url], mode: a.follow, max_pages: a.max_pages, max_depth: a.max_depth,
-      ...(a.include_patterns ? { include_patterns: a.include_patterns } : {}), ...(a.exclude_patterns ? { exclude_patterns: a.exclude_patterns } : {}), ...(a.selectors ? { selectors: a.selectors } : {}) };
+      ...(a.include_patterns ? { include_patterns: a.include_patterns } : {}), ...(a.exclude_patterns ? { exclude_patterns: a.exclude_patterns } : {}), ...(a.selectors ? { selectors: a.selectors } : {}),
+      ...(a.render === 'browser' ? { render: 'browser' } : {}), ...(a.device ? { device: a.device } : {}) };
     return call(id, a.action === 'listings' ? 'crawl_inventory' : 'crawl_site', shared, signal);
   }
   async function track(id, a, signal) {
