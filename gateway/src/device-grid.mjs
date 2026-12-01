@@ -10,7 +10,8 @@ export const GRID_MIME = 'text/html;profile=mcp-app';
 
 const isGrid = r => r && typeof r === 'object' && Array.isArray(r.conditions) && Array.isArray(r.pages) && r.conditions.length >= 2;
 const shortUrl = u => { try { const x = new URL(u); const p = x.pathname.length > 40 ? x.pathname.slice(0, 39) + '…' : x.pathname; return x.hostname.replace(/^www\./, '') + (p === '/' ? '' : p); } catch { return String(u || '').slice(0, 60); } };
-const cell = s => String(s).replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
+// backslashes first, so an escaped pipe can't be undone by a backslash already in the text
+const cell = s => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
 
 // A markdown table: one row per page (best rank first, at most `max`), one column per condition; "–" where the page
 // wasn't in that condition's results. Returns null for anything that isn't a compare answer.

@@ -14,6 +14,7 @@ test('text grid: one row per page, one column per condition, – for a miss, pip
   assert.match(t, /\| dealer\.example\/used\/trucks \| 1 \| 2 \|/);
   assert.match(t, /\| b\.example\.org \(shown address\) \| – \| 1 \|/);
   assert.match(t, /used trucks \\\| cheap/);
+  assert.match(gridText({ ...compare, query: 'a\\|b' }), /"a\\\\\\\|b"/, 'a backslash before a pipe is escaped too');
   assert.match(t, /1 of 2 pages appear under every condition\. Top-10 overlap: 0\.5\./);
   assert.equal(gridText({ status: 'ok', results: [] }), null);
   assert.equal(gridText({ conditions: [{ condition: 'x' }], pages: [] }), null, 'one condition is not a grid');
