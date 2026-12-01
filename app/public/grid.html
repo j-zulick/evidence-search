@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Device grid · SerpVet</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <script src="grid.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><a href="./" class="home"><span class="mark" aria-hidden="true">◆</span> SerpVet</a></div>
+    <p class="tag">One query, ranked under each device and session.</p>
+  </header>
+  <main>
+    <section aria-labelledby="grid-h">
+      <h1 id="grid-h">Device grid</h1>
+      <form id="grid-form" novalidate>
+        <label for="g-q">Query</label>
+        <div class="searchbar"><input id="g-q" name="q" type="search" minlength="2" maxlength="300" required autocomplete="off" spellcheck="false"><button type="submit">Show grid</button></div>
+        <fieldset><legend>Devices</legend>
+          <label><input type="checkbox" name="devices" value="desktop" checked> Desktop</label>
+          <label><input type="checkbox" name="devices" value="mobile" checked> Mobile</label>
+          <label><input type="checkbox" name="devices" value="tablet" checked> Tablet</label>
+        </fieldset>
+        <fieldset><legend>Sessions</legend>
+          <label><input type="checkbox" name="sessions" value="signed_out" checked> Signed out</label>
+          <label><input type="checkbox" name="sessions" value="signed_in"> Signed in</label>
+          <label><input type="checkbox" name="sessions" value="signed_in_unpersonalized"> Signed in, personalisation off</label>
+        </fieldset>
+      </form>
+      <p id="g-status" class="small muted" role="status">Shows saved searches only; capture them first with <code>serp action=capture</code>.</p>
+      <div class="grid-wrap"><table id="g-table" hidden><caption id="g-caption"></caption><thead><tr id="g-head"></tr></thead><tbody id="g-body"></tbody></table></div>
+      <ul id="g-notes" class="small muted"></ul>
+    </section>
+  </main>
+</body>
+</html>

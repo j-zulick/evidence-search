@@ -6,6 +6,22 @@
 // Titles and addresses come from search results, so the view writes them with textContent only, never as HTML.
 
 export const GRID_URI = 'ui://serpvet/device-grid';
+
+// Option B: the grid on the SerpVet web app's /grid page. Set RESEARCH_APP_URL to the app's public address (https only)
+// and compare answers carry grid_url, which reopens the same comparison there. The page reads saved searches only.
+export function appUrlFromEnv(env = {}) {
+  const v = env.RESEARCH_APP_URL; if (!v) return null;
+  let u; try { u = new URL(v); } catch { throw Error('invalid_app_url'); }
+  if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname)) throw Error('invalid_app_url');
+  return u.origin + u.pathname.replace(/\/+$/, '');
+}
+export function gridUrl(appUrl, { query, devices, sessions, location, language }) {
+  if (!appUrl || !query) return null;
+  const p = new URLSearchParams({ q: query, devices: (devices || []).join(','), sessions: (sessions || []).join(',') });
+  if (location) p.set('location', location);
+  if (language && language !== 'en') p.set('language', language);
+  return `${appUrl}/grid?${p}`;
+}
 export const GRID_MIME = 'text/html;profile=mcp-app';
 
 const isGrid = r => r && typeof r === 'object' && Array.isArray(r.conditions) && Array.isArray(r.pages) && r.conditions.length >= 2;
@@ -24,6 +40,7 @@ export function gridText(result, { max = 15 } = {}) {
   if (result.pages.length > max) lines.push('', `${result.pages.length - max} more pages in the JSON answer.`);
   const inAll = result.pages.filter(p => p.in_all).length;
   lines.push('', `${inAll} of ${result.pages.length} pages appear under every condition.` + (typeof result.overlap_top === 'number' ? ` Top-10 overlap: ${result.overlap_top}.` : ''));
+  if (typeof result.grid_url === 'string') lines.push(`Open this grid in the SerpVet app: ${result.grid_url}`);
   return lines.join('\n');
 }
 

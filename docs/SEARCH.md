@@ -66,7 +66,9 @@ Google changes its results-page markup without notice. If results ever include a
 
 **The device grid.** `serp action=compare` answers end with a text table: one row per page, one column per condition,
 each cell the page's rank there ("–" when it wasn't listed). In clients that support MCP Apps the `serp` tool also
-links an interactive view of the same table (`ui://serpvet/device-grid`); other clients show the text.
+links an interactive view of the same table (`ui://serpvet/device-grid`); other clients show the text. With
+`RESEARCH_APP_URL` set, compare answers also carry `grid_url`, which opens the grid on the web app's `/grid` page. The
+three options and how to move the page to a Vercel app: [docs/DEVICE-GRID.md](DEVICE-GRID.md).
 
 One `search` call takes `device` (`desktop`, `mobile`, `tablet`) and `session` (`signed_out`, `signed_in`, or `signed_in_unpersonalized`: the signed-in account with Google's personalisation switched off for that search). Every
 result carries the conditions it was captured under, and every engine says how it produced them.

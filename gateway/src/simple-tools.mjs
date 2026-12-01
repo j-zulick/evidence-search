@@ -10,6 +10,7 @@
 //   status   - what is working right now, in one short summary.
 // The detailed tools from earlier releases stay callable under their old names (aliases) for clients granted them.
 import { urlKey } from './google-results.mjs';
+import { gridUrl } from './device-grid.mjs';
 import { geoSetShape } from './geo-tracker.mjs';
 import { lensShape, rulesShape } from './search/refine.mjs';
 import { parseKeywords } from './serp/keywords.mjs';
@@ -139,7 +140,8 @@ function keep(a) {   // post-filter: engines that ignore operators still honour 
 }
 const SAFE = { moderate: '1', strict: '2', off: '0' };
 
-export function createSimpleTools({ call, registry = null, store = () => null, audit = () => null, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
+export function createSimpleTools({ call, registry = null, store = () => null, audit = () => null, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, appUrl = null }) {
+  const withGrid = (r, a) => { const u = r && Array.isArray(r.conditions) && r.conditions.length >= 2 ? gridUrl(appUrl, a) : null; return u ? { ...r, grid_url: u } : r; };
   // Rebuild S1: engines / device / location / session switch search to the provider registry (one record per page).
   async function unified(id, a, signal) {
     if (!registry) return { status: 'engines_unavailable', error: true };
@@ -252,7 +254,7 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
       return { status: 'ok', query: a.query, searches };
     }
     const conditions = a.devices.flatMap(device => a.sessions.map(session => ({ device, session, location: a.location ?? null, language: a.language })));
-    if (a.action === 'compare') return conditions.length < 2 ? { status: 'invalid_arguments', error: true, reason: 'compare needs at least two devices or sessions' } : st.compare(id, { query: a.query, conditions });
+    if (a.action === 'compare') return conditions.length < 2 ? { status: 'invalid_arguments', error: true, reason: 'compare needs at least two devices or sessions' } : withGrid(st.compare(id, { query: a.query, conditions }), a);
     if (!registry) return { status: 'search_unavailable', error: true };
     const captured = [];
     for (const c of conditions) {
@@ -271,7 +273,7 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
         ...(a.looks > 1 ? { looks: lookStats(runs) } : {}), ...(conditions.length === 1 && last.r ? { results: last.r.results } : {}) });
     }
     if (conditions.length === 1) return { status: captured[0]?.status || 'cancelled', query: a.query, ...captured[0] };
-    return { ...st.compare(id, { query: a.query, conditions }), captured };
+    return withGrid({ ...st.compare(id, { query: a.query, conditions }), captured }, a);
   }
   async function crawl(id, a, signal) {
     if (a.action === 'map') return call(id, 'map_site', { url: a.url, limit: a.limit, ...(a.search ? { search: a.search } : {}) }, signal);

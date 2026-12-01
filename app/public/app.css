@@ -110,3 +110,12 @@ button:disabled { opacity: .6; cursor: progress; }
 .claims .quote { font-style: italic; }
 .audit-history .history li { margin-bottom: 6px; }
 @media (max-width: 560px) { .audit .searchbar { flex-wrap: wrap; } .claims td:first-child, .claims td:nth-child(4) { min-width: 10rem; } .claims td:nth-child(3) { min-width: 8rem; } }
+
+/* device grid page */
+.grid-wrap { overflow-x: auto; }
+#g-table { border-collapse: collapse; width: 100%; margin-top: .75rem; }
+#g-table th, #g-table td { border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding: .3rem .5rem; text-align: right; white-space: nowrap; }
+#g-table th:first-child, #g-table td:first-child { text-align: left; max-width: 28rem; overflow: hidden; text-overflow: ellipsis; }
+#g-table td.miss { opacity: .55; } #g-table td.top { background: color-mix(in srgb, #2f7d4f 22%, transparent); } #g-table tr.all td:first-child { font-weight: 600; }
+#grid-form fieldset { display: inline-block; border: 0; margin: .5rem 1rem 0 0; padding: 0; } #grid-form legend { font-weight: 600; font-size: .9em; }
+.brand a.home { color: inherit; text-decoration: none; }
