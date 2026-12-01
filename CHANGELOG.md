@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.22.0-rc.1] - 2026-12-01
 
-Pre-release for live measurement of the v0.22.0 milestone (own index, local planner, device grid). Not Latest.
+Pre-release for live measurement of the milestone: own index, local planner, device grid. Not Latest.
 
 ### Added
 
