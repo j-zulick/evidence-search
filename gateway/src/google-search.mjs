@@ -174,7 +174,9 @@ export class GoogleSearch {
       safe: input.safe === 'off' ? 'off' : 'active', prefer: ['free', 'api'].includes(input.prefer) ? input.prefer : 'auto', device: ['mobile', 'tablet'].includes(input.device) ? input.device : null, session: ['signed_in', 'signed_in_unpersonalized'].includes(input.session) ? input.session : 'signed_out' };
     if (args.query.length < 1) return { status: 'invalid_arguments', error: true };
     // a named location wins over the configured default; either one is sent to Google and recorded on the answer
-    if (input.location != null && input.location !== '') { args.location = canonicalLocation(input.location); args.location_source = 'request'; if (!args.location) return { status: 'invalid_arguments', error: true, reason: 'location_not_recognised' }; }
+    // location "none": no location at all, not even the default (a plain look to compare with a placed one)
+    if (input.location === 'none') { args.location = null; args.location_source = 'none'; }
+    else if (input.location != null && input.location !== '') { args.location = canonicalLocation(input.location); args.location_source = 'request'; if (!args.location) return { status: 'invalid_arguments', error: true, reason: 'location_not_recognised' }; }
     else if (this.policy.location) { args.location = this.policy.location; args.location_source = 'default'; }
     else { args.location = null; args.location_source = null; }
     if (args.location && !args.country) args.country = locationCountry(args.location);
@@ -203,7 +205,7 @@ export class GoogleSearch {
       this.counters.by_provider[p] = (this.counters.by_provider[p] || 0) + 1;
       if (r.status === 'ok' || r.status === 'no_results') {
         const results = (r.results || []).map((x, i) => ({ ...x, rank: (args.page - 1) * args.num + i + 1, url: cleanUrl(x.url) || x.url }));
-        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.location ? { location: args.location, location_source: args.location_source, location_method: p === 'browser' ? 'uule' : 'api_setting' } : {}), ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), ...(args.session !== 'signed_out' ? { session: args.session } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
+        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.location ? { location: args.location, location_source: args.location_source, location_method: p === 'browser' ? 'uule' : 'api_setting' } : args.location_source === 'none' ? { location: null, location_source: 'none' } : {}), ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), ...(args.session !== 'signed_out' ? { session: args.session } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
           results, ...(r.left_out ? { left_out: r.left_out } : {}), ...(r.extraction ? { extraction: r.extraction } : {}), ...(r.page_shape ? { page_shape: r.page_shape } : {}), ...(r.link_resolution ? { link_resolution: r.link_resolution } : {}), ...(r.ai_overview ? { ai_overview: r.ai_overview } : {}), attempts, cached: false,
           notes: ['Organic Google results only: the AI Overview, ads and answer boxes are left out.', p === 'browser' ? 'Fetched by a private browser (free, rate limited).' : `Fetched through the ${p} SERP API (counts against its daily cap).`] };
         this.counters[results.length ? 'ok' : 'no_results']++;

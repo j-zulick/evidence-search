@@ -98,3 +98,30 @@ test('a failed browser call keeps its reason up to the engine entry (status and 
   const r = await g.search({ query: 'used trucks' });
   assert.equal(r.status, 'engine_unavailable'); assert.equal(r.reason, 'timeout');
 });
+
+test('location "none": no location at all, not even the default, recorded as location_source none', async () => {
+  const b = fakeBrowser();
+  const g = new GoogleSearch({ policy: googleSearchPolicy({ RESEARCH_GOOGLE_LOCATION: 'Pittsburgh, PA' }), browser: b.provider });
+  const r = await g.search({ query: 'used trucks', location: 'none' });
+  assert.equal(b.calls[0].location, null); assert.equal(b.calls[0].country, null);
+  assert.equal(r.location, null); assert.equal(r.location_source, 'none');
+  const d = await g.search({ query: 'used trucks' });
+  assert.equal(b.calls.length, 2, 'the plain look and the default look are cached apart');
+  assert.equal(d.location_source, 'default');
+});
+
+test('the Google cooldown and the day count survive a restart (state file)', async () => {
+  const { mkdtempSync, readFileSync: rf } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const file = join(mkdtempSync(join(tmpdir(), 'gd-')), 'google', 'direct.json');
+  let t = 1e12;
+  const mk = () => new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => t, stateFile: file, fetchImpl: async () => json(200, { status: 'captcha' }) });
+  const first = await mk().search({ query: 'used trucks' });
+  assert.equal(first.status, 'engine_blocked');
+  const saved = JSON.parse(rf(file, 'utf8'));
+  assert.equal(saved.captcha, 1); assert.equal(saved.used, 1); assert.ok(saved.cooldownUntil > t);
+  t += 60000;
+  const again = mk();   // a redeploy: a new process reading the same state volume
+  const r = await again.search({ query: 'used trucks' });
+  assert.equal(r.status, 'engine_cooldown'); assert.ok(r.retry_after_s > 0);
+  assert.equal(again.status().counters.captcha, 1); assert.equal(again.status().used_today, 1);
+});

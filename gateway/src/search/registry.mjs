@@ -55,7 +55,7 @@ export class SearchRegistry {
         ...(r?.provider ? { route: r.provider } : {}), ...(r?.device_method ? { device_method: r.device_method } : {}),
         ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}), ...(r?.retry_after_s ? { retry_after_s: r.retry_after_s } : {}),
         ...(r?.blocks ? { blocks: r.blocks } : {}), ...(r?.page_shape ? { page_shape: r.page_shape } : {}), ...(r?.link_resolution ? { link_resolution: r.link_resolution } : {}), ...(r?.extraction ? { extraction: r.extraction } : {}), ...(r?.reason ? { reason: String(r.reason).slice(0, 80) } : {}),
-        ...(r?.retry_at ? { retry_at: r.retry_at } : {}), ...(r?.location ? { location: r.location, location_source: r.location_source ?? null, location_method: r.location_method ?? null } : {}) };
+        ...(r?.retry_at ? { retry_at: r.retry_at } : {}), ...(r?.location_source ? { location: r.location ?? null, location_source: r.location_source, location_method: r.location_method ?? null } : {}) };
     }
     const num = req.num || 10;
     const refining = Boolean(req.lens || req.rules || (req.listicles && req.listicles !== 'keep') || req.archive || req.penalizeTrackers || this.smallWeb?.size);

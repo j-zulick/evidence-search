@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-01
+
+### Added
+
+- **`location: "none"`** asks Google for no location at all, not even the configured default; the engine entry records
+  `location_source: "none"` and the capture is filed like one that named no location. `JOB=engines` sends it by
+  default (`LOCATION` overrides), so the daily engine check is a plain look.
+
+### Fixed
+
+- **The Google cooldown survives a redeploy.** The cooldown, the day's count and the captcha count are kept in the
+  state volume (`google/direct.json`). On 1 December each redeploy reset the cooldown and the next capture went
+  straight back to a blocked Google.
+
+- **Google now uses the location.** `uule` is sent with its `+` unencoded by default (`CAMOUFOX_UULE_PLUS=literal`).
+  Measured on 1 December 2026: the same Sarasota `uule` placed a desktop search in Sarasota in that form, and Google
+  ignored it and placed the page by IP address when the `+` was sent as `%2B`, the previous default.
+
 ## [0.20.1] - 2026-12-01
 
 ### Fixed

@@ -70,7 +70,7 @@ export class SerpStore {
     try {
       const { lastInsertRowid: id } = this.db.prepare(`INSERT INTO searches (client, source, query, query_norm, engines, device, location, language, session, fetched_at, status, coverage, engine_outcomes, left_out, label)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(client, String(source).slice(0, 40), String(answer.query || '').slice(0, 300), normQuery(answer.query), engines, device,
-        req.location ?? null, req.language || 'en', session, answer.fetched_at || this.now().toISOString(), String(answer.status || 'unknown'),
+        req.location && req.location !== 'none' ? req.location : null, req.language || 'en', session, answer.fetched_at || this.now().toISOString(), String(answer.status || 'unknown'),
         json(answer.coverage), json(answer.engines), json(answer.left_out), label ? String(label).slice(0, 80) : null);
       const ins = this.db.prepare(`INSERT INTO results (search_id, fused_rank, url, url_key, host, title, snippet, ranks, engines_agreeing, independent_sources, segment) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const r of answer.results || []) {
