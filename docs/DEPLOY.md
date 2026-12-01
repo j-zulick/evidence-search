@@ -127,7 +127,7 @@ bash scripts/deploy.sh --rollback                # go back to the version that r
 ## Remote MCP over OAuth 2.1
 
 By default each client gets a static bearer token from `deploy/clients.json`. For a hosted, multi-user setup the
-gateway can also act as an **OAuth 2.1 resource server**, following the MCP authorization spec (2025-06-18). Users
+gateway can also act as an **OAuth 2.1 resource server**, following the MCP authorization spec (2025-06-18 onward, including 2026-07-28). Users
 sign in through your existing identity provider, and MCP clients discover it on their own.
 
 ### What the gateway does

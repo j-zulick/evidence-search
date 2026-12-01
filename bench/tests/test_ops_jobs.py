@@ -32,10 +32,12 @@ class Fake(BaseHTTPRequestHandler):
         elif body["tool"] == "serp" and a.get("action") == "compare":
             out = {"status": "ok", "conditions": [{"search_id": 1}, {"search_id": 2}, {"search_id": 3}], "pages": PAGES}
         elif body["tool"] == "serp" and a.get("action") == "history":
-            s1 = {"id": 2, "device": "desktop", "session": "signed_out", "fetched_at": "t2", "left_out": {"ai_overview": 1},
-                  "results": [{"url_key": "a.example/1"}, {"url_key": "z.example/9"}]}
-            s0 = {"id": 1, "device": "desktop", "session": "signed_out", "fetched_at": "t1", "left_out": {},
-                  "results": [{"url_key": "a.example/1"}, {"url_key": "b.example/2"}]}
+            # like the real tool: rows carry results only when with_results is asked for
+            s1 = {"id": 2, "device": "desktop", "session": "signed_out", "fetched_at": "t2", "left_out": {"ai_overview": 1}}
+            s0 = {"id": 1, "device": "desktop", "session": "signed_out", "fetched_at": "t1", "left_out": {}}
+            if a.get("with_results"):
+                s1["results"] = [{"url_key": "a.example/1"}, {"url_key": "z.example/9"}]
+                s0["results"] = [{"url_key": "a.example/1"}, {"url_key": "b.example/2"}]
             out = {"status": "ok", "searches": [s1, s0]}
         elif body["tool"] == "serp" and a.get("action") == "capture":
             out = {"status": "ok", "condition": "desktop/signed_out", "left_out": {"bing": "not_asked"},

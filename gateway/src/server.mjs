@@ -3,7 +3,8 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { NodeStreamableHTTPServerTransport, hostHeaderValidation, originValidation } from '@modelcontextprotocol/node';
+import { NodeStreamableHTTPServerTransport, hostHeaderValidation, originValidation, toNodeHandler, toWebRequest } from '@modelcontextprotocol/node';
+import { createMcpHandler, isLegacyRequest } from '@modelcontextprotocol/server';
 import { createPlatform, toolSchemas } from './platform.mjs';
 import { tavilySearch } from './tavily-compat.mjs';
 import { VERSION } from './version.mjs';
@@ -80,7 +81,7 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
         for await (const chunk of req) { n+=chunk.length;if(n>IMPORT_BODY_MAX){res.setHeader('Connection','close');send(res,413,{error:'body_too_large'});return;}chunks.push(chunk); }
         try { body=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'invalid_json'}); }
         if (n>BODY_MAX && !isImportCall(body)) { res.setHeader('Connection','close'); return send(res,413,{error:'body_too_large'}); }   // only a page import may exceed 16 KB
-        const control=req.url==='/mcp' && !Array.isArray(body) && ['initialize','tools/list','notifications/initialized'].includes(body?.method);
+        const control=req.url==='/mcp' && !Array.isArray(body) && ['initialize','tools/list','notifications/initialized','server/discover'].includes(body?.method);
         if(!admit(control?controls:windows,client.id,control?120:(client.limits?.per_minute ?? maxPerMinute))){res.setHeader('Retry-After','30');return send(res,429,{error:'busy'});}
         if (req.url==='/search') {   // Tavily-compatible search (src/tavily-compat.mjs)
           if (!allow(res, client, 'research_search')) return;
@@ -95,11 +96,20 @@ export function createHttpService({ clients, platform, allowedHosts = ['localhos
         if (Array.isArray(body)) return send(res,400,{error:'batch_not_supported'});
         if (body?.method==='tools/call' && !client.tools.includes(body.params?.name)) { if (client.oauth) res.setHeader('WWW-Authenticate', wwwAuthenticate(oauth.policy, { error: 'insufficient_scope' })); return send(res,403,{error:'tool_not_allowed'}); }
         if (body?.method==='tools/call' && !allow(res, client, body.params.name)) return;
-        const server=platform.mcp(client.id,client.tools);
-        const transport=new NodeStreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
-        await server.connect(transport);
-        res.once('close',()=>{void server.close().catch(()=>{});});
-        await transport.handleRequest(req,res,body);
+        // 2025-era requests (initialize, then calls without the per-request envelope) keep the stateless transport they
+        // always had; MCP 2026-07-28 requests (protocol version and capabilities in each request's _meta, server/discover,
+        // resultType on every result, cacheable lists) go to the SDK's per-request handler. One factory serves both.
+        if (await isLegacyRequest(await toWebRequest(req,body),body,{maxRequestBodySize:IMPORT_BODY_MAX})) {
+          const server=platform.mcp(client.id,client.tools);
+          const transport=new NodeStreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
+          await server.connect(transport);
+          res.once('close',()=>{void server.close().catch(()=>{});});
+          await transport.handleRequest(req,res,body);
+        } else {
+          const modern=createMcpHandler(()=>platform.mcp(client.id,client.tools),{legacy:'reject',maxRequestBodySize:IMPORT_BODY_MAX});
+          res.once('close',()=>{void modern.close().catch(()=>{});});
+          await toNodeHandler(modern,{maxRequestBodySize:IMPORT_BODY_MAX})(req,res,body);
+        }
       } finally { if(res.writableEnded)release(); }
     } catch { if(!res.headersSent)send(res,500,{error:'request_failed'});else res.end(); }
   });

@@ -80,8 +80,10 @@ and the re-check badges. It is a recording of a real run, so it needs no network
 | `track` | Search visibility over time for a site and its competitors; keyword-list import; page-change checks. |
 | `status` | What's working right now. |
 
-Claude, ChatGPT, Cursor, n8n or any MCP client can call the same 9 tools. The 26 older tool names from earlier
-releases stay callable over HTTP as aliases, with the same arguments.
+Claude, ChatGPT, Cursor, n8n or any MCP client can call the same 9 tools. The endpoint speaks MCP 2026-07-28
+(stateless: `server/discover`, no session or `initialize` needed) and still answers clients that start with the
+2025-era `initialize` handshake. The 26 older tool names from earlier releases stay callable over HTTP as aliases,
+with the same arguments.
 
 ## Quick start
 
@@ -98,7 +100,7 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 | Check | Kind | Result |
 |---|---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 602 / 602 |
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 604 / 604 |
 | SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | Live stack | 0 content leaks, 0 blind hits |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | Labeled set | 97.9 % accuracy, 0 false "supported" |
 | The same scorer on harder, out-of-domain pairs (VitaminC) | Labeled set | 67 % |
