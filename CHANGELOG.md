@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **`serp` captures could be answered from the 6-hour Google search cache.** A capture within six hours of an earlier
+  one saved the cached page as a new search, so repeated looks and drift compared copies (seen live: three shopper
+  queries re-captured three minutes apart showed top-10 overlap 1.0, after 0.0 against a fresh capture 15 minutes
+  earlier). Every capture and every look now asks for a fresh page; ordinary searches still use the cache. No
+  published figure used repeated looks.
 - **The browser route reported any answer block as a featured snippet.** Video carousels, related searches and other
   labelled blocks set `featured_snippet` although none of them is one. They are now counted by kind, and the browser
   route no longer guesses a featured snippet.

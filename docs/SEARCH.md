@@ -85,7 +85,7 @@ result carries the conditions it was captured under, and every engine says how i
   sits with that account, which is why volume stays low.
 - **Comparing:** saved searches live in the SERP store, so the latest desktop, mobile, signed-in and signed-out results
   for a query can be put side by side (rank per page, spread, overlap).
-- **Repeated looks:** `serp` capture with `looks: 2-5` repeats each condition and reports how stable it was: AI Overview
+- **Repeated looks:** `serp` capture with `looks: 2-5` repeats each condition (every look is a fresh page, never the search cache) and reports how stable it was: AI Overview
   presence as a rate with a 95% Wilson interval (shown in 2 of 3 looks: 0.67, interval 0.21-0.94), the mean top-10
   overlap between looks, and each page's best and worst rank. One look at Google is one sample, not a fact about the
   query.

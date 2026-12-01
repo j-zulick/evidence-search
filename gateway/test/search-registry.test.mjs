@@ -109,6 +109,9 @@ test('providers: existing engine services are wrapped without changing their arg
   assert.equal(seen.searx.id, 'c1');
   assert.deepEqual(seen.searx.a, { query: 'guide', language: 'de', safesearch: '2', pageno: 1, num_results: 8 });
   assert.equal(seen.google.prefer, 'free');
+  assert.equal(seen.google.fresh, undefined, 'an ordinary search may be answered from the cache');
+  await reg.search({ query: 'guide', engines: ['google'], fresh: true }, { clientID: 'c1' });
+  assert.equal(seen.google.fresh, true, 'fresh reaches the Google provider');
   assert.equal(seen.ddg.region, 'de-de');
   assert.equal(r.engines.google.route, 'browser');
   assert.deepEqual(r.results[0].ranks, { google: 1, bing: 1, brave: 3, duckduckgo: 1 });
