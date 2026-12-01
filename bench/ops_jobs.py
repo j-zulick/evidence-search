@@ -403,7 +403,8 @@ def job_engines(j):
         info = (r.get("engines") or {}).get(e) or {}
         rows.append({"engine": e, "status": r.get("status"), "results": len(r.get("results") or []),
                      "reason": r.get("reason") or r.get("error_code") or info.get("reason") or (r.get("left_out") or {}).get(e),
-                     **({"retry_at": info["retry_at"]} if info.get("retry_at") else {})})
+                     **({"retry_at": info["retry_at"]} if info.get("retry_at") else {}),
+                     "top": [x.get("url") for x in (r.get("results") or [])[:3]]})
         time.sleep(int(env("GAP", "5")))
     bad = [r for r in rows if r["status"] not in ("ok", "partial") or not r["results"]]
     sent = alert({"job": "engines", "status": "failing", "summary": "SerpVet engines: %s failing" % ", ".join(r["engine"] for r in bad),

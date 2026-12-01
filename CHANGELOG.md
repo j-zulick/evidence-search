@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Ops jobs.** The ops stack's `make-bench-client` now adds any tool in `CLIENT_TOOLS` that the existing bench client
+  lacks (never removes one; clients.json backed up first), and the list includes `crawl`, so `JOB=crawl` works after a
+  gateway restart. `JOB=engines` keeps the first 3 result URLs per engine in `engines.json`.
+
 ## [0.22.0-rc.1] - 2026-12-01
 
 Pre-release for live measurement of the milestone: own index, local planner, device grid. Not Latest.
