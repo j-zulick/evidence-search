@@ -230,6 +230,10 @@ class FakeYacy(BaseHTTPRequestHandler):
 class YacyJob(unittest.TestCase):
     def test_token_and_crawl_query(self):
         self.assertEqual(ops_jobs.yacy_token('<form><input type="hidden" name="transactionToken" value="abc-1"></form>'), "abc-1")
+        self.assertEqual(ops_jobs.yacy_token("<input value='z9' type=hidden name=transactionToken>"), "z9")
+        self.assertTrue(ops_jobs.yaml_safe("Ab9+/="))
+        self.assertFalse(ops_jobs.yaml_safe('a"b'))
+        self.assertFalse(ops_jobs.yaml_safe("a\\b"))
         self.assertIsNone(ops_jobs.yacy_token("<form></form>"))
         q = ops_jobs.yacy_crawl_query("https://docs.example/", "abc-1", 1)
         self.assertIn("crawlingURL=https%3A%2F%2Fdocs.example%2F", q)
@@ -257,6 +261,7 @@ class YacyJob(unittest.TestCase):
             self.assertEqual(out["crawls"][0], {"seed": "https://docs.example/", "status": 200, "token": True})
             self.assertEqual(out["crawls"][1]["status"], "invalid_url")
             self.assertEqual(out["index"], {"urlpublictextSize": 42, "localcrawlqueue": 3})
+            self.assertTrue(out["password_yaml_safe"])
             self.assertEqual(out["search"]["results"], 2)
             self.assertNotIn("s3cret", json.dumps(out))
             self.assertTrue(any("transactionToken=tok123" in p for p in FakeYacy.seen))

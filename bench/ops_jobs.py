@@ -410,13 +410,23 @@ def job_engines(j):
     return {"rows": rows, "failing": len(bad), "alert": sent}
 
 
-_TOKEN = re.compile(r'name="transactionToken"\s+value="([^"]+)"')
+_INPUT = re.compile(r"<input\b[^>]*>", re.I)
 
 
 def yacy_token(html):
     # YaCy's admin forms need the page's transactionToken; plain GETs to admin pages are refused without it.
-    m = _TOKEN.search(html or "")
-    return m.group(1) if m else None
+    # Attribute order and quoting vary, so each <input> is read on its own.
+    for tag in _INPUT.findall(html or ""):
+        if re.search(r"name\s*=\s*[\"']?transactionToken\b", tag, re.I):
+            m = re.search(r"value\s*=\s*[\"']([^\"']+)[\"']", tag, re.I)
+            if m:
+                return m.group(1)
+    return None
+
+
+def yaml_safe(value):
+    # SearXNG's settings put the YaCy password inside double quotes; a " or \ would break settings.yml.
+    return '"' not in value and "\\" not in value
 
 
 def yacy_crawl_query(url, token, depth=2):
@@ -450,6 +460,8 @@ def job_yacy(j):
     user, password = env("YACY_USER", "admin"), env("YACY_PASSWORD")
     anon, _ = http_status(urllib.request.build_opener(), base + "/Status.html")
     out = {"yacy_url": base, "anonymous": anon, "password_set": bool(password)}
+    if password:
+        out["password_yaml_safe"] = yaml_safe(password)   # yes/no only; the password is never printed
     if not password:
         out["status"] = "no_password"
         return out
@@ -474,7 +486,14 @@ def job_yacy(j):
         st = json.loads(body) if code == 200 else {}
     except ValueError:
         st = {}
-    out["index"] = {k: st.get(k) for k in ("urlpublictextSize", "rwipublictextSize", "loaderqueue", "localcrawlqueue") if k in st} or {"status": code}
+    flat = {}
+    for k, v in (st.items() if isinstance(st, dict) else []):   # numbers at the top level or one level down
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            flat[k] = v
+        elif isinstance(v, dict):
+            flat.update({f"{k}.{k2}": v2 for k2, v2 in v.items() if isinstance(v2, (int, float)) and not isinstance(v2, bool)})
+    sizes = {k: v for k, v in flat.items() if re.search(r"(?i)size|count|queue|docs|urls", k)}
+    out["index"] = sizes or {"status": code, "keys": sorted(flat)[:40]}
     q = env("QUERY")
     if q:
         code, body = http_status(op, base + "/yacysearch.json?" + urllib.parse.urlencode({"query": q, "resource": "local", "maximumRecords": "10"}))

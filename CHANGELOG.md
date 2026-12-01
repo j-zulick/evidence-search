@@ -31,6 +31,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `JOB=yacy` finds YaCy's form token whatever the attribute order, reports index sizes under YaCy's own field names,
+  and says whether the password is safe inside SearXNG's quoted setting (yes or no; never the password).
 - A pre-release (`vX.Y.Z-rc.N`) is published as a pre-release and never becomes Latest.
 
 ### Security
