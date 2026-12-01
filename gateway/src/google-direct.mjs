@@ -170,7 +170,7 @@ export class GoogleDirectSearch {
       }
       // the page's blocks are kept even when the parser finds no organic result: they say why it rejected every candidate
       left_out = parsed.left_out;
-      if (page_shape) page_shape = { ...page_shape, parser_results: parsed.results.length, link_kinds: parsed.link_kinds };
+      if (page_shape) page_shape = { ...page_shape, parser_results: parsed.results.length, link_kinds: parsed.link_kinds, ...(pg.location_shown !== undefined ? { location_shown: pg.location_shown && typeof pg.location_shown.place === 'string' ? { place: pg.location_shown.place.slice(0, 80), basis: String(pg.location_shown.basis || '').slice(0, 60) } : null } : {}) };
       if (parsed.results.length) {
         // the browser's own resolutions, matched by the Google link it started from, then by title (titles can differ)
         const browser = Array.isArray(r.results) ? r.results : [];
