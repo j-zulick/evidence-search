@@ -154,3 +154,13 @@ test('a page with a results container but nothing in it (live shape: layout main
   const blocksOnly = await new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12, fetchImpl: async () => json(200, { status: 'ok', html: paa, results: [] }) }).search({ query: 'x' });
   assert.notEqual(blocksOnly.reason, 'unrecognised_page');
 });
+
+test('Google\'s own "did not match any documents" page stays "no results", not an unrecognised page', async () => {
+  const html = '<html><body><div id="main"><div id="topstuff"><p>Your search - <b>zzqxv fx4 lariat</b> - did not match any documents.</p></div></div></body></html>';
+  const mk = page => new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12, fetchImpl: async () => json(200, { status: 'ok', html, results: [], ...(page ? { page } : {}) }) });
+  for (const page of [{ title: 'zzqxv - Google Search', path: '/search', challenge_text: false, no_match: true }, null]) {
+    const out = await mk(page).search({ query: 'zzqxv fx4 lariat' });
+    assert.equal(out.status, 'no_results', page ? 'flagged by the browser' : 'found in the HTML');
+    assert.notEqual(out.reason, 'unrecognised_page');
+  }
+});
