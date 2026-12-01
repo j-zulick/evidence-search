@@ -12,10 +12,12 @@ All notable changes to this project are documented here. The format follows
 
 - **A Google page that wasn't a results page passed for "no results".** Live, one capture got a 13 KB page with no
   results container, no title links and no headings, which Google hadn't marked as a captcha, and it was reported as
-  `no_results`. The browser service now reports such a page as `challenge` (its text reads like one) or
-  `unrecognised_page`, with its title and path (never its text). The gateway treats a challenge like a captcha (blocked,
-  cooldown) and reports anything else as `engine_unavailable` with reason `unrecognised_page`, as DuckDuckGo already did.
-  The Google engine entry now carries its failure `reason`.
+  `no_results`. Two cases are now caught: a page with no results container (the browser service reports it), and a
+  page that has a container but nothing in it, with no title links, no headings, no blocks and no results (the gateway
+  checks after parsing; the live page was this case). Either is reported as `challenge` when its text reads like one
+  (blocked, with the captcha cooldown) or as `engine_unavailable` with reason `unrecognised_page`, as DuckDuckGo already
+  does, with the page's title, path, layout and size and never its text. The browser service sends that title, path
+  and challenge flag with every Google page; the Google engine entry now carries its failure `reason`.
 - `citeToUrl` no longer accepts an IP-literal host (such as `10.0.0.12`): only names with a letter-led top-level domain.
 
 ## [0.17.0] - 2026-12-01

@@ -260,6 +260,8 @@ async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="sign
         if not await peers_ok(resps) or not await asyncio.get_running_loop().run_in_executor(None, chain_ok, seen + [page.url]):
             return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
         out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True, "device": device, "device_applied": True,
+               # title, path and whether the text reads like a challenge (never the text), so an empty page can be told apart
+               "page": {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "challenge_text": bool(_CHALLENGE.search(body))},
                "device_method": "native" if device == "desktop" else "browser_emulation", "session": session, "session_applied": True}
         if want_html:
             # The page without scripts, styles and inline image data: results and their markup stay, the bulk goes.

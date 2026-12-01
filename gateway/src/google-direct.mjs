@@ -152,6 +152,19 @@ export class GoogleDirectSearch {
     if (typeof r.html === 'string' && r.html.length) {
       if (signedOut) page_shape = pageShape(r.html);   // never for signed-in pages
       const parsed = parseGoogleSerp(r.html, { num: 10 });
+      // a page with a results container but nothing in it (no title links, no headings, no blocks, no browser results) is
+      // not a results page either: reported like one with no container, with its title and path only (live: 13 KB,
+      // layout "main", 0 title links, no headings, which used to pass for "no results")
+      const shape = page_shape && !page_shape.omitted ? page_shape : pageShape(r.html);
+      const empty = !parsed.results.length && !(Array.isArray(r.results) && r.results.length) && !shape.title_links && !(shape.headings || []).length
+        && !Object.values(parsed.left_out || {}).some(v => Number(v) > 0);
+      if (empty) {
+        this.counters.ok--; this.counters.failed++;
+        const pg = r.page && typeof r.page === 'object' ? r.page : {};
+        const page = { title: String(pg.title || '').slice(0, 120), path: String(pg.path || '').slice(0, 80), layout: shape.layout || null, bytes: shape.bytes ?? null };
+        if (pg.challenge_text === true) { this.counters.captcha++; this.cooldownUntil = this.now() + this.policy.cooldownMs; return { status: 'engine_blocked', engine: 'google_direct', results: [], reason: 'challenge', page }; }
+        return { status: 'engine_unavailable', engine: 'google_direct', results: [], reason: 'unrecognised_page', page };
+      }
       // the page's blocks are kept even when the parser finds no organic result: they say why it rejected every candidate
       left_out = parsed.left_out;
       if (page_shape) page_shape = { ...page_shape, parser_results: parsed.results.length, link_kinds: parsed.link_kinds };
