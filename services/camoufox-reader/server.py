@@ -249,7 +249,8 @@ async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="sign
             return web.json_response({"status":"captcha","renderer":VERSION})
         if session != "signed_out" and await page.evaluate(SIGNED_OUT_JS):
             return web.json_response({"status":"not_signed_in","renderer":VERSION})
-        if not await page.query_selector("#search, #rso, #main"):
+        no_match = bool(_NO_MATCH.search(body))   # Google's own "did not match any documents": a real empty result
+        if not no_match and not await page.query_selector("#search, #rso, #main"):
             # not a results page, and not one Google marked as a captcha: say why instead of "no results" (title, path and
             # whether the text reads like a challenge; never the page text)
             summ = {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "challenge_text": bool(_CHALLENGE.search(body))}
@@ -261,7 +262,7 @@ async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="sign
             return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
         out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True, "device": device, "device_applied": True,
                # title, path and whether the text reads like a challenge (never the text), so an empty page can be told apart
-               "page": {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "challenge_text": bool(_CHALLENGE.search(body))},
+               "page": {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "challenge_text": bool(_CHALLENGE.search(body)), "no_match": no_match},
                "device_method": "native" if device == "desktop" else "browser_emulation", "session": session, "session_applied": True}
         if want_html:
             # The page without scripts, styles and inline image data: results and their markup stay, the bulk goes.
@@ -285,6 +286,7 @@ DDG_JS = """(n) => { const out = []; for (const r of document.querySelectorAll('
 DDG_DIAG_JS = """() => ({ title: document.title || '', no_results_message: !!document.querySelector('[data-testid="no-results-message"]'),
   markers: [...new Set([...document.querySelectorAll('[data-testid]')].map(e => e.getAttribute('data-testid')))].slice(0, 20),
   text: (document.body && document.body.innerText || '').slice(0, 2000) })"""
+_NO_MATCH = re.compile(r"did not match any documents|no results found for|your search .{0,200} did not match", re.I)
 _CHALLENGE = re.compile(r"bots? use duckduckgo|unusual (traffic|activity)|are you a robot|verify (you are|that you are) (a )?human|challenge|captcha", re.I)
 def ddg_page_summary(d):
     """Title, data-testid markers and whether the text reads like a challenge: enough to tell why, no page content."""

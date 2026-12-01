@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-01
+
+### Fixed
+
+- **Since 0.17.1, Google's own "did not match any documents" page would have been reported as `unrecognised_page`.**
+  That page is a real empty result: it has a results container but no title links, headings or blocks. The browser
+  service now flags Google's no-match notice (`page.no_match`), and the gateway also finds it in the page HTML; either
+  way the capture stays `no_results`.
+
 ## [0.17.1] - 2026-12-01
 
 ### Fixed
