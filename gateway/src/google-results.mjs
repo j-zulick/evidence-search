@@ -117,9 +117,14 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
   const doc = parse(String(html || ''), { blockTextElements: { script: false, style: false, noscript: false } });
   // #main: Google's basic layout (served to Firefox for Android, i.e. the mobile and tablet captures) has no #search/#rso.
   const root = doc.querySelector('#search') || doc.querySelector('#rso') || doc.querySelector('#main') || doc.querySelector('body') || doc;
+  // Labels count only inside the results container: the page header's tabs ("AI Mode", "Images", "Videos") would otherwise
+  // mark the wrapper around the whole page, and every result in it, as an AI Overview or answer block.
+  const scoped = root.id === 'search' || root.id === 'rso' || root.id === 'main';
+  const inResults = el => !scoped || ancestors(el).includes(root);
   // 1. Blocks to leave out: anything labelled as an AI Overview, ad or answer box.
   const excluded = new Map();   // section element -> reason
   for (const el of doc.querySelectorAll('h1, h2, h3, [role="heading"], span, div')) {
+    if (!inResults(el)) continue;
     const t = shortText(el);
     if (!t) continue;
     const reason = LABEL_AI.test(t) ? 'ai_overview' : LABEL_PAA.test(t) ? 'answer_block' : LABEL_AD.test(t) ? 'ad' : null;
@@ -158,7 +163,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
   // AI Overview capture: the first AI Overview block's text and the links it cites (never mixed into organic results).
   let ai_overview = null;
   for (const el of doc.querySelectorAll('h1, h2, h3, [role="heading"], span, div')) {
-    if (!LABEL_AI.test(shortText(el)) || /not available/i.test(shortText(el))) continue;
+    if (!inResults(el) || !LABEL_AI.test(shortText(el)) || /not available/i.test(shortText(el))) continue;
     const box = ancestors(el).find(a => /aioverview/i.test(a.getAttribute?.('data-attrid') || '')) || ancestors(el).find(RESULT_BOX) || sectionOf(el, root);
     if (!box) break;
     const label = el.text.trim();

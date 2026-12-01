@@ -153,3 +153,14 @@ test('pageShape: layout, title links, block headings and markers, size and SHA-2
   assert.ok(!JSON.stringify(p).includes('clean history reports'), 'no snippet text');
   assert.deepEqual(pageShape('').layout, 'none');
 });
+
+test('Google results page: header tabs ("AI Mode", "Images") never mark the page wrapper as a left-out block', () => {
+  const res = n => `<div class="MjjYud"><div class="g" data-hveid="x${n}"><a href="https://site${n}.example.com/page"><h3>Result ${n}</h3></a><div class="VwiC3b">Snippet ${n}</div></div></div>`;
+  const tabs = '<div role="navigation"><a href="/search?udm=50"><span>AI Mode</span></a><a href="/search?tbm=isch"><span>Images</span></a><a href="/search?tbm=vid"><span>Videos</span></a></div>';
+  const html = `<html><body><div class="L3eUgb"><div id="hdr">${tabs}</div><div id="center_col"><div id="search"><div id="rso">${[1, 2, 3].map(res).join('')}</div></div></div></div></body></html>`;
+  const p = parseGoogleSerp(html);
+  assert.deepEqual(p.results.map(r => r.url), [1, 2, 3].map(n => `https://site${n}.example.com/page`));
+  assert.equal(p.left_out.ai_overview, 0);
+  assert.equal(p.left_out.answer_block, 0);
+  assert.equal(p.ai_overview, undefined);
+});

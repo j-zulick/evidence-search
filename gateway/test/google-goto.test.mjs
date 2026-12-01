@@ -93,5 +93,12 @@ test('withheld page HTML is said, not hidden: extraction "browser" and page_shap
   assert.equal(withHtml.extraction, 'parser');
   assert.equal(withHtml.page_shape.layout, 'rso');
   assert.equal(withHtml.page_shape.title_links, 1);
+  assert.equal(withHtml.page_shape.parser_results, 1);
+  // a page whose only title link sits in an AI Overview: the parser finds nothing, and left_out says why
+  const aiOnly = '<html><body><div id="search"><div id="rso"><div class="MjjYud"><div><span>AI Overview</span><a href="https://three.example.com/"><h3>Three</h3></a></div></div></div></div></body></html>';
+  const rejected = await mk({ status: 'ok', html: aiOnly, results: [{ url: 'https://three.example.com/', title: 'Three' }] }).search({ query: 'acme roadster' });
+  assert.equal(rejected.extraction, 'browser');
+  assert.equal(rejected.page_shape.parser_results, 0);
+  assert.equal(rejected.left_out.ai_overview, 1);
   assert.equal(withHtml.results[0].url, 'https://two.example.com/');
 });
