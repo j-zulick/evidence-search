@@ -135,7 +135,11 @@ SERP_JS = """(n) => { const out = []; const seenBox = new Set(); const BAD = '#t
   let sec = link; while (sec.parentElement && !['rso', 'search'].includes(sec.parentElement.id)) sec = sec.parentElement;
   if ([...sec.querySelectorAll('[role="heading"], h2')].some(h => /^(people also ask|ai overview|top stories|related searches)$/i.test(h.textContent.trim()))) continue;
   const sn = box ? (box.querySelector('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"]') || {}).innerText : '';
-  out.push({url: link.href, sb: link.getAttribute('data-sb') || '', title: a.innerText, snippet: sn || ''}); if (out.length >= n) break; } return out; }"""
+  let url = link.href;   // an opaque /goto or /url token: the same anchor's ping or data-href often names the destination
+  if (/^https?:\\/\\/(www\\.)?google\\.[^/]+\\/(goto|url)\\b/i.test(url)) for (const at of ['ping', 'data-href']) { try {
+    const v = link.getAttribute(at); if (!v) continue; const u = new URL(v, location.href); const d = u.searchParams.get('url') || u.searchParams.get('q');
+    if (d && /^https?:\\/\\//i.test(d) && !/(^|\\.)google\\.[a-z.]+$/i.test(new URL(d).hostname)) { url = d; break; } } catch (e) {} }
+  out.push({url: url, sb: link.getAttribute('data-sb') || '', title: a.innerText, snippet: sn || ''}); if (out.length >= n) break; } return out; }"""
 # goto-20261109: Google wraps result links as /goto?url=<opaque token> (seen Nov 6, 2026). Resolve each one inside the SAME
 # browser context with the search page as referer (what a real click sends): one request, max_redirects=0, read Location.
 # Only genuine Google redirect URLs are requested; the destination page is never fetched here. Unresolved links are left

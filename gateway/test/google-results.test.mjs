@@ -183,3 +183,24 @@ test('Google results page: answer blocks are counted once per block; People also
   assert.equal(p.left_out.people_also_ask, 1);
   assert.equal(p.left_out.ai_overview, 1);
 });
+
+test('Google results page: an opaque /goto link takes its destination from the anchor\'s ping; link kinds are counted', () => {
+  const res = (n, href, extra = '') => `<div class="MjjYud"><div class="g" data-hveid="x${n}"><a href="${href}"${extra}><h3>Result ${n}</h3></a></div></div>`;
+  const html = `<html><body><div id="search"><div id="rso">
+    ${res(1, '/goto?url=CAESopaque1', ' ping="/url?sa=t&amp;source=web&amp;url=https://dealer1.example.com/used/f150%3Fid%3D7&amp;ved=x"')}
+    ${res(2, '/goto?url=CAESopaque2')}
+    ${res(3, 'https://site3.example.org/page')}
+    ${res(4, '/goto?url=CAESopaque4', ' ping="/url?url=https://www.google.com/search%3Fq%3Dx"')}
+    ${res(5, '/goto?url=CAESopaque5', ' data-href="https://site5.example.net/a"')}
+  </div></div></body></html>`;
+  const p = parseGoogleSerp(html);
+  assert.deepEqual(p.results.map(r => [r.url, r.link_kind]), [
+    ['https://dealer1.example.com/used/f150?id=7', 'decoded_ping'],
+    [null, 'needs_resolution'],
+    ['https://site3.example.org/page', 'direct'],
+    [null, 'needs_resolution'],
+    ['https://site5.example.net/a', 'decoded_href'],
+  ]);
+  assert.ok(p.results.every(r => r.url === null || !/google\./.test(new URL(r.url).hostname)), 'a ping naming a Google page is never used');
+  assert.deepEqual(p.link_kinds, { decoded_ping: 1, needs_resolution: 2, direct: 1, decoded_href: 1 });
+});

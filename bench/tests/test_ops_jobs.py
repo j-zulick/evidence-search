@@ -54,6 +54,10 @@ class Fake(BaseHTTPRequestHandler):
                                           "extraction": "parser", "page_shape": {"layout": "rso", "title_links": 7, "headings": ["Places"]}}}}
         elif body["tool"] == "serp":
             out = {"status": "ok", "search_id": 7, "label": "import:other", "results": [{"rank": 1}], "page": {"session_seen_on_page": "signed_out"}}
+        elif body["tool"] == "crawl":
+            rendered = a.get("render") == "browser"
+            out = {"status": "ok", "records": [{"url": a["url"], **({"fetched_via": "browser", "device": a.get("device")} if rendered else {"fetched_via": "http"})}],
+                   **({"browser": {"device": a.get("device"), "pages_rendered": 1, "pages_refused": 0}} if rendered else {})}
         elif body["tool"] == "search":
             out = ({"status": "failed", "results": [], "engines": {"brave": {"state": "failed", "reason": "upstream_rate_limited", "retry_at": "t9"}}}
                    if a.get("engines") == ["brave"] else {"status": "ok", "results": [{"url": "https://a.example/"}]})
@@ -167,6 +171,16 @@ class OpsJobsTest(unittest.TestCase):
         self.assertEqual(out["legacy"]["initialize"]["protocolVersion"], "2025-11-25")
         self.assertEqual(out["legacy"]["tools_list"]["tools"], 2)
         self.assertNotIn("synthetic-token", p.stdout)
+
+    def test_crawl_runs_plain_then_rendered(self):
+        p = self.run_job(JOB="crawl", CRAWL_URL="https://shop.example/item")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        out = json.loads(p.stdout[p.stdout.index("{"):])
+        self.assertEqual(out["status"], "ok")
+        self.assertEqual(out["plain"]["fetched_via"], ["http"])
+        self.assertEqual(out["rendered"]["fetched_via"], ["browser"])
+        self.assertEqual(out["rendered"]["device"], ["mobile"])
+        self.assertEqual(out["rendered"]["browser"]["pages_rendered"], 1)
 
     def test_a_job_error_alerts_and_exits_1(self):
         hook = "http://127.0.0.1:%d/hook" % self.srv.server_port

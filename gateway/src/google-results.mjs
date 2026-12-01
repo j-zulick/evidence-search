@@ -192,6 +192,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
   // 2. Organic results: a title (h3) inside a link, one per result box, in page order.
   const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, videos: 0, top_stories: 0, discussions: 0, related_searches: 0, answer_block: 0, shopping: 0, local_pack: 0, listings: 0, sponsored_listings: 0, knowledge_panel: 0, google_internal: 0, duplicate: 0 };
   const seenBoxes = new Set(), seenUrls = new Set(), countedSkip = new Set();
+  const link_kinds = {};   // organic results by how their address was found: direct, decoded, decoded_ping, decoded_href, needs_resolution
   // mobile and tablet layouts mark the title as role="heading" instead of an h3; one title per link.
   const seenLinks = new Set();
   for (const h3 of root.querySelectorAll('a[href] h3, a[href] [role="heading"]')) {
@@ -204,7 +205,16 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     if (reason && SECTION_COUNTED.has(reason)) { sectionCounts[reason].add(sectionOf(h3, root)); continue; }
     if (reason) { if (!PRESENCE_ONLY.has(reason) && !countedSkip.has(box)) { countedSkip.add(box); left_out[reason] = (left_out[reason] || 0) + 1; } continue; }
     if (seenBoxes.has(box)) continue;   // sitelinks inside one result
-    const link = unwrapGoogleUrl(a.getAttribute('href'), base);
+    let link = unwrapGoogleUrl(a.getAttribute('href'), base);
+    // an opaque redirect token in href: Google often carries the destination in the same anchor's ping or data-href
+    // (/url?...&url=<destination>). Read it from there when it decodes to a plain, non-Google address; no request needed.
+    if (link.kind === 'needs_resolution') {
+      for (const attr of ['ping', 'data-href']) {
+        const v = a.getAttribute(attr); if (!v) continue;
+        const alt = unwrapGoogleUrl(v, base);
+        if (alt.kind === 'decoded' || alt.kind === 'direct') { link = { kind: 'decoded_' + attr.replace('data-', ''), url: alt.url, google_url: link.google_url }; break; }
+      }
+    }
     if (link.kind === 'ad') { if (!countedSkip.has(box)) { countedSkip.add(box); left_out.ad++; } continue; }
     if (link.kind === 'google_internal' || link.kind === 'invalid') { left_out.google_internal++; continue; }
     seenBoxes.add(box);
@@ -214,6 +224,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     // the snippet never sits inside the title link (the basic layout's line-clamped title would otherwise be taken as the snippet)
     const sn = (box?.querySelectorAll?.('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"], .lEBKkf, [data-content-feature="1"], .BNeawe.s3v9rd') || [])
       .find(e => e !== a && !ancestors(e).includes(a) && e.text.trim());
+    link_kinds[link.kind] = (link_kinds[link.kind] || 0) + 1;
     results.push({ rank: results.length + 1, url: link.url, google_url: link.google_url, link_kind: link.kind,
       title: h3.text.trim().slice(0, 300) || null, snippet: (sn?.text || '').trim().replace(/\s+/g, ' ').slice(0, 600) || null });
     if (results.length >= num) break;
@@ -221,7 +232,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
   left_out.shopping = shopSections.size;
   for (const [k, set] of Object.entries(sectionCounts)) left_out[k] = set.size;
   for (const [k, set] of Object.entries(blockSections)) left_out[k] = set.size;
-  return { results, left_out, ...(ai_overview ? { ai_overview } : {}) };
+  return { results, left_out, link_kinds, ...(ai_overview ? { ai_overview } : {}) };
 }
 
 // ---- page shape ----------------------------------------------------------------------------------------------------
