@@ -1,0 +1,69 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { yacyPolicy, parseDigestChallenge, digestAuthorization, yacyItems, yacyProvider, createYacy } from '../src/search/yacy.mjs';
+
+const md5 = s => createHash('md5').update(s).digest('hex');
+
+test('policy: off without a URL or a password; credentials in the URL and odd users are refused', () => {
+  assert.equal(yacyPolicy({}), null);
+  assert.equal(yacyPolicy({ RESEARCH_YACY_URL: 'http://yacy.internal:8090' }), null, 'no password, not registered');
+  assert.deepEqual(yacyPolicy({ RESEARCH_YACY_URL: 'http://yacy.internal:8090/', RESEARCH_YACY_PASSWORD: 'pw' }),
+    { endpoint: 'http://yacy.internal:8090', user: 'admin', password: 'pw', timeoutMs: 8000 });
+  assert.throws(() => yacyPolicy({ RESEARCH_YACY_URL: 'http://u:p@yacy.internal:8090', RESEARCH_YACY_PASSWORD: 'pw' }), /invalid_yacy_configuration/);
+  assert.throws(() => yacyPolicy({ RESEARCH_YACY_URL: 'ftp://yacy.internal', RESEARCH_YACY_PASSWORD: 'pw' }), /invalid_yacy_configuration/);
+  assert.throws(() => yacyPolicy({ RESEARCH_YACY_URL: 'http://yacy.internal', RESEARCH_YACY_PASSWORD: 'pw', RESEARCH_YACY_USER: 'a b' }), /invalid_yacy_configuration/);
+  assert.equal(createYacy({}), null);
+});
+
+test('digest: challenge parsed; response matches RFC 7616 MD5 with qop=auth (and without qop)', () => {
+  const ch = parseDigestChallenge('Digest realm="The YaCy access is limited to administrators", nonce="abc123", qop="auth", opaque="o1"');
+  assert.deepEqual(ch, { realm: 'The YaCy access is limited to administrators', nonce: 'abc123', qop: 'auth', opaque: 'o1' });
+  assert.equal(parseDigestChallenge('Basic realm="x"'), null);
+  const h = digestAuthorization({ challenge: ch, user: 'admin', password: 'pw', method: 'GET', uri: '/yacysearch.json?query=a', cnonce: 'cn', nc: '00000001' });
+  const ha1 = md5(`admin:${ch.realm}:pw`), ha2 = md5('GET:/yacysearch.json?query=a');
+  assert.match(h, new RegExp(`response="${md5(`${ha1}:abc123:00000001:cn:auth:${ha2}`)}"`));
+  assert.match(h, /qop=auth, nc=00000001, cnonce="cn"/); assert.match(h, /opaque="o1"/);
+  const noQop = digestAuthorization({ challenge: { realm: 'r', nonce: 'n' }, user: 'admin', password: 'pw', method: 'GET', uri: '/x' });
+  assert.match(noQop, new RegExp(`response="${md5(`${md5('admin:r:pw')}:n:${md5('GET:/x')}`)}"`));
+  assert.equal(digestAuthorization({ challenge: { realm: 'r', nonce: 'n', algorithm: 'SHA-256' }, user: 'a', password: 'p', method: 'GET', uri: '/' }), null);
+});
+
+test('items: http(s) links only, no duplicates, tags stripped from title and snippet', () => {
+  const j = { channels: [{ items: [{ link: 'https://docs.example/a', title: 'A <b>title</b>', description: 'one\n two' }, { link: 'https://docs.example/a' }, { link: 'javascript:alert(1)' }, { link: 'http://b.example/', title: '' }] }] };
+  assert.deepEqual(yacyItems(j), [
+    { url: 'https://docs.example/a', title: 'A title', snippet: 'one two', engine: 'yacy', rank: 1 },
+    { url: 'http://b.example/', title: null, snippet: null, engine: 'yacy', rank: 2 }]);
+  assert.deepEqual(yacyItems({}), []);
+});
+
+test('provider: answers the Digest challenge, asks the local index only, never exposes the password', async () => {
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push({ url, auth: opts.headers.authorization || null, redirect: opts.redirect });
+    if (!opts.headers.authorization) return new Response('', { status: 401, headers: { 'www-authenticate': 'Digest realm="r", nonce="n1", qop="auth"' } });
+    return new Response(JSON.stringify({ channels: [{ items: [{ link: 'https://peps.example/pep-0779/', title: 'PEP 779' }] }] }), { status: 200 });
+  };
+  const p = yacyProvider({ policy: { endpoint: 'http://yacy.internal:8090', user: 'admin', password: 's3cret', timeoutMs: 5000 }, fetchImpl });
+  assert.equal(p.kind, 'free'); assert.equal(p.name, 'yacy');
+  const r = await p.run({ query: 'free threaded python', num: 5 });
+  assert.equal(r.status, 'ok'); assert.equal(r.items[0].url, 'https://peps.example/pep-0779/');
+  assert.equal(calls.length, 2);
+  const u = new URL(calls[0].url);
+  assert.equal(u.pathname, '/yacysearch.json'); assert.equal(u.searchParams.get('resource'), 'local'); assert.equal(u.searchParams.get('maximumRecords'), '5');
+  assert.match(calls[1].auth, /^Digest username="admin", realm="r", nonce="n1"/);
+  assert.equal(calls.every(c => c.redirect === 'error'), true);
+  assert.doesNotMatch(JSON.stringify({ r, status: p.status(), p }), /s3cret/);
+});
+
+test('provider: a rejected login stops further calls; a non-Digest challenge is reported, not guessed', async () => {
+  let n = 0;
+  const reject = async () => { n++; return new Response('', { status: 401, headers: { 'www-authenticate': 'Digest realm="r", nonce="n"' } }); };
+  const p = yacyProvider({ policy: { endpoint: 'http://y:8090', user: 'admin', password: 'x', timeoutMs: 5000 }, fetchImpl: reject });
+  assert.equal((await p.run({ query: 'q' })).status, 'auth_failed');
+  assert.equal(p.available(), false);
+  assert.equal((await p.run({ query: 'q' })).status, 'auth_failed'); assert.equal(n, 2, 'no more calls after the failed login');
+  const basic = yacyProvider({ policy: { endpoint: 'http://y:8090', user: 'admin', password: 'x', timeoutMs: 5000 }, fetchImpl: async () => new Response('', { status: 401, headers: { 'www-authenticate': 'Basic realm="r"' } }) });
+  assert.equal((await basic.run({ query: 'q' })).status, 'auth_unsupported');
+  const down = yacyProvider({ policy: { endpoint: 'http://y:8090', user: 'admin', password: 'x', timeoutMs: 5000 }, fetchImpl: async () => { throw new Error('ECONNREFUSED'); } });
+  assert.equal((await down.run({ query: 'q' })).status, 'transport_error');
+});

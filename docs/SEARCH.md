@@ -221,8 +221,11 @@ about, for example a list of small independent sites, and expect few results unt
    holds the YaCy admin password, `SEEDS` (start URLs, `;;;`-separated) and `QUERY`. Run `JOB=yacy`: it checks the
    instance answers (anonymous 401, admin login 200), starts a same-domain crawl per seed, reports the index size and
    runs the query. The password is never printed.
-2. `serpvet`: the same `YACY_URL` and `YACY_PASSWORD` (SearXNG logs in with HTTP digest auth), `YACY_DISABLED=false`,
-   then add `yacy` to `RESEARCH_ENGINES` once `JOB=yacy` shows results.
+2. `serpvet`: the same `YACY_URL` and `YACY_PASSWORD`. The gateway then asks YaCy itself as the free engine `yacy`
+   (`RESEARCH_YACY_URL`, `RESEARCH_YACY_USER`, `RESEARCH_YACY_PASSWORD`): `yacysearch.json` on the local index only,
+   answering YaCy's HTTP Digest login, with an 8-second timeout. A rejected login turns the engine off until restart
+   (`auth_failed`); the password is never logged or returned. Keep `YACY_DISABLED=true`: SearXNG's HTTP client can't
+   do Digest login, so routing YaCy through SearXNG fails (`upstream_unavailable`) when YaCy requires a login.
 
 **The local planner** works the same way: set `RESEARCH_PLANNER_URL` in the `serpvet` stack Environment to the model's
 OpenAI-compatible address (for example `http://<private-ip>:8080/v1`). Without it the gateway tries `http://llm:8080/v1`,

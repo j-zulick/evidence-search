@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **YaCy as a gateway engine.** With `RESEARCH_YACY_URL` and a password set, the gateway asks your YaCy index itself
+  (free engine `yacy`, local index only) and answers its HTTP Digest login, which SearXNG's client can't do. A
+  rejected login stops further calls until restart; the password stays inside the provider and is never logged or
+  returned. The Komodo stack fills these from `YACY_URL` and `YACY_PASSWORD` in its Environment.
 - **The device grid on a web page.** The web app has a `/grid` page: the query and its devices and sessions in a form,
   the table below (rank per condition, pages present everywhere in bold, top ranks shaded), served from saved searches
   only. With `RESEARCH_APP_URL` set, `serp` compare answers carry `grid_url` linking to it, and the text table ends
