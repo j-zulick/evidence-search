@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.22.0-rc.1] - 2026-12-01
+
+Pre-release for live measurement of the v0.22.0 milestone (own index, local planner, device grid). Not Latest.
+
 ### Added
 
 - **YaCy as a gateway engine.** With `RESEARCH_YACY_URL` and a password set, the gateway asks your YaCy index itself
