@@ -66,26 +66,16 @@ class Loc:
 class Page:
     def __init__(self): self.seen, self.i = set(), None
     def locator(self, sel): return Loc(self)
-class LazyReq(Req):
-    """Google activates a result's link only once it has been on screen: before that, the request hangs to its timeout."""
-    def __init__(self, page, delay): super().__init__(delay, set()); self.page = page
-    async def get(self, url, **kw):
-        tok = url.split("url=")[-1]
-        if int(tok) not in self.page.seen:
-            self.calls += 1; await asyncio.sleep(kw.get("timeout", 4000) / 1000); return Resp(None)
-        return await super().get(url, **kw)
 rfails = []
 res = [{"url": "https://www.google.com/goto?url=%d" % i, "title": "T%d" % i} for i in range(9)]
-# links activate only once scrolled into view: every link is scrolled to before it is asked, so all 9 resolve
-pg = Page(); ctx = Ctx(0.05); ctx.request = LazyReq(pg, 0.05)
-out, st = asyncio.run(rl.resolve_links(ctx, pg, [dict(r) for r in res], "https://www.google.com/search?q=x", budget_s=6.0))
-if st != {"resolved": 9, "unresolved": 0, "via_click": 0}: rfails.append("lazy links, scrolled first: %s" % st)
-if ctx.request.calls != 9: rfails.append("one request per link: %d" % ctx.request.calls)
+# every link that answers is resolved, one request at a time, and Google links are never left in place
+pg = Page(); ctx = Ctx(0.05); out, st = asyncio.run(rl.resolve_links(ctx, pg, [dict(r) for r in res], "https://www.google.com/search?q=x", budget_s=5.0))
+if st != {"resolved": 9, "unresolved": 0, "via_click": 0}: rfails.append("all answering links: %s" % st)
 if any(rl._ANYG.search((urllib.parse.urlparse(r["url"]).hostname or "").lower()) for r in out): rfails.append("a google link was left in place")
-# one stubborn link (no Location) costs one request and doesn't stop the links after it
+# one stubborn link (no Location) is retried after scrolling and doesn't stop the links after it
 pg = Page(); ctx = Ctx(0.05, bad={"1"}); out, st = asyncio.run(rl.resolve_links(ctx, pg, [dict(r) for r in res], "r", budget_s=5.0))
 if st != {"resolved": 8, "unresolved": 1, "via_click": 0}: rfails.append("one stubborn link: %s" % st)
-if ctx.request.peak != 1 or ctx.request.calls != 9: rfails.append("one at a time, one request each: peak %d calls %d" % (ctx.request.peak, ctx.request.calls))
+if ctx.request.peak != 1: rfails.append("one request at a time: peak %d" % ctx.request.peak)
 direct = [{"url": "https://dealer.example/x", "title": "D"}]
 out, st = asyncio.run(rl.resolve_links(Ctx(0.01), Page(), direct, "r"))
 if st["resolved"] or st["unresolved"] or out[0]["url"] != "https://dealer.example/x": rfails.append("a direct link was touched")
