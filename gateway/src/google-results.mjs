@@ -77,6 +77,7 @@ const LABEL_LOCAL = /^(places|businesses|locations|map results|local results|pla
 const LABEL_LISTINGS = new RegExp('^((used |new |certified )?' + LISTING_NOUN + '( for sale| for rent| near you| nearby)?|' + LISTING_NOUN + ' from (dealers|sellers|local stores)|for sale near you)$', 'i');
 const LABEL_SPONSORED_LISTINGS = new RegExp('^sponsored ' + LISTING_NOUN + '$', 'i');
 const PANEL_ATTRID = /^(kc:\/|hw:\/|ss:\/|title$|subtitle$|description$)/;
+const SECTION_COUNTED = new Set(['ai_overview', 'people_also_ask', 'answer_block']);   // counted per block, not per result
 const PRESENCE_ONLY = new Set(['shopping', 'local_pack', 'listings', 'sponsored_listings', 'knowledge_panel']);
 const EXCLUDED_IDS = new Set(['tads', 'tadsb', 'bottomads', 'taw', 'm-x-content', 'botstuff', 'appbar', 'top_nav']);
 const RESULT_BOX = el => el.tagName === 'DIV' && (el.classList?.contains('g') || el.classList?.contains('MjjYud') || el.hasAttribute?.('data-hveid'));
@@ -123,14 +124,18 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
   const inResults = el => !scoped || ancestors(el).includes(root);
   // 1. Blocks to leave out: anything labelled as an AI Overview, ad or answer box.
   const excluded = new Map();   // section element -> reason
+  // AI Overviews, People also ask and other answer blocks are counted once per block (a video carousel is one block, not
+  // one per video), whether or not they hold title links.
+  const sectionCounts = { ai_overview: new Set(), people_also_ask: new Set(), answer_block: new Set() };
   for (const el of doc.querySelectorAll('h1, h2, h3, [role="heading"], span, div')) {
     if (!inResults(el)) continue;
     const t = shortText(el);
     if (!t) continue;
-    const reason = LABEL_AI.test(t) ? 'ai_overview' : LABEL_PAA.test(t) ? 'answer_block' : LABEL_AD.test(t) ? 'ad' : null;
+    const reason = LABEL_AI.test(t) ? 'ai_overview' : LABEL_PAA.test(t) ? (/^people also ask$/i.test(t) ? 'people_also_ask' : 'answer_block') : LABEL_AD.test(t) ? 'ad' : null;
     if (!reason) continue;
     const box = reason === 'ad' ? (ancestors(el).find(RESULT_BOX) || sectionOf(el, root)) : sectionOf(el, root);
     if (box && !excluded.has(box)) excluded.set(box, reason);
+    if (box && SECTION_COUNTED.has(reason) && box !== root) sectionCounts[reason].add(box);
   }
   // Shopping / Products blocks: presence only (product cards are not organic results and are not read). Only headings
   // inside the results container count, never the Shopping tab or a result title that happens to say "Products".
@@ -192,6 +197,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     let reason = null;
     for (const p of chain) { if (p === doc) break; reason = excluded.get(p) || flagged(p); if (reason) break; }
     const box = chain.find(RESULT_BOX) || sectionOf(h3, root);
+    if (reason && SECTION_COUNTED.has(reason)) { sectionCounts[reason].add(sectionOf(h3, root)); continue; }
     if (reason) { if (!PRESENCE_ONLY.has(reason) && !countedSkip.has(box)) { countedSkip.add(box); left_out[reason] = (left_out[reason] || 0) + 1; } continue; }
     if (seenBoxes.has(box)) continue;   // sitelinks inside one result
     const link = unwrapGoogleUrl(a.getAttribute('href'), base);
@@ -209,6 +215,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     if (results.length >= num) break;
   }
   left_out.shopping = shopSections.size;
+  for (const [k, set] of Object.entries(sectionCounts)) left_out[k] = set.size;
   for (const [k, set] of Object.entries(blockSections)) left_out[k] = set.size;
   return { results, left_out, ...(ai_overview ? { ai_overview } : {}) };
 }
