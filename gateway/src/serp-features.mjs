@@ -124,8 +124,13 @@ export function featuresFromLeftOut(leftOut = {}, results = [], aiOverview = nul
   } else if (leftOut.ai_overview > 0) s.ai_overview = { references: [], cited_domains: [], text: null, citations: 'not_available_on_this_route' };
   if (leftOut.people_also_ask > 0) s.present.people_also_ask = true;
   if (leftOut.shopping > 0) s.present.shopping = true;   // a Shopping/Products block was on the page (contents not read)
+  if (leftOut.local_pack > 0) s.present.local_pack = true;   // a map / places block (contents not read)
+  if (leftOut.knowledge_panel > 0) s.knowledge_panel = { title: null, type: null, url: null, presence_only: true };
   if (leftOut.answer_block > 0) s.featured_snippet = { type: 'answer', url: null, domain: null, title: null, text: null };
-  s.ads = { top: leftOut.ad || 0, bottom: 0, total: leftOut.ad || 0 };
+  // listing carousels (vehicles, homes, jobs, ...): how many, and how many were paid; paid ones also count as ads
+  if (leftOut.listings > 0 || leftOut.sponsored_listings > 0) s.listings = { carousels: leftOut.listings || 0, sponsored: leftOut.sponsored_listings || 0 };
+  const ads = (leftOut.ad || 0) + (leftOut.sponsored_listings || 0);
+  s.ads = { top: ads, bottom: 0, total: ads };
   s.organic = results.slice(0, 20).map((r, i) => ({ rank: i + 1, url: r.url, domain: hostOf(r.url), title: str(r.title) }));
   return finish(s);
 }

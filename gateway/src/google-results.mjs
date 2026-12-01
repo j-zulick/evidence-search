@@ -68,6 +68,15 @@ const LABEL_AI = /^(ai overview|ai overviews|ai mode|an ai overview is not avail
 const LABEL_AD = /^(sponsored|sponsored results?|ads?|ad ·.*|sponsored ·.*)$/i;
 const LABEL_PAA = /^(people also ask|people also search for|related searches|things to know|top stories|videos|short videos|discussions and forums|what people are saying|images|perspectives)$/i;
 const LABEL_SHOP = /^(shopping|shopping results|products|popular products|more products|shop products|product results)$/i;   // presence only
+// More presence-only blocks (counted in left_out, contents not read; links inside them are never organic results):
+//  local_pack: the map / places block; listings: a vertical's listing carousel (vehicles, homes, jobs, hotels, ...);
+//  sponsored_listings: the same carousels when paid ("Sponsored vehicles"); knowledge_panel: an entity or business panel.
+const LISTING_NOUN = '(vehicles?|cars?|trucks?|homes?|houses?|properties|apartments|rentals|vacation rentals|jobs?|job listings|listings|hotels?|flights?|events?|courses|products?)';
+const LABEL_LOCAL = /^(places|businesses|locations|map results|local results|places sites|nearby (places|businesses|stores)|stores)$/i;
+const LABEL_LISTINGS = new RegExp('^((used |new |certified )?' + LISTING_NOUN + '( for sale| for rent| near you| nearby)?|' + LISTING_NOUN + ' from (dealers|sellers|local stores)|for sale near you)$', 'i');
+const LABEL_SPONSORED_LISTINGS = new RegExp('^sponsored ' + LISTING_NOUN + '$', 'i');
+const PANEL_ATTRID = /^(kc:\/|hw:\/|ss:\/|title$|subtitle$|description$)/;
+const PRESENCE_ONLY = new Set(['shopping', 'local_pack', 'listings', 'sponsored_listings', 'knowledge_panel']);
 const EXCLUDED_IDS = new Set(['tads', 'tadsb', 'bottomads', 'taw', 'm-x-content', 'botstuff', 'appbar', 'top_nav']);
 const RESULT_BOX = el => el.tagName === 'DIV' && (el.classList?.contains('g') || el.classList?.contains('MjjYud') || el.hasAttribute?.('data-hveid'));
 
@@ -126,6 +135,25 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     if (!box || box === root) continue;
     shopSections.add(box); if (!excluded.has(box)) excluded.set(box, 'shopping');
   }
+  // Map packs, listing carousels, sponsored listings and entity panels: presence only, like Shopping.
+  const blockSections = { local_pack: new Set(), listings: new Set(), sponsored_listings: new Set(), knowledge_panel: new Set() };
+  if (root.id === 'search' || root.id === 'rso' || root.id === 'main') {
+    for (const el of root.querySelectorAll('h2, h3, [role="heading"]')) {
+      const t = shortText(el);
+      if (!t || ancestors(el).some(a => a.tagName === 'A')) continue;
+      const kind = LABEL_SPONSORED_LISTINGS.test(t) ? 'sponsored_listings' : LABEL_LOCAL.test(t) ? 'local_pack' : LABEL_LISTINGS.test(t) ? 'listings' : null;
+      if (!kind) continue;
+      const box = sectionOf(el, root);
+      if (!box || box === root || shopSections.has(box)) continue;
+      blockSections[kind].add(box); if (!excluded.has(box)) excluded.set(box, kind);
+    }
+    for (const el of root.querySelectorAll('[data-attrid]')) {
+      if (!PANEL_ATTRID.test(el.getAttribute('data-attrid') || '')) continue;
+      const box = sectionOf(el, root);
+      if (!box || box === root || excluded.has(box)) continue;
+      blockSections.knowledge_panel.add(box); excluded.set(box, 'knowledge_panel');
+    }
+  }
   // AI Overview capture: the first AI Overview block's text and the links it cites (never mixed into organic results).
   let ai_overview = null;
   for (const el of doc.querySelectorAll('h1, h2, h3, [role="heading"], span, div')) {
@@ -147,7 +175,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     break;
   }
   // 2. Organic results: a title (h3) inside a link, one per result box, in page order.
-  const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, answer_block: 0, shopping: 0, google_internal: 0, duplicate: 0 };
+  const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, answer_block: 0, shopping: 0, local_pack: 0, listings: 0, sponsored_listings: 0, knowledge_panel: 0, google_internal: 0, duplicate: 0 };
   const seenBoxes = new Set(), seenUrls = new Set(), countedSkip = new Set();
   // mobile and tablet layouts mark the title as role="heading" instead of an h3; one title per link.
   const seenLinks = new Set();
@@ -158,7 +186,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     let reason = null;
     for (const p of chain) { if (p === doc) break; reason = excluded.get(p) || flagged(p); if (reason) break; }
     const box = chain.find(RESULT_BOX) || sectionOf(h3, root);
-    if (reason) { if (reason !== 'shopping' && !countedSkip.has(box)) { countedSkip.add(box); left_out[reason] = (left_out[reason] || 0) + 1; } continue; }
+    if (reason) { if (!PRESENCE_ONLY.has(reason) && !countedSkip.has(box)) { countedSkip.add(box); left_out[reason] = (left_out[reason] || 0) + 1; } continue; }
     if (seenBoxes.has(box)) continue;   // sitelinks inside one result
     const link = unwrapGoogleUrl(a.getAttribute('href'), base);
     if (link.kind === 'ad') { if (!countedSkip.has(box)) { countedSkip.add(box); left_out.ad++; } continue; }
@@ -175,6 +203,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     if (results.length >= num) break;
   }
   left_out.shopping = shopSections.size;
+  for (const [k, set] of Object.entries(blockSections)) left_out[k] = set.size;
   return { results, left_out, ...(ai_overview ? { ai_overview } : {}) };
 }
 

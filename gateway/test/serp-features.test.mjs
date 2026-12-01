@@ -159,3 +159,17 @@ test('browser route: a Shopping block is presence only; tracker counts shopping 
   assert.doesNotMatch(t.report('consultant', { name: 'kettles-noshop' }).content, /Shopping/);
   assert.equal(summarizeSerp([], set).shopping_queries, 0);
 });
+
+test('browser route: map pack, business panel and listing carousels show as present; paid carousels count as ads', async () => {
+  const { featuresFromLeftOut } = await import('../src/serp-features.mjs');
+  const s = featuresFromLeftOut({ ad: 1, local_pack: 1, knowledge_panel: 1, listings: 2, sponsored_listings: 1 }, [{ url: 'https://a.example/', title: 'A' }]);
+  assert.equal(s.present.local_pack, true);
+  assert.equal(s.present.knowledge_panel, true);
+  assert.equal(s.knowledge_panel.presence_only, true);
+  assert.deepEqual(s.listings, { carousels: 2, sponsored: 1 });
+  assert.equal(s.ads.total, 2);
+  assert.equal(s.organic_only, false);
+  const plain = featuresFromLeftOut({}, []);
+  assert.equal(plain.listings, undefined);
+  assert.equal(plain.present.local_pack, false);
+});

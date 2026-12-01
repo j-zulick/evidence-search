@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-01
+
+### Added
+
+- **More result blocks recognised on Google pages.** Map packs (`local_pack`), listing carousels for a vertical such as
+  vehicles, homes, jobs or hotels (`listings`), paid carousels such as "Sponsored vehicles" (`sponsored_listings`, also
+  counted as ads) and entity or business panels (`knowledge_panel`) are counted in `left_out` and shown as present in
+  the SERP features, like Shopping blocks. Their links are never read as organic results. Before, a "Sponsored
+  vehicles" carousel or a map pack went uncounted, so a short results list had no visible reason.
+- **An n8n workflow that emails SerpVet alerts** (`docs/examples/alerts/`): import it, set a random webhook path and
+  your address, and point `ALERT_WEBHOOK` at it.
+
+### Changed
+
+- `docs/SEARCH.md`: DuckDuckGo's browser route answers the server with a bot challenge; it is not worked around and
+  stays out of the scheduled engine check.
+
 ## [0.10.1] - 2026-11-30
 
 ### Fixed
@@ -63,7 +80,7 @@ All notable changes to this project are documented here. The format follows
 - Every alert from `bench/ops_jobs.py` carries the same fields: `source`, `job`, `status` (`changed`, `failing` or
   `error`), `summary` (one line, usable as an email subject), `at` (UTC time) and `out` (the run directory), plus the
   job's details. The earlier fields are unchanged.
-- The `serpvet-ops` stack's `REF` can be a release tag (`v0.9.1`) or a commit as well as a branch, so a scheduled job
+- The `serpvet-ops` stack's `REF` can be a release tag or a commit as well as a branch, so a scheduled job
   can be pinned to the version that is deployed. `QFILE` can be relative to the repository root
   (`docs/examples/...`), so it no longer depends on `REF`.
 

@@ -1,0 +1,97 @@
+{
+ "name": "SerpVet alerts to email",
+ "nodes": [
+  {
+   "name": "SerpVet alert webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "replace-with-a-random-uuid",
+    "responseMode": "onReceived",
+    "options": {}
+   }
+  },
+  {
+   "name": "Only SerpVet payloads",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    240,
+    0
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose"
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "leftValue": "={{ $json.body.source }}",
+       "rightValue": "serpvet",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Email",
+   "type": "n8n-nodes-base.gmail",
+   "typeVersion": 2.1,
+   "position": [
+    480,
+    0
+   ],
+   "parameters": {
+    "sendTo": "you@example.com",
+    "subject": "=[SerpVet {{ $json.body.status }}] {{ $json.body.summary }}",
+    "emailType": "text",
+    "message": "=Job: {{ $json.body.job }}\nStatus: {{ $json.body.status }}\nAt (UTC): {{ $json.body.at }}\nOutput on the server: {{ $json.body.out }}\n\nDetails:\n{{ JSON.stringify($json.body.failing ?? $json.body.changed ?? $json.body.error ?? $json.body, null, 2) }}\n\nSent by the SerpVet alert workflow in n8n. Payload: source, job, status, summary, at, out, plus failing (engines), changed (drift) or error.",
+    "options": {
+     "appendAttribution": false
+    }
+   }
+  }
+ ],
+ "connections": {
+  "SerpVet alert webhook": {
+   "main": [
+    [
+     {
+      "node": "Only SerpVet payloads",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Only SerpVet payloads": {
+   "main": [
+    [
+     {
+      "node": "Email",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    []
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ },
+ "meta": {
+  "templateCredsSetupCompleted": false
+ }
+}
