@@ -153,12 +153,12 @@ def _g_redirect(u):
 def _dest_ok(u):
     try: p = urllib.parse.urlparse(u); return p.scheme in ("http", "https") and bool(p.hostname) and not _ANYG.search(p.hostname.lower())
     except Exception: return False
-async def resolve_links(ctx, page, res, referer, budget_s=25.0, parallel=1):
-    """Cheapest first: (1) one request per link in this browser context with the search page as referer, for every link
-    before any fallback, so one stubborn link can't use up the budget. One at a time by default: live, 4 concurrent
-    redirect requests from one context resolved 2 of 9 links where one at a time resolved 5-6. Then, only for links that
-    failed and in page order, (2) scroll the result into view (Google activates links lazily) and retry; (3) a real ctrl-click into a
-    new tab, reading where it lands. Steps 1-2 never fetch the destination; step 3 is the fallback and runs under ctx.route(guard)."""
+async def resolve_links(ctx, page, res, referer, budget_s=25.0):
+    """For each opaque result link in page order: (1) bring the result into view first (Google activates its link only
+    once it has been on screen) and send one request in this browser context with the search page as referer; then,
+    only for links that still failed, (2) a real ctrl-click into a new tab, reading where it lands. Step 1 never fetches
+    the destination; step 2 is the fallback and runs under ctx.route(guard). Live: asking before scrolling resolved only
+    the 2 results already on screen; scrolling first is what resolved 5-6."""
     deadline = time.monotonic() + budget_s; stats = {"resolved": 0, "unresolved": 0, "via_click": 0}
     async def ask(cand):
         try:
@@ -176,23 +176,20 @@ async def resolve_links(ctx, page, res, referer, budget_s=25.0, parallel=1):
         if not _g_redirect(r.get("url", "")): continue
         cands = [r["url"]] + ([urllib.parse.urljoin("https://www.google.com/", sb)] if sb and _g_redirect(urllib.parse.urljoin("https://www.google.com/", sb)) else [])
         todo.append((i, r, cands))
-    gate = asyncio.Semaphore(max(1, parallel))
-    async def first(cands):
-        async with gate:
+    failed = []
+    for i, r, cands in todo:
+        dest = None
+        if time.monotonic() < deadline:
+            try: await links.nth(i).scroll_into_view_if_needed(timeout=2000); await asyncio.sleep(0.3)
+            except Exception: pass
             for c in cands:
                 dest = await ask(c)
-                if dest: return dest
-            return None
-    dests = await asyncio.gather(*(first(c) for _, _, c in todo))
-    for (i, r, cands), dest in zip(todo, dests):
-        if not dest and time.monotonic() < deadline:
-            try:
-                await links.nth(i).scroll_into_view_if_needed(timeout=3000); await asyncio.sleep(0.4)
-                for c in cands:
-                    dest = await ask(c)
-                    if dest: break
-            except Exception: pass
-        if not dest and time.monotonic() + 8 < deadline:
+                if dest: break
+        if dest: r["url"] = dest; r["via"] = "google_redirect"; stats["resolved"] += 1
+        else: failed.append((i, r))
+    for i, r in failed:
+        dest = None
+        if time.monotonic() + 8 < deadline:
             try:
                 async with ctx.expect_page(timeout=8000) as np:
                     await links.nth(i).click(modifiers=["Control"], timeout=3000)
