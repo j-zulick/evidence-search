@@ -89,6 +89,11 @@ services:
       IMP_METHOD: ${IMP_METHOD:-}
       IMP_ACCOUNT: ${IMP_ACCOUNT:-}
       ENGINES: ${ENGINES:-}
+      YACY_URL: ${YACY_URL:-}
+      YACY_USER: ${YACY_USER:-}
+      YACY_PASSWORD: ${YACY_PASSWORD:-}        # set to the Komodo secret variable in the stack Environment, never in this file
+      SEEDS: ${SEEDS:-}
+      CRAWL_DEPTH: ${CRAWL_DEPTH:-}
       DRIFT_MIN_OVERLAP: ${DRIFT_MIN_OVERLAP:-}
       ALERT_WEBHOOK: ${ALERT_WEBHOOK:-}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-}

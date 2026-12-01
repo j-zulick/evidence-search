@@ -216,6 +216,18 @@ It is optional and off by default. To add it:
 `search_mode: local` asks only your index. Its results depend on what it has crawled: seed it with sites you care
 about, for example a list of small independent sites, and expect few results until the index fills.
 
+**On the Komodo stacks** everything is set in the stacks' Environment, nothing in the files:
+1. `serpvet-ops`: `YACY_URL` (your instance's private address), `YACY_PASSWORD` set to the Komodo secret variable that
+   holds the YaCy admin password, `SEEDS` (start URLs, `;;;`-separated) and `QUERY`. Run `JOB=yacy`: it checks the
+   instance answers (anonymous 401, admin login 200), starts a same-domain crawl per seed, reports the index size and
+   runs the query. The password is never printed.
+2. `serpvet`: the same `YACY_URL` and `YACY_PASSWORD` (SearXNG logs in with HTTP digest auth), `YACY_DISABLED=false`,
+   then add `yacy` to `RESEARCH_ENGINES` once `JOB=yacy` shows results.
+
+**The local planner** works the same way: set `RESEARCH_PLANNER_URL` in the `serpvet` stack Environment to the model's
+OpenAI-compatible address (for example `http://<private-ip>:8080/v1`). Without it the gateway tries `http://llm:8080/v1`,
+which exists only in `deploy/compose.yaml`, and plans with the fallback model.
+
 ## Kagi (optional, paid)
 
 With `RESEARCH_KAGI_API_KEY_FILE` (preferred) or `RESEARCH_KAGI_API_KEY` set, Kagi's Search API (v1, `POST
