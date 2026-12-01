@@ -211,5 +211,5 @@ test('citeToUrl: the address a result shows, cut at the first doubtful part, nev
   assert.equal(citeToUrl('https://www.autotrader.com › cars-for-sale › ...'), 'https://www.autotrader.com/cars-for-sale');
   assert.equal(citeToUrl('https://a.example.com › used inventory › x'), 'https://a.example.com/');
   assert.equal(citeToUrl('https://site.example.org › page?id=3'), 'https://site.example.org/');
-  for (const bad of ['', 'https://www.google.com › search', 'not a url at all', 'https://user:pw@a.example.com', 'localhost › x', 'x'.repeat(600)]) assert.equal(citeToUrl(bad), null, bad.slice(0, 40));
+  for (const bad of ['', 'https://www.google.com › search', 'not a url at all', 'https://user:pw@a.example.com', 'localhost › x', 'x'.repeat(600), '10.0.0.12 › x', 'https://192.168.1.5', 'https://[::1] › a']) assert.equal(citeToUrl(bad), null, bad.slice(0, 40));
 });

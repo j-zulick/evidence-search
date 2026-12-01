@@ -128,6 +128,11 @@ export class GoogleDirectSearch {
         if (s.status === 'ok' && jar2) { const r2 = await this.#serp(q, num, language, jar2, signal); if (r2.status === 'ok') return await this.#ok(r2, q, 'byparr', signal); }
       }
       if (r.status === 'captcha') { this.counters.captcha++; this.cooldownUntil = this.now() + this.policy.cooldownMs; return fail('engine_blocked', { reason: 'captcha_or_consent' }); }
+      // a page with no results container: a challenge cools the route down like a captcha; anything else is reported with
+      // its title and path (never its text) instead of passing for "no results"
+      const pageInfo = p => (p && typeof p === 'object' ? { title: String(p.title || '').slice(0, 120), path: String(p.path || '').slice(0, 80) } : null);
+      if (r.status === 'challenge') { this.counters.captcha++; this.cooldownUntil = this.now() + this.policy.cooldownMs; return fail('engine_blocked', { reason: 'challenge', page: pageInfo(r.page) }); }
+      if (r.status === 'unrecognised_page') { this.counters.failed++; return fail('engine_unavailable', { reason: 'unrecognised_page', page: pageInfo(r.page) }); }
       if (r.status !== 'ok') { this.counters.failed++; return fail('engine_unavailable', { reason: r.status }); }
       if (this.needsParams && !r.params_applied) { this.counters.failed++; return fail('unsupported', { reason: 'browser service predates paging/time filters' }); }
       // an older browser service ignores device; never pass its desktop page off as mobile or tablet.

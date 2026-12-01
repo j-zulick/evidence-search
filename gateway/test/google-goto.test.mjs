@@ -125,3 +125,14 @@ test('browser resolutions match by their Google link before title; an unresolved
   assert.equal(out.link_resolution.candidates, 3);
   assert.equal(out.link_resolution.kept, 2);
 });
+
+test('a Google page with no results container is said, not passed off as "no results": a challenge cools the route down', async () => {
+  const mk = body => new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12, fetchImpl: async () => json(200, body) });
+  const odd = await mk({ status: 'unrecognised_page', page: { title: 'Before you continue', path: '/interstitial', challenge_text: false } }).search({ query: 'acme roadster' });
+  assert.equal(odd.status, 'engine_unavailable'); assert.equal(odd.reason, 'unrecognised_page');
+  assert.deepEqual(odd.page, { title: 'Before you continue', path: '/interstitial' }, 'title and path only, never the text');
+  const s = mk({ status: 'challenge', page: { title: 'Unusual traffic', path: '/sorry/index', challenge_text: true } });
+  const blocked = await s.search({ query: 'acme roadster' });
+  assert.equal(blocked.status, 'engine_blocked'); assert.equal(blocked.reason, 'challenge');
+  assert.ok(s.cooldownUntil > 1e12, 'a challenge starts the cooldown');
+});
