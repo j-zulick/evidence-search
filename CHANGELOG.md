@@ -8,7 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **An hourly cap on Google searches from the server** (`RESEARCH_GOOGLE_DIRECT_HOURLY_LIMIT`, default 12), kept
+- **The device grid in chat.** A `serp` compare answer now ends with a text table: each page's rank under each
+  condition (device, session, location, language), "–" where it was missing, and how many pages appear under every
+  condition. Clients that support MCP Apps can show the same grid as a view: the `serp` tool links
+  `ui://serpvet/device-grid` (`text/html;profile=mcp-app`) through `_meta.ui.resourceUri`. Clients without MCP Apps
+  ignore the link and show the text.
+- **An hourly cap on Google searches from the server** (`RESEARCH_GOOGLE_DIRECT_HOURLY_LIMIT`, default 6), kept
   across restarts with the cooldown. A burst of test runs on 1 December got the server captcha-blocked; past the cap a
   search answers `rate_limited` with reason `hourly_limit` and never reaches Google. Status shows `used_last_hour`.
 - **Release evidence.** A release after 0.21.0 needs `docs/release-evidence/X.Y.Z.md` naming its milestone, baseline,
