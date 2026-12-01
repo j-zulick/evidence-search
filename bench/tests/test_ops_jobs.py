@@ -27,6 +27,15 @@ class Fake(BaseHTTPRequestHandler):
             Fake.hooks.append(body)
             self.send_response(204); self.end_headers(); return
         a = body.get("arguments", {})
+        if self.path == "/mcp":
+            m = body.get("method")
+            modern = self.headers.get("mcp-protocol-version") == "2026-07-28"
+            res = ({"supportedVersions": ["2026-07-28"], "resultType": "complete", "_meta": {"io.modelcontextprotocol/serverInfo": {"version": "9.9.9"}}} if m == "server/discover"
+                   else {"tools": [{"name": "search"}, {"name": "read"}], **({"resultType": "complete", "ttlMs": 0, "cacheScope": "private"} if modern else {})} if m == "tools/list"
+                   else {"protocolVersion": "2025-11-25", "serverInfo": {"version": "9.9.9"}})
+            data = json.dumps({"jsonrpc": "2.0", "id": body.get("id"), "result": res}).encode()
+            self.send_response(200); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(data))); self.end_headers()
+            self.wfile.write(data); return
         if body["tool"] == "status":
             out = {"status": "ok", "version": "9.9.9"}
         elif body["tool"] == "serp" and a.get("action") == "compare":
@@ -147,6 +156,17 @@ class OpsJobsTest(unittest.TestCase):
         p = self.run_job(JOB="engines", ENGINES="bing", GAP="0")
         self.assertIn('"alert": "nothing_to_send"', p.stdout)
         self.assertEqual(len(Fake.hooks), n, "no webhook set and nothing failing: nothing sent")
+
+    def test_mcp_checks_both_protocol_eras(self):
+        p = self.run_job(JOB="mcp")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        out = json.loads(p.stdout[p.stdout.index("{"):])
+        self.assertEqual(out["status"], "ok")
+        self.assertEqual(out["modern"]["discover"]["supported"], ["2026-07-28"])
+        self.assertEqual(out["modern"]["tools_list"]["cacheScope"], "private")
+        self.assertEqual(out["legacy"]["initialize"]["protocolVersion"], "2025-11-25")
+        self.assertEqual(out["legacy"]["tools_list"]["tools"], 2)
+        self.assertNotIn("synthetic-token", p.stdout)
 
     def test_a_job_error_alerts_and_exits_1(self):
         hook = "http://127.0.0.1:%d/hook" % self.srv.server_port

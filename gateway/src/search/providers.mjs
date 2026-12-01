@@ -41,7 +41,7 @@ export function createProviders({ searchService = null, google = null, ddg = nul
       const device = req.device && req.device !== 'desktop' ? req.device : null;
       const r = await google.search({ query: req.query, num: req.num || 10, page: req.page || 1, language: req.language || 'en',
         safe: req.safe === 'off' ? 'off' : 'active', ...(req.time_range ? { time_range: req.time_range } : {}),
-        ...(device ? { device } : {}), ...(req.session && req.session !== 'signed_out' ? { session: req.session } : {}), prefer: req.engines == null || req.engines === 'free' ? 'free' : 'auto' }, { signal });
+        ...(device ? { device } : {}), ...(req.session && req.session !== 'signed_out' ? { session: req.session } : {}), ...(req.fresh ? { fresh: true } : {}), prefer: req.engines == null || req.engines === 'free' ? 'free' : 'auto' }, { signal });
       return { status: r?.status || 'unknown', provider: r?.provider || null, items: r?.status === 'ok' && Array.isArray(r.results) ? r.results : [],
         ...(r?.device_method ? { device_method: r.device_method } : {}), ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}),
         // the page's own blocks (AI Overview, ads, map pack, listings, panels...) and its shape, kept on the engine's entry

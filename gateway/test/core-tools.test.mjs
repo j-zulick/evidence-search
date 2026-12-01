@@ -19,8 +19,9 @@ const RANKS = { 'desktop/signed_out': ['https://a.example/1', 'https://b.example
   'desktop/signed_in': ['https://b.example/2', 'https://a.example/1'], 'mobile/signed_in': ['https://c.example/3'] };
 function registry() {
   return new SearchRegistry({ providers: [{ name: 'google', kind: 'free', supports: { devices: ['desktop', 'mobile', 'tablet'], sessions: ['signed_out', 'signed_in'] },
-    run: async req => ({ status: 'ok', provider: 'browser', items: RANKS[`${req.device}/${req.session}`].map((url, i) => ({ url, title: 'T' + i, engine: 'google', rank: i + 1 })) }) }] });
+    run: async req => { registry.fresh.push(req.fresh); return { status: 'ok', provider: 'browser', items: RANKS[`${req.device}/${req.session}`].map((url, i) => ({ url, title: 'T' + i, engine: 'google', rank: i + 1 })) }; } }] });
 }
+registry.fresh = [];
 
 test('nine core tools: schemas, descriptions, the "core" preset, and every core tool reachable through an OAuth scope', () => {
   assert.deepEqual(CORE_TOOLS, ['search', 'serp', 'read', 'research', 'export', 'verify', 'crawl', 'track', 'status']);
@@ -40,6 +41,7 @@ test('serp capture: every device x session searched, saved and compared in one c
   assert.deepEqual(r.pages.find(p => p.url_key === 'b.example/2').ranks, [2, 1, 1, null]);
   const h = await tools.handle('c1', 'serp', S.serp.parse({ query: 'gooseneck kettle', action: 'history' }));
   assert.equal(h.searches.length, 4);
+  assert.ok(registry.fresh.length >= 4 && registry.fresh.every(f => f === true), 'every capture asks for a fresh page, never the cache');
   assert.equal(h.searches[0].results, undefined, 'history rows carry no results unless asked');
   const hr = await tools.handle('c1', 'serp', S.serp.parse({ query: 'gooseneck kettle', action: 'history', with_results: true }));
   assert.ok(hr.searches.every(x => Array.isArray(x.results) && x.results.length && x.results.length <= 10));

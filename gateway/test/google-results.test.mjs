@@ -18,7 +18,7 @@ test('Google results page: organic results only, in order; AI Overview, ads and 
   for (const bad of ['ai-cited.example.org', 'googleadservices', 'ads.example.com', 'shop.example.com', 'paa.example.com', 'paa2.example.com', 'Bottom ad', 'maps.google', 'Images', 'nogil']) assert.ok(!all.includes(bad), bad + ' must be left out');
   assert.equal(left_out.ai_overview, 1);
   assert.ok(left_out.ad >= 3, 'top ad, in-results sponsored and bottom ad');
-  assert.ok(left_out.people_also_ask + left_out.answer_block >= 2);
+  assert.ok(left_out.people_also_ask + left_out.answer_block + left_out.videos + left_out.top_stories + left_out.discussions + left_out.related_searches >= 2);
   assert.equal(left_out.duplicate, 1, 'http://www. spelling of the same PEP page is one result');
 });
 
@@ -162,6 +162,7 @@ test('Google results page: header tabs ("AI Mode", "Images") never mark the page
   assert.deepEqual(p.results.map(r => r.url), [1, 2, 3].map(n => `https://site${n}.example.com/page`));
   assert.equal(p.left_out.ai_overview, 0);
   assert.equal(p.left_out.answer_block, 0);
+  assert.equal(p.left_out.videos, 0, 'the "Videos" tab in the header is not a videos block');
   assert.equal(p.ai_overview, undefined);
 });
 
@@ -177,7 +178,8 @@ test('Google results page: answer blocks are counted once per block; People also
   </div></div></body></html>`;
   const p = parseGoogleSerp(html);
   assert.deepEqual(p.results.map(r => r.url), ['https://site1.example.com/page', 'https://site2.example.com/page']);
-  assert.equal(p.left_out.answer_block, 1, 'one video carousel is one block, not five');
+  assert.equal(p.left_out.videos, 1, 'one video carousel is one block, not five');
+  assert.equal(p.left_out.answer_block, 0);
   assert.equal(p.left_out.people_also_ask, 1);
   assert.equal(p.left_out.ai_overview, 1);
 });

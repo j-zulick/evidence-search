@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-01
+
+### Added
+
+- **Each kind of non-organic block on a Google page gets its own count:** `videos`, `top_stories`, `discussions` and
+  `related_searches` join `people_also_ask` in `left_out`, each counted once per block. On the browser route they set
+  `serp_features.present.<kind>`.
+- **`JOB=mcp`** (ops): a read-only check of the MCP endpoint on both protocol eras: `server/discover` and `tools/list`
+  on 2026-07-28 with no `initialize`, then a 2025-era `initialize` and `tools/list`.
+
+### Fixed
+
+- **`serp` captures could be answered from the 6-hour Google search cache.** A capture within six hours of an earlier
+  one saved the cached page as a new search, so repeated looks and drift compared copies (seen live: three shopper
+  queries re-captured three minutes apart showed top-10 overlap 1.0, after 0.0 against a fresh capture 15 minutes
+  earlier). Every capture and every look now asks for a fresh page; ordinary searches still use the cache. No
+  published figure used repeated looks.
+- **The browser route reported any answer block as a featured snippet.** Video carousels, related searches and other
+  labelled blocks set `featured_snippet` although none of them is one. They are now counted by kind, and the browser
+  route no longer guesses a featured snippet.
+
 ## [0.13.0] - 2026-12-01
 
 ### Added
