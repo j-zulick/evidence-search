@@ -24,7 +24,8 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
     JOB=mcp       the MCP endpoint, read-only: server/discover and tools/list on protocol 2026-07-28 (no initialize), then a
                   2025-era initialize and tools/list; reports versions, resultType and tool counts
     JOB=crawl     one page of CRAWL_URL through the crawl tool twice: plain HTTP, then rendered in a browser as CRAWL_DEVICE
-                  (default mobile); reports status, records, how each page was fetched and the crawler's browser block
+                  (default mobile); reports status, records, how each page was fetched and the crawler's browser block.
+                  Needs a client token granted the crawl tool; without that grant both calls come back http_403
     JOB=engines   one search per engine in ENGINES (default bing,brave,yahoo,duckduckgo,google) for QUERY; alerts on an engine
                   that fails or returns nothing.
 
@@ -380,6 +381,8 @@ def job_crawl(j):
                 "device": sorted({x.get("device") for x in recs if x.get("device")}),
                 **({"browser": {k: (r.get("browser") or {}).get(k) for k in ("device", "pages_rendered", "pages_refused")}} if r.get("browser") else {})}
     out = {"url": url, "plain": one({}), "rendered": one({"render": "browser", "device": device})}
+    if out["plain"]["status"] == "http_403":
+        out["note"] = "this client token is not granted the crawl tool"
     out["status"] = "ok" if out["plain"]["status"] == "ok" and out["rendered"]["status"] == "ok" and out["rendered"]["records"] else "failed"
     j.save("crawl.json", out)
     return out
