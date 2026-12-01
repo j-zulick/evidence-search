@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-12-01
+
+### Fixed
+
+- **Google link resolution is back to 0.14.1's method, the last one measured live at 5–6 of 9 links per page.** The
+  three changes since resolved fewer: 2 per page (0.14.2, 0.14.3, 0.16.0) and 1 per page (0.16.1), and one 0.16.1
+  capture returned no results. Per link again: one request; if it fails, scroll the result into view and retry; then the
+  click fallback, within the same budget. The cause of the low counts is not yet known, so no further change to this
+  path ships without a live measurement.
+
 ## [0.16.1] - 2026-12-01
 
 ### Fixed

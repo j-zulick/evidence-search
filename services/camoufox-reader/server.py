@@ -154,42 +154,35 @@ def _dest_ok(u):
     try: p = urllib.parse.urlparse(u); return p.scheme in ("http", "https") and bool(p.hostname) and not _ANYG.search(p.hostname.lower())
     except Exception: return False
 async def resolve_links(ctx, page, res, referer, budget_s=25.0):
-    """For each opaque result link in page order: (1) bring the result into view first (Google activates its link only
-    once it has been on screen) and send one request in this browser context with the search page as referer; then,
-    only for links that still failed, (2) a real ctrl-click into a new tab, reading where it lands. Step 1 never fetches
-    the destination; step 2 is the fallback and runs under ctx.route(guard). Live: asking before scrolling resolved only
-    the 2 results already on screen; scrolling first is what resolved 5-6."""
+    """Cheapest first: (1) one request in this browser context with the search page as referer;
+    (2) scroll the result into view (Google activates links lazily) and retry; (3) a real ctrl-click into a new tab,
+    reading where it lands. Steps 1-2 never fetch the destination; step 3 is the fallback and runs under ctx.route(guard)."""
     deadline = time.monotonic() + budget_s; stats = {"resolved": 0, "unresolved": 0, "via_click": 0}
     async def ask(cand):
         try:
-            left = deadline - time.monotonic()
-            if left <= 0: return None
-            resp = await ctx.request.get(cand, max_redirects=0, timeout=int(min(4.0, left) * 1000), headers={"referer": referer})
+            resp = await ctx.request.get(cand, max_redirects=0, timeout=6000, headers={"referer": referer})
             loc = resp.headers.get("location"); await resp.dispose()
             loc = urllib.parse.urljoin(cand, loc) if loc else None
             return loc if loc and _dest_ok(loc) else None
         except Exception: return None
     links = page.locator("#search a[href] h3, #rso a[href] h3")
-    todo = []
     for i, r in enumerate(res):
         sb = r.pop("sb", "") or ""
         if not _g_redirect(r.get("url", "")): continue
         cands = [r["url"]] + ([urllib.parse.urljoin("https://www.google.com/", sb)] if sb and _g_redirect(urllib.parse.urljoin("https://www.google.com/", sb)) else [])
-        todo.append((i, r, cands))
-    failed = []
-    for i, r, cands in todo:
         dest = None
-        if time.monotonic() < deadline:
-            try: await links.nth(i).scroll_into_view_if_needed(timeout=2000); await asyncio.sleep(0.3)
+        for c in cands:
+            if time.monotonic() > deadline: break
+            dest = await ask(c)
+            if dest: break
+        if not dest and time.monotonic() < deadline:
+            try:
+                await links.nth(i).scroll_into_view_if_needed(timeout=3000); await asyncio.sleep(0.4)
+                for c in cands:
+                    dest = await ask(c)
+                    if dest: break
             except Exception: pass
-            for c in cands:
-                dest = await ask(c)
-                if dest: break
-        if dest: r["url"] = dest; r["via"] = "google_redirect"; stats["resolved"] += 1
-        else: failed.append((i, r))
-    for i, r in failed:
-        dest = None
-        if time.monotonic() + 8 < deadline:
+        if not dest and time.monotonic() + 8 < deadline:
             try:
                 async with ctx.expect_page(timeout=8000) as np:
                     await links.nth(i).click(modifiers=["Control"], timeout=3000)
