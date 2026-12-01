@@ -47,7 +47,7 @@ export function createProviders({ searchService = null, google = null, ddg = nul
         ...(r?.device_method ? { device_method: r.device_method } : {}), ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}),
         // the page's own blocks (AI Overview, ads, map pack, listings, panels...) and its shape, kept on the engine's entry
         ...(r?.left_out ? { blocks: r.left_out } : {}), ...(r?.page_shape ? { page_shape: r.page_shape } : {}), ...(r?.link_resolution ? { link_resolution: r.link_resolution } : {}), ...(r?.extraction ? { extraction: r.extraction } : {}),
-        ...(r?.reason ? { reason: r.reason } : {}), ...(r?.location ? { location: r.location, location_source: r.location_source, location_method: r.location_method } : {}) };
+        ...(r?.reason ? { reason: r.reason } : {}), ...(r?.location_source ? { location: r.location ?? null, location_source: r.location_source, location_method: r.location_method ?? null } : {}) };
     },
   });
   if (ddg) list.push({

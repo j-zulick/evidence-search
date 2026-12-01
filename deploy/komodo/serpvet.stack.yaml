@@ -43,7 +43,7 @@ services:
 
   gateway:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-gateway:0.20.1
+    image: ghcr.io/j-zulick/serpvet-gateway:0.21.0
     # provider.env holds optional provider keys (one NAME=value per line); it may be absent.
     command: ["node", "--env-file-if-exists=/run/secrets/provider.env", "src/server.mjs"]
     environment:
@@ -109,16 +109,16 @@ services:
 
   camoufox-reader:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.20.1
+    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.21.0
     read_only: false            # the browser needs a writable profile directory
     environment:
-      CAMOUFOX_UULE_PLUS: ${CAMOUFOX_UULE_PLUS:-encoded}   # how uule's "+" is sent: encoded (%2B) or literal
+      CAMOUFOX_UULE_PLUS: ${CAMOUFOX_UULE_PLUS:-literal}   # how uule's "+" is sent: literal (honoured by Google) or encoded (%2B, ignored)
     shm_size: 512m
     mem_limit: 1500m
 
   app:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-app:0.20.1
+    image: ghcr.io/j-zulick/serpvet-app:0.21.0
     environment:
       PORT: "8792"
       GATEWAY_URL: http://gateway:8788

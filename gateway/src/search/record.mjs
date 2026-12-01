@@ -17,7 +17,8 @@ export const indexFamily = engine => INDEX_FAMILY[String(engine).toLowerCase()] 
 export function captureTags({ device = 'desktop', location = null, language = 'en', session = 'signed_out' } = {}, fetchedAt = new Date().toISOString()) {
   if (!DEVICES.includes(device)) throw Object.assign(Error('invalid_device'), { code: 'invalid_device' });
   if (!SESSIONS.includes(session)) throw Object.assign(Error('invalid_session'), { code: 'invalid_session' });
-  return { device, location: location || null, language: language || 'en', session, fetched_at: fetchedAt };
+  // "none" asks for no location at all (Google skips its default); it is filed like a search that named none
+  return { device, location: location && location !== 'none' ? location : null, language: language || 'en', session, fetched_at: fetchedAt };
 }
 
 // Where one engine result was seen: [{ engine, rank }]. SearXNG results carry their own per-engine observations.

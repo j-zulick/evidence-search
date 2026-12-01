@@ -114,6 +114,8 @@ result carries the conditions it was captured under, and every engine says how i
 Google is the one engine that takes a location. Give `location` on `search` or `serp action=capture`, or set a default
 with `RESEARCH_GOOGLE_LOCATION`; a named location wins over the default.
 
+- **No location:** `location: "none"` skips the default too (recorded as `location_source: "none"`), for a plain
+  look to compare with a placed one.
 - **Names:** a Google canonical place name, `City,Region,Country` (for example `Toronto,Ontario,Canada`), or
   `City, ST` for a US city, which becomes `City,State,United States`. Names are limited to 63 bytes. A name that can't
   be a place is refused as `location_not_recognised`; a well-formed name Google doesn't know is ignored by Google.
@@ -122,7 +124,9 @@ with `RESEARCH_GOOGLE_LOCATION`; a named location wins over the default.
 - **Did Google use it?** Signed-out pages report `page_shape.location_shown`: the place Google's footer says it used
   and why (`{ place, basis }`, for example `based on your ip address`), or `null` when the footer names none. A
   location that was sent but not used shows up here as the server's own area. `CAMOUFOX_UULE_PLUS` on the browser
-  service chooses how the `+` in `uule` is sent: `encoded` (`%2B`, the default) or `literal`.
+  service chooses how the `+` in `uule` is sent: `literal` (the default) or `encoded` (`%2B`). Measured on 1 December
+  2026 in a desktop browser: the same Sarasota `uule` placed the page in Sarasota when its `+` was sent raw (Google reads
+  it as a space) and was ignored, leaving the page placed by IP address, when sent as `%2B`.
 - **What is recorded:** Google's engine entry carries `location`, `location_source` (`request` or `default`) and
   `location_method` (`uule` or `api_setting`). The capture's own `location` tag is the one the caller named, so a
   search that only used the default is still filed with no location.

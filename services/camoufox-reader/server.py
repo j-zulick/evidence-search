@@ -223,8 +223,8 @@ async def serp(req):
     want_html = body.get("want_html") is True
     device = str(body.get("device") or "desktop")
     if device not in DEVICES: return web.json_response({"status":"bad_device"}, status=400)
-    # UULE_PLUS=literal sends uule's "+" unencoded (Google then reads it as a space), as many published examples do;
-    # the default sends it as %2B. Which one Google honours is measured live with page.location_shown.
+    # uule's "+" goes out unencoded (Google reads it as a space): measured on 1 Dec 2026, Google placed a search by uule
+    # only in this form and ignored the same uule sent as %2B. UULE_PLUS=encoded keeps the %2B form for comparison.
     if UULE_PLUS == "literal" and "uule" in params:
         # only the fixed "w+CAIQICI" prefix goes out raw; the rest (base64 may hold "+" or "/") is percent-encoded
         u = params.pop("uule"); url = "https://www.google.com/search?" + urllib.parse.urlencode(params) + "&uule=w+CAIQICI" + urllib.parse.quote(u[9:], safe="")
@@ -311,7 +311,7 @@ SLIM_HTML_JS = """() => { const d = document.documentElement.cloneNode(true);
   return '<!doctype html>' + d.outerHTML; }"""
 _KL = re.compile(r"^[a-z]{2}-[a-z]{2}$")
 
-UULE_PLUS = os.environ.get("CAMOUFOX_UULE_PLUS", "encoded")
+UULE_PLUS = os.environ.get("CAMOUFOX_UULE_PLUS", "literal")
 if UULE_PLUS not in ("encoded", "literal"): raise SystemExit("CAMOUFOX_UULE_PLUS must be encoded or literal")
 # Google's footer names the place it used and why ("Pittsburgh, PA - Based on your IP address - Update location").
 _LOC_BASIS = re.compile(r"(?:^|\n)\s*([^\n]{2,80}?)\s*[-–·•]\s*((?:based on|from) your [a-z ]{2,40}|update location|precise location)", re.I)

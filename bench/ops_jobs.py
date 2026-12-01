@@ -27,7 +27,7 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
                   (default mobile); reports status, records, how each page was fetched and the crawler's browser block.
                   Needs a client token granted the crawl tool; without that grant both calls come back http_403
     JOB=engines   one search per engine in ENGINES (default bing,brave,yahoo,duckduckgo,google) for QUERY; alerts on an engine
-                  that fails or returns nothing.
+                  that fails or returns nothing. Sends LOCATION (default "none": no location, not even Google's default).
 
 QFILE may be relative to the repository root (docs/examples/...), so it works whatever REF is.
 
@@ -391,7 +391,7 @@ def job_crawl(j):
 def job_engines(j):
     q, rows = env("QUERY", "python 3.14 free threading"), []
     for e in [x.strip() for x in env("ENGINES", "bing,brave,yahoo,duckduckgo,google").split(",") if x.strip()]:
-        r = j.call("search", {"query": q, "engines": [e]})
+        r = j.call("search", {"query": q, "engines": [e], "location": env("LOCATION", "none")})   # plain by default: no default location
         info = (r.get("engines") or {}).get(e) or {}
         rows.append({"engine": e, "status": r.get("status"), "results": len(r.get("results") or []),
                      "reason": r.get("reason") or r.get("error_code") or info.get("reason") or (r.get("left_out") or {}).get(e),

@@ -33,7 +33,7 @@ export function simpleSchemas(z) {
       safe: z.enum(['moderate', 'strict', 'off']).default('moderate'),
       engines: z.union([z.enum(['free', 'all']), z.array(z.string().trim().min(1).max(40)).min(1).max(8)]).optional().describe('Merge these engines into one record per page: free, all (adds paid fallbacks) or a list of engine names. Setting engines, device, location or session returns each page once with its rank on every engine and the capture tags.'),
       device: z.enum(['desktop', 'mobile', 'tablet']).optional().describe('Search as this device sees it. Engines that cannot do that are listed in left_out.'),
-      location: z.string().trim().min(2).max(80).optional().describe('Search as seen from this place: a Google canonical name ("City,Region,Country") or "City, ST" for a US city. Google only; other engines are left out.'),
+      location: z.string().trim().min(2).max(80).optional().describe('Search as seen from this place: a Google canonical name ("City,Region,Country") or "City, ST" for a US city. Google only; other engines are left out. "none" skips the configured default.'),
       session: z.enum(['signed_out', 'signed_in', 'signed_in_unpersonalized']).optional().describe('signed_out (default), signed_in, or signed_in_unpersonalized (signed in, personalisation off). Signed-in sessions need an engine with a signed-in profile.'),
       lens: z.union([z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/), lensShape(z)]).optional().describe('A saved lens by name, or one inline: sites_in, sites_out, keywords_in, keywords_out, filetype.'),
       save_lens: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/).optional().describe('Save the inline lens under this name.'),
