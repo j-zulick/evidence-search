@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-01
+
+### Added
+
+- **MCP 2026-07-28 on the HTTP endpoint.** Clients on the current spec can call `/mcp` with no session and no
+  `initialize`: `server/discover`, `tools/list` and `tools/call` each carry the protocol version and client capabilities
+  in `_meta`. Every result has `resultType: "complete"` and names the server in `_meta`; tool lists carry `ttlMs` and
+  `cacheScope: "private"` (each client sees its own granted tools). A header that disagrees with the body is refused
+  with `-32020`, and an unsupported version with `-32022` naming the supported ones. Per-client tool grants, rate limits
+  and the request size limit are unchanged.
+
+### Changed
+
+- Clients that start with the 2025-era `initialize` handshake are still served exactly as before. The stdio entry
+  already spoke both (the SDK's `serveStdio`); tests now cover the HTTP path for both.
+
 ## [0.12.3] - 2026-12-01
 
 ### Fixed
