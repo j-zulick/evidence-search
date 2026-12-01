@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-01
+
+### Fixed
+
+- **Answer blocks were counted once per result inside them.** A live page with one video carousel and a People also ask
+  box reported `answer_block: 14`. AI Overviews, People also ask and other answer blocks are now counted once per block.
+- **People also ask was filed as a generic answer block.** It now has its own count, `people_also_ask`, so
+  `serp_features.present.people_also_ask` is set from the browser route too.
+- **An AI Overview with no title links was not counted.** It is now counted as a block the page showed (`ai_overview: 1`),
+  whether or not it holds titled links.
+
 ## [0.12.2] - 2026-12-01
 
 ### Fixed

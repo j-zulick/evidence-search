@@ -124,7 +124,7 @@ test('basic layout (mobile and tablet captures): results under #main, AI Overvie
   assert.match(r.results[0].google_url, /^https:\/\/www\.google\.com\/url\?.*q=CAESOne/);
   assert.equal(r.results[0].title, 'Used 2022 Lariat FX4 trucks for sale');
   assert.equal(r.results[0].snippet, 'Browse used Lariat FX4 trucks with photos and prices.');
-  assert.equal(r.left_out.ai_overview, 0, 'the AI Overview has no titled links, so nothing is counted as left out from it');
+  assert.equal(r.left_out.ai_overview, 1, 'the AI Overview is counted once as a block the page showed, even without titled links');
   assert.ok(r.ai_overview, 'the AI Overview block is still captured');
 });
 
@@ -163,4 +163,21 @@ test('Google results page: header tabs ("AI Mode", "Images") never mark the page
   assert.equal(p.left_out.ai_overview, 0);
   assert.equal(p.left_out.answer_block, 0);
   assert.equal(p.ai_overview, undefined);
+});
+
+test('Google results page: answer blocks are counted once per block; People also ask has its own count', () => {
+  const res = n => `<div class="MjjYud"><div class="g" data-hveid="x${n}"><a href="https://site${n}.example.com/page"><h3>Result ${n}</h3></a></div></div>`;
+  const video = n => `<div data-hveid="v${n}"><a href="https://video.example.net/watch${n}"><h3>Video ${n}</h3></a></div>`;
+  const html = `<html><body><div id="search"><div id="rso">
+    <div class="MjjYud"><div><span>AI Overview</span><div>Summary text without links.</div></div></div>
+    ${res(1)}
+    <div class="MjjYud"><div><h2>Videos</h2>${[1, 2, 3, 4, 5].map(video).join('')}</div></div>
+    <div class="MjjYud"><div><h2>People also ask</h2><div class="related-question-pair">Is FX4 worth it?</div></div></div>
+    ${res(2)}
+  </div></div></body></html>`;
+  const p = parseGoogleSerp(html);
+  assert.deepEqual(p.results.map(r => r.url), ['https://site1.example.com/page', 'https://site2.example.com/page']);
+  assert.equal(p.left_out.answer_block, 1, 'one video carousel is one block, not five');
+  assert.equal(p.left_out.people_also_ask, 1);
+  assert.equal(p.left_out.ai_overview, 1);
 });
