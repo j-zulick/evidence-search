@@ -94,6 +94,7 @@ services:
       YACY_PASSWORD: ${YACY_PASSWORD:-}        # set to the Komodo secret variable in the stack Environment, never in this file
       SEEDS: ${SEEDS:-}
       CRAWL_DEPTH: ${CRAWL_DEPTH:-}
+      PLANNER_URL: ${PLANNER_URL:-}
       DRIFT_MIN_OVERLAP: ${DRIFT_MIN_OVERLAP:-}
       ALERT_WEBHOOK: ${ALERT_WEBHOOK:-}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-}

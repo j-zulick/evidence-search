@@ -230,6 +230,10 @@ class FakeYacy(BaseHTTPRequestHandler):
 class YacyJob(unittest.TestCase):
     def test_token_and_crawl_query(self):
         self.assertEqual(ops_jobs.yacy_token('<form><input type="hidden" name="transactionToken" value="abc-1"></form>'), "abc-1")
+        self.assertEqual(ops_jobs.yacy_token("<input value='z9' type=hidden name=transactionToken>"), "z9")
+        self.assertTrue(ops_jobs.yaml_safe("Ab9+/="))
+        self.assertFalse(ops_jobs.yaml_safe('a"b'))
+        self.assertFalse(ops_jobs.yaml_safe("a\\b"))
         self.assertIsNone(ops_jobs.yacy_token("<form></form>"))
         q = ops_jobs.yacy_crawl_query("https://docs.example/", "abc-1", 1)
         self.assertIn("crawlingURL=https%3A%2F%2Fdocs.example%2F", q)
@@ -253,10 +257,12 @@ class YacyJob(unittest.TestCase):
             out = ops_jobs.job_yacy(J())
             self.assertEqual(out["status"], "ok")
             self.assertEqual(out["anonymous"], 401)
+            self.assertEqual(out["auth_schemes"], ["Basic"])
             self.assertEqual(out["admin_login"], 200)
             self.assertEqual(out["crawls"][0], {"seed": "https://docs.example/", "status": 200, "token": True})
             self.assertEqual(out["crawls"][1]["status"], "invalid_url")
             self.assertEqual(out["index"], {"urlpublictextSize": 42, "localcrawlqueue": 3})
+            self.assertTrue(out["password_yaml_safe"])
             self.assertEqual(out["search"]["results"], 2)
             self.assertNotIn("s3cret", json.dumps(out))
             self.assertTrue(any("transactionToken=tok123" in p for p in FakeYacy.seen))
@@ -264,6 +270,42 @@ class YacyJob(unittest.TestCase):
             self.assertEqual(ops_jobs.job_yacy(J())["status"], "login_failed")
             ops_jobs.ENV.pop("YACY_PASSWORD")
             self.assertEqual(ops_jobs.job_yacy(J())["status"], "no_password")
+        finally:
+            ops_jobs.ENV.clear(); ops_jobs.ENV.update(old)
+            srv.shutdown()
+
+
+class FakeLlm(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(json.dumps({"data": [{"id": "qwen3-1.7b"}]}).encode())
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["content-length"]))
+        self.send_response(200); self.end_headers()
+        self.wfile.write(json.dumps({"choices": [{"message": {"content": "python 3.14 free threading\n- PEP 779 status\nfree-threaded build support"}}]}).encode())
+
+
+class PlannerJob(unittest.TestCase):
+    def test_lists_models_and_returns_queries(self):
+        srv = HTTPServer(("127.0.0.1", 0), FakeLlm)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        class J:
+            def save(self, name, obj):
+                pass
+
+        old = dict(ops_jobs.ENV)
+        try:
+            ops_jobs.ENV["PLANNER_URL"] = "http://127.0.0.1:%d/v1" % srv.server_address[1]
+            out = ops_jobs.job_planner(J())
+            self.assertEqual(out["status"], "ok")
+            self.assertEqual(out["models"], ["qwen3-1.7b"])
+            self.assertEqual(out["queries"], ["python 3.14 free threading", "PEP 779 status", "free-threaded build support"])
+            ops_jobs.ENV["PLANNER_URL"] = "http://127.0.0.1:1/v1"
+            self.assertEqual(ops_jobs.job_planner(J())["status"], "unreachable")
         finally:
             ops_jobs.ENV.clear(); ops_jobs.ENV.update(old)
             srv.shutdown()
