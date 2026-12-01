@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-01
+
+### Changed
+
+- **The Sarasota shopper example reports what the 1 December runs changed.** The server's short lists came from
+  SerpVet (a parser bug and Google's withheld result links), not from Google: the parser now reads 7–9 results and,
+  since 0.17.0, a capture kept 9 of 9. Google shows blocks around these results that vary from look to look (AI
+  Overviews on the informational question, ads on listing queries). Without a fixed location, two captures of a
+  place-dependent query minutes apart can share no page. The two first-pass bullets these findings overturn are
+  marked, with their original data kept.
+
 ## [0.17.2] - 2026-12-01
 
 ### Fixed
