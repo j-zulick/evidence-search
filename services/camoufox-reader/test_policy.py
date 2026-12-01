@@ -66,13 +66,14 @@ class Page:
     def locator(self, sel): return Loc()
 rfails = []
 res = [{"url": "https://www.google.com/goto?url=%d" % i, "title": "T%d" % i} for i in range(9)]
-out, st = asyncio.run(rl.resolve_links(Ctx(0.3), Page(), [dict(r) for r in res], "https://www.google.com/search?q=x", budget_s=2.0))
-if st["resolved"] != 9: rfails.append("all 9 resolved within a budget that fits 6 one at a time: %s" % st)
-if any(rl._ANYG.search((urllib.parse.urlparse(r["url"]).hostname or "").lower()) for r in out): rfails.append("a google link was left in place")
-ctx = Ctx(0.05, bad={"2"}); out, st = asyncio.run(rl.resolve_links(ctx, Page(), [dict(r) for r in res], "r", budget_s=2.0))
-if st != {"resolved": 8, "unresolved": 1, "via_click": 0}: rfails.append("one bad link: %s" % st)
-if ctx.request.peak > 4: rfails.append("more than 4 requests in flight: %d" % ctx.request.peak)
-if ctx.request.calls != 10: rfails.append("the bad link is retried once after scrolling, the others asked once: %d calls" % ctx.request.calls)
+# one stubborn link (no Location) must not use up the budget before the links after it are asked
+ctx = Ctx(0.05, bad={"1"}); out, st = asyncio.run(rl.resolve_links(ctx, Page(), [dict(r) for r in res], "https://www.google.com/search?q=x", budget_s=2.0))
+if st != {"resolved": 8, "unresolved": 1, "via_click": 0}: rfails.append("one stubborn link: %s" % st)
+if any(rl._ANYG.search((urllib.parse.urlparse(r["url"]).hostname or "").lower()) for r in out if r["title"] != "T1"): rfails.append("a resolvable google link was left in place")
+if ctx.request.peak != 1: rfails.append("one redirect request at a time by default: peak %d" % ctx.request.peak)
+if ctx.request.calls != 10: rfails.append("every link asked once, the stubborn one retried once after scrolling: %d calls" % ctx.request.calls)
+ctx = Ctx(0.05); out, st = asyncio.run(rl.resolve_links(ctx, Page(), [dict(r) for r in res], "r", budget_s=2.0, parallel=3))
+if st["resolved"] != 9 or ctx.request.peak > 3: rfails.append("parallel stays an option and is bounded: %s peak %d" % (st, ctx.request.peak))
 direct = [{"url": "https://dealer.example/x", "title": "D"}]
 out, st = asyncio.run(rl.resolve_links(Ctx(0.01), Page(), direct, "r"))
 if st["resolved"] or st["unresolved"] or out[0]["url"] != "https://dealer.example/x": rfails.append("a direct link was touched")

@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.3] - 2026-12-01
+
+### Fixed
+
+- **0.14.2's concurrent redirect requests resolved fewer Google result links, not more.** Live, with 4 redirect requests
+  in flight from one browser context, 2 of 7–9 links resolved on each query (0.14.1, one at a time: 5–6). The first pass
+  is one request at a time again, but it still asks every link before any fallback (scroll and retry, a click), so one
+  stubborn link can't use up the budget, and each request now waits at most 4 s instead of 6 s.
+
 ## [0.14.2] - 2026-12-01
 
 ### Fixed
