@@ -126,7 +126,9 @@ export function featuresFromLeftOut(leftOut = {}, results = [], aiOverview = nul
   if (leftOut.shopping > 0) s.present.shopping = true;   // a Shopping/Products block was on the page (contents not read)
   if (leftOut.local_pack > 0) s.present.local_pack = true;   // a map / places block (contents not read)
   if (leftOut.knowledge_panel > 0) s.knowledge_panel = { title: null, type: null, url: null, presence_only: true };
-  if (leftOut.answer_block > 0) s.featured_snippet = { type: 'answer', url: null, domain: null, title: null, text: null };
+  // videos, top stories, discussions and related searches: present (contents not read). Other answer blocks ("Things to
+  // know", "Images") are counted in left_out only: none of them is a featured snippet, which this route can't tell apart.
+  for (const f of ['videos', 'top_stories', 'discussions', 'related_searches']) if (leftOut[f] > 0) s.present[f] = true;
   // listing carousels (vehicles, homes, jobs, ...): how many, and how many were paid; paid ones also count as ads
   if (leftOut.listings > 0 || leftOut.sponsored_listings > 0) s.listings = { carousels: leftOut.listings || 0, sponsored: leftOut.sponsored_listings || 0 };
   const ads = (leftOut.ad || 0) + (leftOut.sponsored_listings || 0);

@@ -173,3 +173,10 @@ test('browser route: map pack, business panel and listing carousels show as pres
   assert.equal(plain.listings, undefined);
   assert.equal(plain.present.local_pack, false);
 });
+
+test('browser route: videos, top stories, discussions and related searches are present; other answer blocks are never a featured snippet', () => {
+  const s = featuresFromLeftOut({ videos: 2, top_stories: 1, discussions: 1, related_searches: 1, answer_block: 1 }, []);
+  assert.deepEqual(['videos', 'top_stories', 'discussions', 'related_searches'].map(f => s.present[f]), [true, true, true, true]);
+  assert.equal(s.featured_snippet, null);
+  assert.equal(featuresFromLeftOut({}, []).present.videos, false);
+});

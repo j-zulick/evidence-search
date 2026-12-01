@@ -77,7 +77,11 @@ const LABEL_LOCAL = /^(places|businesses|locations|map results|local results|pla
 const LABEL_LISTINGS = new RegExp('^((used |new |certified )?' + LISTING_NOUN + '( for sale| for rent| near you| nearby)?|' + LISTING_NOUN + ' from (dealers|sellers|local stores)|for sale near you)$', 'i');
 const LABEL_SPONSORED_LISTINGS = new RegExp('^sponsored ' + LISTING_NOUN + '$', 'i');
 const PANEL_ATTRID = /^(kc:\/|hw:\/|ss:\/|title$|subtitle$|description$)/;
-const SECTION_COUNTED = new Set(['ai_overview', 'people_also_ask', 'answer_block']);   // counted per block, not per result
+// The kind of a labelled block that isn't organic: People also ask, videos, top stories, discussions, related searches,
+// or another answer block ("Things to know", "Images", "Perspectives").
+const answerKind = t => /^people also ask$/i.test(t) ? 'people_also_ask' : /^(short )?videos$/i.test(t) ? 'videos' : /^top stories$/i.test(t) ? 'top_stories'
+  : /^(discussions and forums|what people are saying)$/i.test(t) ? 'discussions' : /^(related searches|people also search for)$/i.test(t) ? 'related_searches' : 'answer_block';
+const SECTION_COUNTED = new Set(['ai_overview', 'people_also_ask', 'videos', 'top_stories', 'discussions', 'related_searches', 'answer_block']);   // counted per block, not per result
 const PRESENCE_ONLY = new Set(['shopping', 'local_pack', 'listings', 'sponsored_listings', 'knowledge_panel']);
 const EXCLUDED_IDS = new Set(['tads', 'tadsb', 'bottomads', 'taw', 'm-x-content', 'botstuff', 'appbar', 'top_nav']);
 const RESULT_BOX = el => el.tagName === 'DIV' && (el.classList?.contains('g') || el.classList?.contains('MjjYud') || el.hasAttribute?.('data-hveid'));
@@ -126,12 +130,12 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
   const excluded = new Map();   // section element -> reason
   // AI Overviews, People also ask and other answer blocks are counted once per block (a video carousel is one block, not
   // one per video), whether or not they hold title links.
-  const sectionCounts = { ai_overview: new Set(), people_also_ask: new Set(), answer_block: new Set() };
+  const sectionCounts = Object.fromEntries([...SECTION_COUNTED].map(k => [k, new Set()]));
   for (const el of doc.querySelectorAll('h1, h2, h3, [role="heading"], span, div')) {
     if (!inResults(el)) continue;
     const t = shortText(el);
     if (!t) continue;
-    const reason = LABEL_AI.test(t) ? 'ai_overview' : LABEL_PAA.test(t) ? (/^people also ask$/i.test(t) ? 'people_also_ask' : 'answer_block') : LABEL_AD.test(t) ? 'ad' : null;
+    const reason = LABEL_AI.test(t) ? 'ai_overview' : LABEL_PAA.test(t) ? answerKind(t) : LABEL_AD.test(t) ? 'ad' : null;
     if (!reason) continue;
     const box = reason === 'ad' ? (ancestors(el).find(RESULT_BOX) || sectionOf(el, root)) : sectionOf(el, root);
     if (box && !excluded.has(box)) excluded.set(box, reason);
@@ -186,7 +190,7 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     break;
   }
   // 2. Organic results: a title (h3) inside a link, one per result box, in page order.
-  const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, answer_block: 0, shopping: 0, local_pack: 0, listings: 0, sponsored_listings: 0, knowledge_panel: 0, google_internal: 0, duplicate: 0 };
+  const results = [], left_out = { ai_overview: 0, ad: 0, people_also_ask: 0, videos: 0, top_stories: 0, discussions: 0, related_searches: 0, answer_block: 0, shopping: 0, local_pack: 0, listings: 0, sponsored_listings: 0, knowledge_panel: 0, google_internal: 0, duplicate: 0 };
   const seenBoxes = new Set(), seenUrls = new Set(), countedSkip = new Set();
   // mobile and tablet layouts mark the title as role="heading" instead of an h3; one title per link.
   const seenLinks = new Set();

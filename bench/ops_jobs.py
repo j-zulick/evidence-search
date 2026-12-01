@@ -21,6 +21,8 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
                   capture: top-10 overlap, pages that came and went, AI Overview change, and the blocks the new page showed
                   (map pack, listings, ads, panels: the capture's non-zero left_out counts). Alerts when overlap falls below
                   DRIFT_MIN_OVERLAP (default 0.6) or the AI Overview appears or disappears.
+    JOB=mcp       the MCP endpoint, read-only: server/discover and tools/list on protocol 2026-07-28 (no initialize), then a
+                  2025-era initialize and tools/list; reports versions, resultType and tool counts
     JOB=engines   one search per engine in ENGINES (default bing,brave,yahoo,duckduckgo,google) for QUERY; alerts on an engine
                   that fails or returns nothing.
 
@@ -33,6 +35,7 @@ and out (the run directory), plus the job's details. Nothing is sent when ALERT_
 """
 import json
 import os
+import urllib.error
 import urllib.request
 import subprocess
 import sys
@@ -329,6 +332,39 @@ def job_drift(j):
     return {"checked": len(rows), "changed": len(changed), "alert": sent, "rows": rows}
 
 
+def job_mcp(j):
+    def post(body, headers):
+        req = urllib.request.Request(j.gw.rstrip("/") + "/mcp", data=json.dumps(body).encode(), method="POST",
+                                     headers={"content-type": "application/json", "accept": "application/json, text/event-stream",
+                                              "authorization": "Bearer " + j.token, **headers})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+    v = "2026-07-28"
+    meta = {"io.modelcontextprotocol/protocolVersion": v, "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {"name": "serpvet-ops", "version": "1"}}
+    modern = lambda m: {"mcp-protocol-version": v, "mcp-method": m}
+    ds, d = post({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta}}, modern("server/discover"))
+    ls, l = post({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"_meta": meta}}, modern("tools/list"))
+    is_, i = post({"jsonrpc": "2.0", "id": 3, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {},
+                                                                              "clientInfo": {"name": "serpvet-ops", "version": "1"}}}, {})
+    os_, o = post({"jsonrpc": "2.0", "id": 4, "method": "tools/list", "params": {}}, {})
+    dr, lr, ir, orr = (x.get("result") or {} for x in (d, l, i, o))
+    out = {"modern": {"discover": {"http": ds, "supported": dr.get("supportedVersions"), "resultType": dr.get("resultType"),
+                                   "server": ((dr.get("_meta") or {}).get("io.modelcontextprotocol/serverInfo") or {}).get("version"),
+                                   "error": (d.get("error") or {}).get("code")},
+                      "tools_list": {"http": ls, "tools": len(lr.get("tools") or []), "resultType": lr.get("resultType"),
+                                     "ttlMs": lr.get("ttlMs"), "cacheScope": lr.get("cacheScope"), "error": (l.get("error") or {}).get("code")}},
+           "legacy": {"initialize": {"http": is_, "protocolVersion": ir.get("protocolVersion"), "server": (ir.get("serverInfo") or {}).get("version")},
+                      "tools_list": {"http": os_, "tools": len(orr.get("tools") or [])}}}
+    out["status"] = "ok" if (out["modern"]["discover"]["resultType"] == "complete" and out["modern"]["tools_list"]["tools"]
+                             and out["legacy"]["initialize"]["protocolVersion"] and out["legacy"]["tools_list"]["tools"]) else "failed"
+    j.save("mcp.json", out)
+    return out
+
+
 def job_engines(j):
     q, rows = env("QUERY", "python 3.14 free threading"), []
     for e in [x.strip() for x in env("ENGINES", "bing,brave,yahoo,duckduckgo,google").split(",") if x.strip()]:
@@ -346,7 +382,7 @@ def job_engines(j):
 
 
 JOBS = {"check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
-        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines}
+        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp}
 
 
 def main():
