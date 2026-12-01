@@ -149,28 +149,37 @@ def _g_redirect(u):
 def _dest_ok(u):
     try: p = urllib.parse.urlparse(u); return p.scheme in ("http", "https") and bool(p.hostname) and not _ANYG.search(p.hostname.lower())
     except Exception: return False
-async def resolve_links(ctx, page, res, referer, budget_s=25.0):
-    """Cheapest first: (1) one request in this browser context with the search page as referer;
-    (2) scroll the result into view (Google activates links lazily) and retry; (3) a real ctrl-click into a new tab,
-    reading where it lands. Steps 1-2 never fetch the destination; step 3 is the fallback and runs under ctx.route(guard)."""
+async def resolve_links(ctx, page, res, referer, budget_s=25.0, parallel=4):
+    """Cheapest first: (1) one request per link in this browser context with the search page as referer, for every link
+    at once (at most `parallel` in flight), so one slow link can't use up the budget; then, only for links that failed and
+    in page order, (2) scroll the result into view (Google activates links lazily) and retry; (3) a real ctrl-click into a
+    new tab, reading where it lands. Steps 1-2 never fetch the destination; step 3 is the fallback and runs under ctx.route(guard)."""
     deadline = time.monotonic() + budget_s; stats = {"resolved": 0, "unresolved": 0, "via_click": 0}
     async def ask(cand):
         try:
-            resp = await ctx.request.get(cand, max_redirects=0, timeout=6000, headers={"referer": referer})
+            left = deadline - time.monotonic()
+            if left <= 0: return None
+            resp = await ctx.request.get(cand, max_redirects=0, timeout=int(min(6.0, left) * 1000), headers={"referer": referer})
             loc = resp.headers.get("location"); await resp.dispose()
             loc = urllib.parse.urljoin(cand, loc) if loc else None
             return loc if loc and _dest_ok(loc) else None
         except Exception: return None
     links = page.locator("#search a[href] h3, #rso a[href] h3")
+    todo = []
     for i, r in enumerate(res):
         sb = r.pop("sb", "") or ""
         if not _g_redirect(r.get("url", "")): continue
         cands = [r["url"]] + ([urllib.parse.urljoin("https://www.google.com/", sb)] if sb and _g_redirect(urllib.parse.urljoin("https://www.google.com/", sb)) else [])
-        dest = None
-        for c in cands:
-            if time.monotonic() > deadline: break
-            dest = await ask(c)
-            if dest: break
+        todo.append((i, r, cands))
+    gate = asyncio.Semaphore(max(1, parallel))
+    async def first(cands):
+        async with gate:
+            for c in cands:
+                dest = await ask(c)
+                if dest: return dest
+            return None
+    dests = await asyncio.gather(*(first(c) for _, _, c in todo))
+    for (i, r, cands), dest in zip(todo, dests):
         if not dest and time.monotonic() < deadline:
             try:
                 await links.nth(i).scroll_into_view_if_needed(timeout=3000); await asyncio.sleep(0.4)
