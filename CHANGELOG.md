@@ -6,15 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
+## [0.22.0] - 2026-12-01
 
-- **Ops jobs.** The ops stack's `make-bench-client` now adds any tool in `CLIENT_TOOLS` that the existing bench client
-  lacks (never removes one; clients.json backed up first), and the list includes `crawl`, so `JOB=crawl` works after a
-  gateway restart. `JOB=engines` keeps the first 3 result URLs per engine in `engines.json`.
-
-## [0.22.0-rc.1] - 2026-12-01
-
-Pre-release for live measurement of the milestone: own index, local planner, device grid. Not Latest.
+Own index, local planner, device grid. Measured live before release: see `docs/release-evidence/0.22.0.md`.
 
 ### Added
 
@@ -44,6 +38,12 @@ Pre-release for live measurement of the milestone: own index, local planner, dev
   search answers `rate_limited` with reason `hourly_limit` and never reaches Google. Status shows `used_last_hour`.
 - **Release evidence.** A release after 0.21.0 needs `docs/release-evidence/X.Y.Z.md` naming its milestone, baseline,
   live measurement and result; `release-check` fails without it, so nothing is tagged. Pre-releases need none.
+
+### Changed
+
+- **Ops jobs.** The ops stack's `make-bench-client` now adds any tool in `CLIENT_TOOLS` that the existing bench client
+  lacks (never removes one; clients.json backed up first), and the list includes `crawl`, so `JOB=crawl` works after a
+  gateway restart. `JOB=engines` keeps the first 3 result URLs per engine in `engines.json`.
 
 ### Fixed
 
