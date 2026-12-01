@@ -59,21 +59,33 @@ class Req:
 class Ctx:
     def __init__(self, delay, bad=()): self.request = Req(delay, set(bad))
 class Loc:
-    def nth(self, i): return self
-    async def scroll_into_view_if_needed(self, **kw): pass
+    def __init__(self, page): self.page = page
+    def nth(self, i): self.page.i = i; return self
+    async def scroll_into_view_if_needed(self, **kw): self.page.seen.add(self.page.i)
     async def click(self, **kw): raise RuntimeError("no click in tests")
 class Page:
-    def locator(self, sel): return Loc()
+    def __init__(self): self.seen, self.i = set(), None
+    def locator(self, sel): return Loc(self)
+class LazyReq(Req):
+    """Google activates a result's link only once it has been on screen: before that, the request hangs to its timeout."""
+    def __init__(self, page, delay): super().__init__(delay, set()); self.page = page
+    async def get(self, url, **kw):
+        tok = url.split("url=")[-1]
+        if int(tok) not in self.page.seen:
+            self.calls += 1; await asyncio.sleep(kw.get("timeout", 4000) / 1000); return Resp(None)
+        return await super().get(url, **kw)
 rfails = []
 res = [{"url": "https://www.google.com/goto?url=%d" % i, "title": "T%d" % i} for i in range(9)]
-# one stubborn link (no Location) must not use up the budget before the links after it are asked
-ctx = Ctx(0.05, bad={"1"}); out, st = asyncio.run(rl.resolve_links(ctx, Page(), [dict(r) for r in res], "https://www.google.com/search?q=x", budget_s=2.0))
+# links activate only once scrolled into view: every link is scrolled to before it is asked, so all 9 resolve
+pg = Page(); ctx = Ctx(0.05); ctx.request = LazyReq(pg, 0.05)
+out, st = asyncio.run(rl.resolve_links(ctx, pg, [dict(r) for r in res], "https://www.google.com/search?q=x", budget_s=6.0))
+if st != {"resolved": 9, "unresolved": 0, "via_click": 0}: rfails.append("lazy links, scrolled first: %s" % st)
+if ctx.request.calls != 9: rfails.append("one request per link: %d" % ctx.request.calls)
+if any(rl._ANYG.search((urllib.parse.urlparse(r["url"]).hostname or "").lower()) for r in out): rfails.append("a google link was left in place")
+# one stubborn link (no Location) costs one request and doesn't stop the links after it
+pg = Page(); ctx = Ctx(0.05, bad={"1"}); out, st = asyncio.run(rl.resolve_links(ctx, pg, [dict(r) for r in res], "r", budget_s=5.0))
 if st != {"resolved": 8, "unresolved": 1, "via_click": 0}: rfails.append("one stubborn link: %s" % st)
-if any(rl._ANYG.search((urllib.parse.urlparse(r["url"]).hostname or "").lower()) for r in out if r["title"] != "T1"): rfails.append("a resolvable google link was left in place")
-if ctx.request.peak != 1: rfails.append("one redirect request at a time by default: peak %d" % ctx.request.peak)
-if ctx.request.calls != 10: rfails.append("every link asked once, the stubborn one retried once after scrolling: %d calls" % ctx.request.calls)
-ctx = Ctx(0.05); out, st = asyncio.run(rl.resolve_links(ctx, Page(), [dict(r) for r in res], "r", budget_s=2.0, parallel=3))
-if st["resolved"] != 9 or ctx.request.peak > 3: rfails.append("parallel stays an option and is bounded: %s peak %d" % (st, ctx.request.peak))
+if ctx.request.peak != 1 or ctx.request.calls != 9: rfails.append("one at a time, one request each: peak %d calls %d" % (ctx.request.peak, ctx.request.calls))
 direct = [{"url": "https://dealer.example/x", "title": "D"}]
 out, st = asyncio.run(rl.resolve_links(Ctx(0.01), Page(), direct, "r"))
 if st["resolved"] or st["unresolved"] or out[0]["url"] != "https://dealer.example/x": rfails.append("a direct link was touched")

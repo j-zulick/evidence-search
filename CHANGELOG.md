@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-01
+
+### Fixed
+
+- **Since 0.14.2, Google captures on the server kept only the 2 results already on screen.** Google activates a result's
+  link only once it has been in view. 0.14.2 and 0.14.3 sent every link's request before scrolling to any of them, so
+  all but the top two hung until their time ran out and the scroll fallback never ran (live: exactly 2 resolved on each
+  page, still 2 after a 2.5-hour pause, so not throttling as first thought). Each link is now brought into view and then
+  asked once, in page order; the click fallback runs only for links that still failed. 0.14.1, which scrolled after a
+  failed request, resolved 5–6 of 9.
+- 0.16.0's `ping`/`data-href` decoding found no destinations on live pages (0 of 25); it stays for layouts that carry one.
+
 ## [0.16.0] - 2026-12-01
 
 ### Added
