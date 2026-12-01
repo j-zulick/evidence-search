@@ -64,6 +64,25 @@ export function unwrapGoogleUrl(href, base = 'https://www.google.com/') {
   return { kind: 'direct', url: cleanUrl(u.href), google_url: null };
 }
 
+// The address a result shows under its title (its <cite>: "https://www.cars.com › shopping › ford-f_150"), as a URL.
+// Used only when the real link can't be resolved, and marked as not exact: the shown path can be shortened or cut ("…"),
+// so it is cut at the first doubtful part. Never a Google address.
+export function citeToUrl(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 500) return null;
+  const parts = t.split(/\s*›\s*/);
+  let head = parts.shift().trim();
+  if (!head || /\s/.test(head)) return null;
+  if (!/^https?:\/\//i.test(head)) head = 'https://' + head;
+  const segs = [];
+  for (const raw of parts) { const seg = raw.trim(); if (!seg || /…|\.\.\.|\s|[/?#]/.test(seg)) break; segs.push(encodeURIComponent(seg).replace(/%2D/gi, '-')); }
+  let u; try { u = new URL(head.replace(/\/+$/, '') + (segs.length ? '/' + segs.join('/') : '/')); } catch { return null; }
+  if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash) return null;
+  const host = u.hostname.toLowerCase();
+  if (!/\.[a-z0-9-]{2,}$/.test(host) || ANY_GOOGLE.test(host)) return null;
+  return cleanUrl(u.href);
+}
+
 // ---- results page parser -------------------------------------------------------------------------------------------
 const LABEL_AI = /^(ai overview|ai overviews|ai mode|an ai overview is not available.*)$/i;
 const LABEL_AD = /^(sponsored|sponsored results?|ads?|ad ·.*|sponsored ·.*)$/i;
@@ -225,7 +244,8 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
     const sn = (box?.querySelectorAll?.('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"], .lEBKkf, [data-content-feature="1"], .BNeawe.s3v9rd') || [])
       .find(e => e !== a && !ancestors(e).includes(a) && e.text.trim());
     link_kinds[link.kind] = (link_kinds[link.kind] || 0) + 1;
-    results.push({ rank: results.length + 1, url: link.url, google_url: link.google_url, link_kind: link.kind,
+    const display_url = link.url ? null : citeToUrl(box?.querySelector?.('cite')?.text);
+    results.push({ rank: results.length + 1, url: link.url, google_url: link.google_url, link_kind: link.kind, ...(display_url ? { display_url } : {}),
       title: h3.text.trim().slice(0, 300) || null, snippet: (sn?.text || '').trim().replace(/\s+/g, ' ').slice(0, 600) || null });
     if (results.length >= num) break;
   }

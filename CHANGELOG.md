@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
+### Added
+
+- **A Google result whose link can't be resolved keeps its place under the address its page showed** (its cite line,
+  cut at the first shortened part), marked `url_exact: false`, instead of being dropped. Live, 1–7 of 7–9 links per page
+  went unresolved overnight, and one capture came back with no results at all. The address is never a Google one; it
+  can be a site's section page rather than the exact page, which the mark says. It is stored with segment
+  `displayed_url`, returned with `url_exact: false` (also in `serp action=history with_results`), and cleared when
+  another engine has the exact address. `link_resolution.displayed` counts them.
+
+### Fixed
+
+- **A link the browser had resolved could still be lost when its title didn't match the parser's.** The browser now
+  returns the Google link each result started from, and the gateway matches on it before falling back to the title
+  (live: 2 resolved, 1 kept).
+
 ## [0.16.2] - 2026-12-01
 
 ### Fixed

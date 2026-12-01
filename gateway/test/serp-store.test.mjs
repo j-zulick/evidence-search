@@ -102,3 +102,19 @@ test('GEO tracker: runs.jsonl from v1.x is imported once, so history carries ove
   assert.equal(g.report('c1', { name: 'kettles' }).runs, 2);
   assert.equal(store.importGeoRuns('c1', 'kettles', [old]), 0, 'imported only once');
 });
+
+test('store: a result kept under the address its page showed stays marked not exact; another engine with the exact address clears it', async () => {
+  const shown = { url: 'https://www.cars.com/shopping/ford-f_150', title: 'Ford F-150 for sale', engine: 'google', rank: 1, url_exact: false };
+  const exact = { url: 'https://dealer.example/used/1', title: 'Used F-150', engine: 'google', rank: 2 };
+  const google = { name: 'google', kind: 'free', supports: { devices: ['desktop'], sessions: ['signed_out'] }, run: async () => ({ status: 'ok', provider: 'browser', items: [shown, exact] }) };
+  const r = await new SearchRegistry({ providers: [google], now }).search({ query: 'f-150 for sale', engines: ['google'] });
+  assert.deepEqual(r.results.map(x => [x.url, x.url_exact]), [['https://www.cars.com/shopping/ford-f_150', false], ['https://dealer.example/used/1', undefined]]);
+  const store = new SerpStore({ file: ':memory:', now });
+  const id = store.saveSearch('c1', r);
+  const rows = store.results('c1', id);
+  assert.equal(rows[0].segment, 'displayed_url'); assert.equal(rows[0].url_exact, false);
+  assert.equal(rows[1].segment, 'organic'); assert.equal(rows[1].url_exact, undefined);
+  const bing = { name: 'bing', kind: 'open', supports: { devices: ['desktop'], sessions: ['signed_out'] }, run: async () => ({ status: 'ok', provider: 'bing', items: [{ url: 'https://www.cars.com/shopping/ford-f_150/', title: 'Ford F-150 for sale', engine: 'bing', rank: 1 }] }) };
+  const both = await new SearchRegistry({ providers: [google, bing], now }).search({ query: 'f-150 for sale', engines: ['google', 'bing'] });
+  assert.equal(both.results.find(x => x.url_key === r.results[0].url_key).url_exact, undefined, 'an engine that has the exact address clears the mark');
+});

@@ -40,9 +40,10 @@ export function mergeRecords(runs, { limit = 10, tags = captureTags(), k = 60 } 
       if (!key) return;
       let row = rows.get(key);
       if (!row) {
-        row = { url: cleanUrl(item.url) || item.url, url_key: key, title: item.title ?? null, snippet: item.snippet ?? item.content ?? null, published_date: item.published_date ?? null, ranks: {} };
+        row = { url: cleanUrl(item.url) || item.url, url_key: key, title: item.title ?? null, snippet: item.snippet ?? item.content ?? null, published_date: item.published_date ?? null, ranks: {},
+          ...(item.url_exact === false ? { url_exact: false } : {}) };
         rows.set(key, row);
-      }
+      } else if (row.url_exact === false && item.url_exact !== false) { delete row.url_exact; row.url = cleanUrl(item.url) || item.url; }   // another engine has the exact address
       if (!row.title && item.title) row.title = item.title;
       if (!row.snippet && (item.snippet || item.content)) row.snippet = item.snippet || item.content;
       for (const o of observationsOf(item, i, run.provider)) {
@@ -59,6 +60,6 @@ export function mergeRecords(runs, { limit = 10, tags = captureTags(), k = 60 } 
     .map((r, i) => ({
       url: r.url, url_key: r.url_key, title: r.title, snippet: r.snippet, published_date: r.published_date,
       ranks: r.ranks, engines_agreeing: Object.keys(r.ranks).length, independent_sources: new Set(Object.keys(r.ranks).map(indexFamily)).size,
-      fused_rank: i + 1, score: Number(r.score.toFixed(6)), segments: ['organic'], capture: tags,
+      fused_rank: i + 1, score: Number(r.score.toFixed(6)), segments: ['organic'], capture: tags, ...(r.url_exact === false ? { url_exact: false } : {}),
     }));
 }

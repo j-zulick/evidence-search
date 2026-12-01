@@ -30,7 +30,7 @@ export function cleanResults(raw, num) {
     const url = cleanUrl(u.href) || u.href, key = urlKey(url) || url;
     if (seen.has(key)) continue; seen.add(key);
     const snippet = String(r.snippet ?? r.content ?? '').slice(0, 600) || null;
-    out.push({ url, ...(r.google_url ? { google_url: r.google_url } : {}), ...(r.link_kind ? { link_kind: r.link_kind } : {}), title: String(r.title || '').slice(0, 300) || null, content: snippet, snippet, engine: 'google_direct', engines: ['google_direct'], provenance: 'camoufox_browser', rank: out.length + 1 });
+    out.push({ url, ...(r.google_url ? { google_url: r.google_url } : {}), ...(r.link_kind ? { link_kind: r.link_kind } : {}), ...(r.url_exact === false ? { url_exact: false } : {}), title: String(r.title || '').slice(0, 300) || null, content: snippet, snippet, engine: 'google_direct', engines: ['google_direct'], provenance: 'camoufox_browser', rank: out.length + 1 });
     if (out.length >= num) break;
   }
   return out;
@@ -151,9 +151,15 @@ export class GoogleDirectSearch {
       left_out = parsed.left_out;
       if (page_shape) page_shape = { ...page_shape, parser_results: parsed.results.length, link_kinds: parsed.link_kinds };
       if (parsed.results.length) {
-        const byTitle = new Map((Array.isArray(r.results) ? r.results : []).map(x => [String(x.title || '').trim(), x.url]));
-        raw = parsed.results.map(x => x.url ? { url: x.url, google_url: x.google_url, link_kind: x.link_kind, title: x.title, snippet: x.snippet }
-          : { url: (byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? byTitle.get(x.title) : x.google_url), google_url: x.google_url, link_kind: byTitle.get(x.title) && !isGoogleRedirect(byTitle.get(x.title)) ? 'resolved' : x.link_kind, title: x.title, snippet: x.snippet });
+        // the browser's own resolutions, matched by the Google link it started from, then by title (titles can differ)
+        const browser = Array.isArray(r.results) ? r.results : [];
+        const byHref = new Map(browser.filter(x => x.google_url && x.url && !isGoogleRedirect(x.url)).map(x => [x.google_url, x.url]));
+        const byTitle = new Map(browser.filter(x => x.url && !isGoogleRedirect(x.url)).map(x => [String(x.title || '').trim(), x.url]));
+        raw = parsed.results.map(x => {
+          if (x.url) return { url: x.url, google_url: x.google_url, link_kind: x.link_kind, title: x.title, snippet: x.snippet };
+          const got = (x.google_url && byHref.get(x.google_url)) || byTitle.get(x.title);
+          return { url: got || x.google_url, google_url: x.google_url, link_kind: got ? 'resolved' : x.link_kind, title: x.title, snippet: x.snippet, ...(x.display_url ? { display_url: x.display_url } : {}) };
+        });
         for (const x of raw) if (x.link_kind === 'resolved' && x.google_url && x.url) this.links?.set(x.google_url, x.url);
         extraction = 'parser';
         if (parsed.ai_overview) this.aiOverview = await this.#resolveRefs(parsed.ai_overview, signal);
@@ -161,11 +167,15 @@ export class GoogleDirectSearch {
     }
     const { results: resolved, stats } = await resolveGoogleLinks(raw, { fetchImpl: this.fetch, signal, links: this.links });
     this.counters.links_resolved += stats.resolved + stats.decoded; this.counters.links_unresolved += stats.unresolved;
-    const results = cleanResults(resolved, 10);
+    // a link still unresolved keeps its place under the address the page showed for it, marked as not exact, instead of
+    // being dropped (a capture with every link unresolved would otherwise come back empty). Never a Google address.
+    let displayed = 0;
+    const kept = resolved.map(x => (isGoogleRedirect(x.url) && x.display_url ? (displayed++, { ...x, url: x.display_url, link_kind: 'displayed', url_exact: false }) : x));
+    const results = cleanResults(kept, 10);
     // how many opaque result links the browser and then the gateway resolved, and how many were dropped unresolved
     const n = v => (Number.isInteger(v) ? v : null);
     const link_resolution = { browser: r.links && typeof r.links === 'object' ? { resolved: n(r.links.resolved), unresolved: n(r.links.unresolved), via_click: n(r.links.via_click) } : null,
-      gateway: { resolved: stats.resolved + stats.decoded, unresolved: stats.unresolved }, candidates: raw.length, kept: results.length };
+      gateway: { resolved: stats.resolved + stats.decoded, unresolved: stats.unresolved }, displayed, candidates: raw.length, kept: results.length };
     return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, extraction, ...(left_out ? { left_out } : {}), ...(page_shape ? { page_shape } : {}), link_resolution, ...(this.aiOverview ? { ai_overview: this.aiOverview } : {}) }; }
   // AI Overview citations behind opaque Google links: one redirect request each (same as result links); a reference
   // that can't be resolved is dropped rather than shown as a google.com address. Re-indexed in page order.
