@@ -53,7 +53,7 @@ services:
       RESEARCH_STATE_DIR: /state
       RESEARCH_CLIENTS_FILE: /run/secrets/clients.json      # one hashed token per client; see docs/DEPLOY.md
       SEARXNG_URL: http://searxng:8080
-      RESEARCH_ENGINES: brave,bing,yahoo                           # open engines through SearXNG; Google and DuckDuckGo use the browser route
+      RESEARCH_ENGINES: ${RESEARCH_ENGINES:-brave,bing,yahoo}      # open engines through SearXNG; Google and DuckDuckGo use the browser route; add yacy once your index is filled
       MODEL_MODE: openrouter
       OPENROUTER_MODEL: anthropic/claude-haiku-5.5
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY in the Komodo stack Environment}
@@ -64,6 +64,7 @@ services:
       RESEARCH_SYNTHESIS_REASONING_EFFORT: low
       RESEARCH_GOOGLE_DIRECT_DEVICES: desktop,mobile,tablet
       RESEARCH_APP_URL: ${RESEARCH_APP_URL:-}               # the web app's public https address; compare answers then link to its /grid page
+      RESEARCH_PLANNER_URL: ${RESEARCH_PLANNER_URL:-http://llm:8080/v1}   # the local planner model (OpenAI-compatible); the default host only exists in deploy/compose.yaml
       RESEARCH_GOOGLE_LOCATION: ${RESEARCH_GOOGLE_LOCATION:-}   # default place for Google searches, e.g. "City, ST"; set in the Komodo stack Environment
       RESEARCH_BROWSER_FALLBACK_ENGINES: google              # asked when the open engines come back weak
       RESEARCH_CAMOUFOX_ENABLED: "true"
@@ -105,7 +106,10 @@ services:
     labels:
       # SHA-256 (first 12 characters) of configs.searxng_settings.content below. Compose does not recreate a service
       # when only an inline config changes, so a settings change must also change this label (a test checks it).
-      serpvet.searxng-settings-sha256: "81a73d2b147b"
+      serpvet.searxng-settings-sha256: "2a0e3f742ed7"
+      # YaCy switch and address come from the Environment, so a change to them must also recreate SearXNG (the password is
+      # left out of the label: labels are readable with docker inspect)
+      serpvet.searxng-yacy: "${YACY_DISABLED:-true} ${YACY_URL:-http://yacy:8090}"
     mem_limit: 512m
 
   camoufox-reader:
@@ -164,9 +168,11 @@ configs:
         - name: google
           disabled: true
         - name: yacy
-          disabled: true
-          base_url: http://yacy:8090
+          disabled: ${YACY_DISABLED:-true}
+          base_url: ${YACY_URL:-http://yacy:8090}
           search_mode: local
+          http_digest_auth_user: ${YACY_USER:-admin}
+          http_digest_auth_pass: "${YACY_PASSWORD:-}"   # the Komodo secret, set in the stack Environment
 
 volumes:
   gateway-state:

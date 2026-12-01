@@ -12,6 +12,12 @@ All notable changes to this project are documented here. The format follows
   the table below (rank per condition, pages present everywhere in bold, top ranks shaded), served from saved searches
   only. With `RESEARCH_APP_URL` set, `serp` compare answers carry `grid_url` linking to it, and the text table ends
   with the link. `docs/DEVICE-GRID.md` covers all three grid options and how to move the page to a Vercel app.
+- **`JOB=yacy`** for your own YaCy index: checks the instance answers (anonymous 401, admin login 200), starts a
+  same-domain crawl for each seed URL, reports the index size and runs a test query against the local index. The admin
+  password comes from a Komodo secret and is never printed.
+- The Komodo stacks take the YaCy address, login and on/off switch, the open-engine list (`RESEARCH_ENGINES`) and the
+  local planner's address (`RESEARCH_PLANNER_URL`) from their Environment, so YaCy and the planner can be turned on
+  without changing the files. SearXNG logs in to YaCy with HTTP digest auth.
 - **The device grid in chat.** A `serp` compare answer now ends with a text table: each page's rank under each
   condition (device, session, location, language), "–" where it was missing, and how many pages appear under every
   condition. Clients that support MCP Apps can show the same grid as a view: the `serp` tool links

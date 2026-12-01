@@ -200,3 +200,70 @@ class OpsJobsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeYacy(BaseHTTPRequestHandler):
+    seen = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        import base64
+        ok = self.headers.get("Authorization") == "Basic " + base64.b64encode(b"admin:s3cret").decode()
+        if not ok:
+            self.send_response(401); self.send_header("WWW-Authenticate", 'Basic realm="yacy"'); self.end_headers(); return
+        FakeYacy.seen.append(self.path)
+        if self.path.startswith("/Crawler_p.html?"):
+            body = b"started"
+        elif self.path == "/Crawler_p.html":
+            body = b'<input type="hidden" name="transactionToken" value="tok123">'
+        elif self.path == "/api/status_p.json":
+            body = json.dumps({"urlpublictextSize": 42, "localcrawlqueue": 3}).encode()
+        elif self.path.startswith("/yacysearch.json"):
+            body = json.dumps({"channels": [{"items": [{"link": "https://docs.example/a"}, {"link": "https://docs.example/b"}]}]}).encode()
+        else:
+            body = b"ok"
+        self.send_response(200); self.end_headers(); self.wfile.write(body)
+
+
+class YacyJob(unittest.TestCase):
+    def test_token_and_crawl_query(self):
+        self.assertEqual(ops_jobs.yacy_token('<form><input type="hidden" name="transactionToken" value="abc-1"></form>'), "abc-1")
+        self.assertIsNone(ops_jobs.yacy_token("<form></form>"))
+        q = ops_jobs.yacy_crawl_query("https://docs.example/", "abc-1", 1)
+        self.assertIn("crawlingURL=https%3A%2F%2Fdocs.example%2F", q)
+        self.assertIn("crawlingDepth=1", q)
+        self.assertIn("range=domain", q)
+        self.assertIn("transactionToken=abc-1", q)
+
+    def test_job_logs_in_seeds_reports_index_and_searches_without_printing_the_password(self):
+        srv = HTTPServer(("127.0.0.1", 0), FakeYacy)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        saved = {}
+
+        class J:
+            def save(self, name, obj):
+                saved[name] = obj
+
+        old = dict(ops_jobs.ENV)
+        try:
+            ops_jobs.ENV.update({"YACY_URL": "http://127.0.0.1:%d" % srv.server_address[1], "YACY_PASSWORD": "s3cret",
+                                 "SEEDS": "https://docs.example/;;;not a url", "QUERY": "free threading"})
+            out = ops_jobs.job_yacy(J())
+            self.assertEqual(out["status"], "ok")
+            self.assertEqual(out["anonymous"], 401)
+            self.assertEqual(out["admin_login"], 200)
+            self.assertEqual(out["crawls"][0], {"seed": "https://docs.example/", "status": 200, "token": True})
+            self.assertEqual(out["crawls"][1]["status"], "invalid_url")
+            self.assertEqual(out["index"], {"urlpublictextSize": 42, "localcrawlqueue": 3})
+            self.assertEqual(out["search"]["results"], 2)
+            self.assertNotIn("s3cret", json.dumps(out))
+            self.assertTrue(any("transactionToken=tok123" in p for p in FakeYacy.seen))
+            ops_jobs.ENV["YACY_PASSWORD"] = "wrong"
+            self.assertEqual(ops_jobs.job_yacy(J())["status"], "login_failed")
+            ops_jobs.ENV.pop("YACY_PASSWORD")
+            self.assertEqual(ops_jobs.job_yacy(J())["status"], "no_password")
+        finally:
+            ops_jobs.ENV.clear(); ops_jobs.ENV.update(old)
+            srv.shutdown()

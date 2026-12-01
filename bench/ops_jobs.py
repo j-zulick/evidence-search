@@ -26,6 +26,10 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
     JOB=crawl     one page of CRAWL_URL through the crawl tool twice: plain HTTP, then rendered in a browser as CRAWL_DEVICE
                   (default mobile); reports status, records, how each page was fetched and the crawler's browser block.
                   Needs a client token granted the crawl tool; without that grant both calls come back http_403
+    JOB=yacy      your own YaCy index: checks YACY_URL answers (anonymous gets 401, the admin login 200), starts a crawl for
+                  each URL in SEEDS (";;;"-separated, depth CRAWL_DEPTH, default 2, same domain), reports the index size and
+                  runs QUERY against the local index. The admin password comes from YACY_PASSWORD (a Komodo secret) and is
+                  never printed.
     JOB=engines   one search per engine in ENGINES (default bing,brave,yahoo,duckduckgo,google) for QUERY; alerts on an engine
                   that fails or returns nothing. Sends LOCATION (default "none": no location, not even Google's default).
 
@@ -37,6 +41,8 @@ source, job, status ("changed", "failing" or "error"), summary (one line, usable
 and out (the run directory), plus the job's details. Nothing is sent when ALERT_WEBHOOK is empty.
 """
 import json
+import re
+import urllib.parse
 import os
 import urllib.error
 import urllib.request
@@ -404,8 +410,86 @@ def job_engines(j):
     return {"rows": rows, "failing": len(bad), "alert": sent}
 
 
+_TOKEN = re.compile(r'name="transactionToken"\s+value="([^"]+)"')
+
+
+def yacy_token(html):
+    # YaCy's admin forms need the page's transactionToken; plain GETs to admin pages are refused without it.
+    m = _TOKEN.search(html or "")
+    return m.group(1) if m else None
+
+
+def yacy_crawl_query(url, token, depth=2):
+    # A same-domain crawl of one start URL: text indexed, media skipped, old copies kept.
+    p = {"crawlingstart": "1", "crawlingMode": "url", "crawlingURL": url, "crawlingDepth": str(depth), "range": "domain",
+         "mustmatch": ".*", "mustnotmatch": "", "crawlingQ": "on", "indexText": "on", "indexMedia": "off",
+         "storeHTCache": "on", "cachePolicy": "iffresh", "deleteold": "off", "agentName": "yacybot"}
+    if token:
+        p["transactionToken"] = token
+    return urllib.parse.urlencode(p)
+
+
+def yacy_opener(base, user, password):
+    mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+    mgr.add_password(None, base, user, password)
+    return urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(mgr), urllib.request.HTTPBasicAuthHandler(mgr))
+
+
+def http_status(opener, url, timeout=20):
+    try:
+        with opener.open(url, timeout=timeout) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, ""
+    except Exception as e:  # unreachable, timeout
+        return type(e).__name__, ""
+
+
+def job_yacy(j):
+    base = env("YACY_URL", "http://yacy:8090").rstrip("/")
+    user, password = env("YACY_USER", "admin"), env("YACY_PASSWORD")
+    anon, _ = http_status(urllib.request.build_opener(), base + "/Status.html")
+    out = {"yacy_url": base, "anonymous": anon, "password_set": bool(password)}
+    if not password:
+        out["status"] = "no_password"
+        return out
+    op = yacy_opener(base, user, password)
+    login, _ = http_status(op, base + "/Status.html")
+    out["admin_login"] = login
+    if login != 200:
+        out["status"] = "login_failed" if isinstance(login, int) else "unreachable"
+        return out
+    crawls = []
+    for seed in [s.strip() for s in env("SEEDS").split(";;;") if s.strip()][:20]:
+        if not re.match(r"^https?://[^\s/]+", seed):
+            crawls.append({"seed": seed, "status": "invalid_url"})
+            continue
+        code, page = http_status(op, base + "/Crawler_p.html")
+        token = yacy_token(page)
+        code, _ = http_status(op, base + "/Crawler_p.html?" + yacy_crawl_query(seed, token, int(env("CRAWL_DEPTH", "2"))), timeout=60)
+        crawls.append({"seed": seed, "status": code, "token": bool(token)})
+    out["crawls"] = crawls
+    code, body = http_status(op, base + "/api/status_p.json")
+    try:
+        st = json.loads(body) if code == 200 else {}
+    except ValueError:
+        st = {}
+    out["index"] = {k: st.get(k) for k in ("urlpublictextSize", "rwipublictextSize", "loaderqueue", "localcrawlqueue") if k in st} or {"status": code}
+    q = env("QUERY")
+    if q:
+        code, body = http_status(op, base + "/yacysearch.json?" + urllib.parse.urlencode({"query": q, "resource": "local", "maximumRecords": "10"}))
+        try:
+            items = (json.loads(body).get("channels") or [{}])[0].get("items") or [] if code == 200 else []
+        except ValueError:
+            items = []
+        out["search"] = {"query": q, "status": code, "results": len(items), "top": [i.get("link") for i in items[:5]]}
+    out["status"] = "ok"
+    j.save("yacy.json", out)
+    return out
+
+
 JOBS = {"check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
-        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl}
+        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy}
 
 
 def main():
