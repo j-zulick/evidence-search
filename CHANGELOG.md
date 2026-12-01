@@ -23,6 +23,11 @@ All notable changes to this project are documented here. The format follows
 
 - A pre-release (`vX.Y.Z-rc.N`) is published as a pre-release and never becomes Latest.
 
+### Security
+
+- The device-grid view ignores messages from anything but its host frame, and the grid resource is registered from
+  the gateway's own record of the `serp` tool, not the MCP SDK's internals.
+
 ## [0.21.0] - 2026-12-01
 
 ### Added

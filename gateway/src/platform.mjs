@@ -252,6 +252,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   if (!['all', 'core'].includes(mcpTools)) throw Error('invalid_mcp_tools');
   function mcp(clientID, allowedTools = Object.keys(toolSchemas)) {
     const server = new McpServer({ name: 'research-platform', version: VERSION }, { instructions: 'Start with search for links, read for one page and research for a cited answer; verify re-checks a citation. serp captures and compares Google results by device and session; track follows search visibility over time; crawl covers whole sites. Check each engine\'s state and the capture tags before comparing results. No personal browser or private accounts are used; signed-in Google results come only from a dedicated account when the operator enables it.' });
+    let serpRegistered = false;
     for (const [name, inputSchema] of Object.entries(toolSchemas)) {
       if (!allowedTools.includes(name)) continue;
       if (mcpTools === 'core' && !CORE_TOOLS.includes(name)) continue;
@@ -260,13 +261,14 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
       if (!firecrawl && name === 'map_site') continue;
       if (HTTP_ONLY_TOOLS.has(name)) continue;   // grounded results must reach the asker verbatim, so never to an LLM client
       // serp links the device-grid view (MCP Apps); hosts without the extension ignore _meta and show the text grid
+      if (name === 'serp') serpRegistered = true;
       server.registerTool(name, { inputSchema, description: descriptions[name], ...(name === 'serp' ? { _meta: { ui: { resourceUri: GRID_URI } } } : {}), annotations: { readOnlyHint: ['research_status','read_evidence','research_progress','research_report','research_export','status','verify','export'].includes(name), destructiveHint: false, openWorldHint: !['research_status','read_evidence','research_progress','research_cancel','research_report','research_export','status'].includes(name) } }, async (args, ctx) => {
         const result = await call(clientID, name, args, ctx?.mcpReq?.signal);
         const grid = name === 'serp' ? gridText(result) : null;
         return { isError: Boolean(result.error), content: [{ type: 'text', text: JSON.stringify(result) }, ...(grid ? [{ type: 'text', text: grid }] : [])] };
       });
     }
-    if (server._registeredTools?.serp) server.registerResource('device-grid', GRID_URI, { mimeType: GRID_MIME, description: 'Device grid for serp compare results: rank of each page under each device and session (MCP Apps view).' },
+    if (serpRegistered) server.registerResource('device-grid', GRID_URI, { mimeType: GRID_MIME, description: 'Device grid for serp compare results: rank of each page under each device and session (MCP Apps view).' },
       async uri => ({ contents: [{ uri: uri.href, mimeType: GRID_MIME, text: GRID_HTML }] }));
     return server;
   }
