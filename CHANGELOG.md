@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **An hourly cap on Google searches from the server** (`RESEARCH_GOOGLE_DIRECT_HOURLY_LIMIT`, default 12), kept
+  across restarts with the cooldown. A burst of test runs on 1 December got the server captcha-blocked; past the cap a
+  search answers `rate_limited` with reason `hourly_limit` and never reaches Google. Status shows `used_last_hour`.
+- **Release evidence.** A release after 0.21.0 needs `docs/release-evidence/X.Y.Z.md` naming its milestone, baseline,
+  live measurement and result; `release-check` fails without it, so nothing is tagged. Pre-releases need none.
+
+### Fixed
+
+- A pre-release (`vX.Y.Z-rc.N`) is published as a pre-release and never becomes Latest.
+
 ## [0.21.0] - 2026-12-01
 
 ### Added

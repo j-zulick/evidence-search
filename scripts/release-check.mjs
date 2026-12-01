@@ -27,6 +27,12 @@ const top = /^## \[(\d+\.\d+\.\d+(?:-rc\.\d+)?)\] - \d{4}-\d{2}-\d{2}$/m.exec(re
 check(top && gw.version === top && app.version === top, `version ${top} (CHANGELOG, gateway, app)`,
   `versions differ: CHANGELOG ${top}, gateway ${gw.version}, app ${app.version}`);
 
+// 2b. A new release names its milestone and its live evidence (docs/release-evidence/X.Y.Z.md)
+const { checkEvidence } = await import('./release-evidence.mjs');
+const evFile = `docs/release-evidence/${top}.md`;
+const evProblems = checkEvidence(top, existsSync(join(root, evFile)) ? read(evFile) : undefined);
+check(evProblems.length === 0, `release evidence for ${top} (or not required)`, evProblems.join('; '));
+
 // 3. Required docs
 for (const f of ['README.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE', 'SECURITY.md', 'docs/ARCHITECTURE.md', 'docs/CONTRIBUTIONS.md'])
   check(existsSync(join(root, f)), `has ${f}`, `missing ${f}`);

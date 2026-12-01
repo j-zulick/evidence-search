@@ -19,7 +19,9 @@ export function googleDirectPolicy(env = {}) {
   const devices = String(env.RESEARCH_GOOGLE_DIRECT_DEVICES || 'desktop').split(',').map(x => x.trim()).filter(Boolean);
   if (!devices.includes('desktop') || devices.some(d => !['desktop', 'mobile', 'tablet'].includes(d))) throw Error('invalid_google_direct_configuration');
   return { devices, endpoint: u.href.replace(/\/+$/, ''), minIntervalMs: int(env.RESEARCH_GOOGLE_DIRECT_INTERVAL_MS, 20000, 5000, 3600000),
-    dailyLimit: int(env.RESEARCH_GOOGLE_DIRECT_DAILY_LIMIT, 100, 1, 2000), cooldownMs: int(env.RESEARCH_GOOGLE_DIRECT_COOLDOWN_MS, 3600000, 60000, 86400000) };
+    dailyLimit: int(env.RESEARCH_GOOGLE_DIRECT_DAILY_LIMIT, 100, 1, 2000),
+    // at most this many Google searches from the server in any hour (a burst of test runs got the server captcha-blocked)
+    hourlyLimit: int(env.RESEARCH_GOOGLE_DIRECT_HOURLY_LIMIT, 12, 1, 500), cooldownMs: int(env.RESEARCH_GOOGLE_DIRECT_COOLDOWN_MS, 3600000, 60000, 86400000) };
 }
 
 export function cleanResults(raw, num) {
@@ -85,24 +87,26 @@ export class GoogleDirectSearch {
     this.policy = policy; this.clearance = clearance; this.signedIn = signedIn; this.fetch = fetchImpl; this.now = now; this.last = 0; this.supportsPaging = false; this.waiting = false; this.extra = null; this.needsParams = false; this.links = null; this.day = null; this.used = 0; this.cooldownUntil = 0; this.lastClearanceTry = 0; this.busy = false;
     this.counters = { calls: 0, ok: 0, captcha: 0, rate_limited: 0, failed: 0, clearance_attempts: 0, links_resolved: 0, links_unresolved: 0 };
     // the cooldown, the day's count and the captcha count survive a restart, so a redeploy can't re-arm a blocked route
-    this.stateFile = stateFile;
+    this.stateFile = stateFile; this.recent = [];
     if (stateFile) { try { const s = JSON.parse(readFileSync(stateFile, 'utf8'));
       if (Number.isFinite(s.cooldownUntil)) this.cooldownUntil = s.cooldownUntil;
       if (typeof s.day === 'string' && Number.isInteger(s.used) && s.used >= 0) { this.day = s.day; this.used = s.used; }
-      if (Number.isInteger(s.captcha) && s.captcha >= 0) this.counters.captcha = s.captcha; } catch {} }
+      if (Number.isInteger(s.captcha) && s.captcha >= 0) this.counters.captcha = s.captcha;
+      if (Array.isArray(s.recent)) this.recent = s.recent.filter(Number.isFinite).slice(-500); } catch {} }
   }
   #persist() {
     if (!this.stateFile) return;
     try { mkdirSync(dirname(this.stateFile), { recursive: true }); const tmp = this.stateFile + '.tmp';
-      writeFileSync(tmp, JSON.stringify({ cooldownUntil: this.cooldownUntil, day: this.day, used: this.used, captcha: this.counters.captcha }));
+      writeFileSync(tmp, JSON.stringify({ cooldownUntil: this.cooldownUntil, day: this.day, used: this.used, captcha: this.counters.captcha, recent: this.recent }));
       renameSync(tmp, this.stateFile); } catch {}
   }
-  status() { return { enabled: true, ...(this.signedIn ? { signed_in: this.signedIn.status() } : { signed_in: { enabled: false } }), used_today: this.used, daily_limit: this.policy.dailyLimit, cooling_down: this.cooldownUntil > this.now(), supports_paging: this.supportsPaging, counters: { ...this.counters } }; }
+  status() { return { enabled: true, ...(this.signedIn ? { signed_in: this.signedIn.status() } : { signed_in: { enabled: false } }), used_today: this.used, daily_limit: this.policy.dailyLimit, used_last_hour: this.recent.filter(t => t > this.now() - 3600000).length, hourly_limit: this.policy.hourlyLimit, cooling_down: this.cooldownUntil > this.now(), supports_paging: this.supportsPaging, counters: { ...this.counters } }; }
   // ms until a search could start (0 = now); Infinity while cooling down or out of daily budget.
   waitMs() {
     if (this.cooldownUntil > this.now()) return Infinity;
     const day = new Date(this.now()).toISOString().slice(0, 10);
     if (day === this.day && this.used >= this.policy.dailyLimit) return Infinity;
+    if (this.recent.filter(t => t > this.now() - 3600000).length >= this.policy.hourlyLimit) return Infinity;
     return Math.max(0, this.policy.minIntervalMs - (this.now() - this.last)) + (this.busy ? this.policy.minIntervalMs : 0);
   }
   async search({ query, num = 10, language = 'en', page = 1, time_range = null, country = null, safe = 'active', device = null, session = 'signed_out', location = null }, { signal, maxWaitMs = 0, links = null } = {}) {
@@ -127,11 +131,13 @@ export class GoogleDirectSearch {
     if (this.cooldownUntil > this.now()) { this.counters.rate_limited++; return fail('engine_cooldown', { retry_after_s: Math.ceil((this.cooldownUntil - this.now()) / 1000) }); }
     const day = new Date(this.now()).toISOString().slice(0, 10); if (day !== this.day) { this.day = day; this.used = 0; }
     if (this.used >= this.policy.dailyLimit) { this.counters.rate_limited++; return fail('daily_limit'); }
+    const hourAgo = this.now() - 3600000; this.recent = this.recent.filter(t => t > hourAgo);
+    if (this.recent.length >= this.policy.hourlyLimit) { this.counters.rate_limited++; return fail('rate_limited', { reason: 'hourly_limit', retry_after_s: Math.max(1, Math.ceil((this.recent[0] + 3600000 - this.now()) / 1000)) }); }
     if (this.busy || this.now() - this.last < this.policy.minIntervalMs) { this.counters.rate_limited++; return fail('rate_limited', { retry_after_s: Math.max(1, Math.ceil((this.policy.minIntervalMs - (this.now() - this.last)) / 1000)) }); }
     let sessionJar = null;
     if (signedIn) { const t = this.signedIn.take(); if (!t.ok) return fail(t.status, t.retry_after_s ? { retry_after_s: t.retry_after_s } : {}); sessionJar = { cookies: t.cookies, userAgent: null }; }
     this.session = signedIn ? session : null;
-    this.busy = true; this.last = this.now(); this.used++; this.#persist();
+    this.busy = true; this.last = this.now(); this.used++; this.recent.push(this.last); this.#persist();
     try {
       const jar = sessionJar || this.clearance?.cached('google.com');
       const r = await this.#serp(q, num, language, jar, signal);

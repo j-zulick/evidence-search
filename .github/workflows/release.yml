@@ -90,4 +90,6 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
           bash scripts/release-notes.sh "$TAG" > notes.md
           title=$(bash scripts/release-notes.sh --title "$TAG")
-          gh release create "$TAG" --verify-tag --title "$title" --notes-file notes.md
+          # a pre-release (vX.Y.Z-rc.N) is marked as one and never becomes Latest
+          case "$TAG" in *-rc.*) extra="--prerelease --latest=false" ;; *) extra="" ;; esac
+          gh release create "$TAG" --verify-tag --title "$title" --notes-file notes.md $extra
