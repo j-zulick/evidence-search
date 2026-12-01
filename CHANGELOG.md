@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
+### Added
+
+- **Google searches can be placed.** `location` on `search` and `serp action=capture` now reaches Google: a canonical
+  place name (`City,Region,Country`) or `City, ST` for a US city. The browser route sends Google's `uule` parameter;
+  the SERP APIs get the name as their location setting. A United States name sets `gl=us` when no country is given.
+- **A default location.** `RESEARCH_GOOGLE_LOCATION` places every Google search that names none, so place-dependent
+  queries stop moving between runs. A named location wins; the default never leaves other engines out.
+- Google's engine entry records `location`, `location_source` (`request` or `default`) and `location_method`
+  (`uule` or `api_setting`). Each location is cached apart.
+
+### Changed
+
+- The browser service accepts a `uule` field and refuses a malformed one (`bad_uule`). A gateway that sends a location
+  to an older browser service gets `unsupported` instead of an unplaced result.
+
+### Fixed
+
+- The shopper example's 1 December update gives the overnight link-resolution range as 1 to 6 of 9 (the 08:50 UTC run
+  resolved 1 per page), not 2 to 6.
+
 ## [0.17.3] - 2026-12-01
 
 ### Changed

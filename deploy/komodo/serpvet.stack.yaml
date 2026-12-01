@@ -43,7 +43,7 @@ services:
 
   gateway:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-gateway:0.17.3
+    image: ghcr.io/j-zulick/serpvet-gateway:0.18.0
     # provider.env holds optional provider keys (one NAME=value per line); it may be absent.
     command: ["node", "--env-file-if-exists=/run/secrets/provider.env", "src/server.mjs"]
     environment:
@@ -63,6 +63,7 @@ services:
       RESEARCH_HTML_ENABLED: "false"
       RESEARCH_SYNTHESIS_REASONING_EFFORT: low
       RESEARCH_GOOGLE_DIRECT_DEVICES: desktop,mobile,tablet
+      RESEARCH_GOOGLE_LOCATION: ${RESEARCH_GOOGLE_LOCATION:-}   # default place for Google searches, e.g. "City, ST"; set in the Komodo stack Environment
       RESEARCH_BROWSER_FALLBACK_ENGINES: google              # asked when the open engines come back weak
       RESEARCH_CAMOUFOX_ENABLED: "true"
       RESEARCH_CAMOUFOX_URL: http://camoufox-reader:8790
@@ -108,14 +109,14 @@ services:
 
   camoufox-reader:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.17.3
+    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.18.0
     read_only: false            # the browser needs a writable profile directory
     shm_size: 512m
     mem_limit: 1500m
 
   app:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-app:0.17.3
+    image: ghcr.io/j-zulick/serpvet-app:0.18.0
     environment:
       PORT: "8792"
       GATEWAY_URL: http://gateway:8788

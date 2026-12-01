@@ -77,7 +77,7 @@ change how the first pass reads.
   its labels for AI Overviews and answer blocks, so it set aside the whole page (fixed in 0.12.2). Since then the
   parser reads 7–9 organic results per page, as many as the browser showed signed in.
 - Google wraps result links as opaque redirect tokens on these pages. SerpVet resolves them in the browser; links it
-  couldn't resolve were dropped, and how many resolve varies from page to page (2 to 6 of 9 overnight). Since 0.17.0 an
+  couldn't resolve were dropped, and how many resolve varies from page to page (1 to 6 of 9 overnight). Since 0.17.0 an
   unresolved result keeps its place under the address the page shows for it, marked `url_exact: false`. On the 09:14
   UTC run, "f-150 lariat fx4 for sale florida" kept **9 of 9** results (6 resolved, 3 by shown address) and the paint
   question 7 of 8 (one result showed no address).

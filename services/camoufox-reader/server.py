@@ -215,6 +215,10 @@ async def serp(req):
     if tbs in ("qdr:d", "qdr:w", "qdr:m", "qdr:y"): params["tbs"] = tbs
     gl = str(body.get("gl", "")).lower()
     if re.fullmatch(r"[a-z]{2}", gl): params["gl"] = gl
+    # uule: Google's encoded location (built by the gateway from a canonical place name); urlencode sends "+" as %2B
+    uule = str(body.get("uule", ""))
+    if re.fullmatch(r"w\+CAIQICI[A-Za-z0-9_-][A-Za-z0-9+/]{2,84}={0,2}", uule): params["uule"] = uule
+    elif uule: return web.json_response({"status":"bad_uule"}, status=400)
     params["safe"] = "off" if body.get("safe") == "off" else "active"
     want_html = body.get("want_html") is True
     device = str(body.get("device") or "desktop")
