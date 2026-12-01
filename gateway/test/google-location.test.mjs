@@ -2,6 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { canonicalLocation, uule, locationCountry } from '../src/google-location.mjs';
 import { GoogleSearch, googleSearchPolicy, BrowserProvider, SerperProvider } from '../src/google-search.mjs';
 import { GoogleDirectSearch, googleDirectPolicy } from '../src/google-direct.mjs';
+import { readFileSync } from 'node:fs';
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 function fakeBrowser() {
@@ -72,4 +73,16 @@ test('browser route: the location goes to the browser service as uule, and an ol
   assert.equal(sent.uule, uule('Pittsburgh,Pennsylvania,United States'));
   const old = await mk(undefined).search({ query: 'used trucks', location: 'Pittsburgh,Pennsylvania,United States' });
   assert.equal(old.status, 'unsupported');
+});
+
+test('browser route: the place Google says it used is kept on page_shape (signed out), sanitised', async () => {
+  const html = readFileSync(new URL('./fixtures/google/serp-mixed.html', import.meta.url), 'utf8');
+  const mk = shown => new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12, fetchImpl: async () => json(200, { status: 'ok', params_applied: true, html,
+    results: [], page: { title: 'x', path: '/search', challenge_text: false, no_match: false, location_shown: shown } }) });
+  const a = await mk({ place: 'Pittsburgh, PA', basis: 'based on your ip address', extra: 'dropped' }).search({ query: 'used trucks', location: 'Pittsburgh,Pennsylvania,United States' });
+  assert.deepEqual(a.page_shape.location_shown, { place: 'Pittsburgh, PA', basis: 'based on your ip address' });
+  const b = await mk(null).search({ query: 'used trucks' });
+  assert.equal(b.page_shape.location_shown, null);
+  const c = await mk({ place: 42 }).search({ query: 'used trucks' });
+  assert.equal(c.page_shape.location_shown, null);
 });

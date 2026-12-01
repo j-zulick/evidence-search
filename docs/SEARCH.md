@@ -119,6 +119,10 @@ with `RESEARCH_GOOGLE_LOCATION`; a named location wins over the default.
   be a place is refused as `location_not_recognised`; a well-formed name Google doesn't know is ignored by Google.
 - **How it's sent:** the browser route sends Google's `uule` parameter (the name, base64-encoded with its length); the
   SERP APIs get the name as their own location setting. A United States name also sets `gl=us` when no country is given.
+- **Did Google use it?** Signed-out pages report `page_shape.location_shown`: the place Google's footer says it used
+  and why (`{ place, basis }`, for example `based on your ip address`), or `null` when the footer names none. A
+  location that was sent but not used shows up here as the server's own area. `CAMOUFOX_UULE_PLUS` on the browser
+  service chooses how the `+` in `uule` is sent: `encoded` (`%2B`, the default) or `literal`.
 - **What is recorded:** Google's engine entry carries `location`, `location_source` (`request` or `default`) and
   `location_method` (`uule` or `api_setting`). The capture's own `location` tag is the one the caller named, so a
   search that only used the default is still filed with no location.

@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-01
+
+### Added
+
+- **Whether Google used the location.** Signed-out Google pages report `page_shape.location_shown`: the place
+  Google's footer names and its basis (`{ place, basis }`), or `null`. The first live capture on 0.18.0 sent the
+  default as `uule` but showed a local pack from the server's own area, so this is how the next captures are judged.
+- `CAMOUFOX_UULE_PLUS` (`encoded` by default, or `literal`) chooses how the `+` in `uule` is sent, so the two forms
+  can be compared live one at a time.
+
 ## [0.19.0] - 2026-12-01
 
 ### Added

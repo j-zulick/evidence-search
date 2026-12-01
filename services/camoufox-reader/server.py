@@ -223,7 +223,12 @@ async def serp(req):
     want_html = body.get("want_html") is True
     device = str(body.get("device") or "desktop")
     if device not in DEVICES: return web.json_response({"status":"bad_device"}, status=400)
-    url = "https://www.google.com/search?" + urllib.parse.urlencode(params)
+    # UULE_PLUS=literal sends uule's "+" unencoded (Google then reads it as a space), as many published examples do;
+    # the default sends it as %2B. Which one Google honours is measured live with page.location_shown.
+    if UULE_PLUS == "literal" and "uule" in params:
+        u = params.pop("uule"); url = "https://www.google.com/search?" + urllib.parse.urlencode(params) + "&uule=" + u
+    else:
+        url = "https://www.google.com/search?" + urllib.parse.urlencode(params)
     if LOCK.locked(): return web.json_response({"status":"busy"}, status=429)
     ck, ua = jar(body, url)
     if session != "signed_out" and not ck: return web.json_response({"status":"no_session_cookies"}, status=400)
@@ -266,7 +271,9 @@ async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="sign
             return web.json_response({"status":"blocked_url","renderer":VERSION}, status=403)
         out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True, "device": device, "device_applied": True,
                # title, path and whether the text reads like a challenge (never the text), so an empty page can be told apart
-               "page": {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "challenge_text": bool(_CHALLENGE.search(body)), "no_match": no_match},
+               "page": {"title": (await page.title())[:120], "path": urllib.parse.urlparse(cur).path[:80], "challenge_text": bool(_CHALLENGE.search(body)), "no_match": no_match,
+                        # the place Google's footer says it used, signed out only (a signed-in footer reflects the account)
+                        "location_shown": (await location_shown(page)) if session == "signed_out" else None},
                "device_method": "native" if device == "desktop" else "browser_emulation", "session": session, "session_applied": True}
         if want_html:
             # The page without scripts, styles and inline image data: results and their markup stay, the bulk goes.
@@ -302,6 +309,18 @@ SLIM_HTML_JS = """() => { const d = document.documentElement.cloneNode(true);
   d.querySelectorAll('[style]').forEach(e => { if (e.getAttribute('style').length > 300) e.removeAttribute('style'); });
   return '<!doctype html>' + d.outerHTML; }"""
 _KL = re.compile(r"^[a-z]{2}-[a-z]{2}$")
+
+UULE_PLUS = os.environ.get("CAMOUFOX_UULE_PLUS", "encoded")
+if UULE_PLUS not in ("encoded", "literal"): raise SystemExit("CAMOUFOX_UULE_PLUS must be encoded or literal")
+# Google's footer names the place it used and why ("Pittsburgh, PA - Based on your IP address - Update location").
+_LOC_BASIS = re.compile(r"(?:^|\n)\s*([^\n]{2,80}?)\s*[-–·•]\s*((?:based on|from) your [a-z ]{2,40}|update location|precise location)", re.I)
+async def location_shown(page):
+    try:
+        t = await page.evaluate("(() => { const el = document.querySelector('#fbar, #footcnt, footer, [role=contentinfo]'); return el ? el.innerText.slice(0, 600) : ''; })()")
+    except Exception:
+        return None
+    m = _LOC_BASIS.search(t or "")
+    return {"place": m.group(1).strip()[:80], "basis": m.group(2).strip().lower()[:60]} if m else None
 async def ddg(req):
     try: body = await req.json()
     except Exception: return web.json_response({"error":"bad_json"}, status=400)
