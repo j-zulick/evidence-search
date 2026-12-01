@@ -58,7 +58,7 @@ export function importSerp(client, a, { store, now = () => new Date() }) {
     status: items.length ? 'ok' : 'no_results', query: a.query,
     request: { engines: ['google'], device, location: tags.location, language: tags.language, session, num: items.length },
     results: mergeRecords([{ provider: 'google', items }], { limit: Math.max(1, items.length), tags }),
-    engines: { google: { status: items.length ? 'ok' : 'no_results', provenance: 'imported_html', capture_method: method, page_sha256: page.sha256 } },
+    engines: { google: { status: items.length ? 'ok' : 'no_results', provenance: 'imported_html', capture_method: method, page_sha256: page.sha256, blocks: parsed.left_out } },
     left_out: { ...parsed.left_out, ...(unresolved ? { unresolved_links: unresolved } : {}) },
     coverage: { imported: true, ai_overview: Boolean(parsed.ai_overview) },
     fetched_at: capturedAt,

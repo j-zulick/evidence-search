@@ -196,7 +196,7 @@ export class GoogleSearch {
       if (r.status === 'ok' || r.status === 'no_results') {
         const results = (r.results || []).map((x, i) => ({ ...x, rank: (args.page - 1) * args.num + i + 1, url: cleanUrl(x.url) || x.url }));
         const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), ...(args.session !== 'signed_out' ? { session: args.session } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
-          results, ...(r.left_out ? { left_out: r.left_out } : {}), ...(r.ai_overview ? { ai_overview: r.ai_overview } : {}), attempts, cached: false,
+          results, ...(r.left_out ? { left_out: r.left_out } : {}), ...(r.page ? { page: r.page } : {}), ...(r.ai_overview ? { ai_overview: r.ai_overview } : {}), attempts, cached: false,
           notes: ['Organic Google results only: the AI Overview, ads and answer boxes are left out.', p === 'browser' ? 'Fetched by a private browser (free, rate limited).' : `Fetched through the ${p} SERP API (counts against its daily cap).`] };
         this.counters[results.length ? 'ok' : 'no_results']++;
         if (results.length && this.policy.cacheTtlMs > 0) { this.cache.delete(key); this.cache.set(key, { at: this.now(), value }); while (this.cache.size > 1000) this.cache.delete(this.cache.keys().next().value); }

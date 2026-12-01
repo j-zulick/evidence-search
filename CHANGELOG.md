@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-01
+
+### Added
+
+- **Page shape for signed-out Google captures** (`engines.google.page`): size and SHA-256, layout, number of title links,
+  short block headings and `data-attrid` markers, without the page's text. It shows whether a short results list came
+  from a plainer page or from blocks the parser skipped. Never kept for signed-in pages.
+
+### Fixed
+
+- **A Google page's own blocks never reached captures, history or drift.** The browser route counted the AI Overview,
+  ads, map packs, listings and panels, but the search kept only the registry's `left_out` (engines not asked). The
+  counts now ride on the Google engine's entry (`engines.google.blocks`), imported pages fill the same field, and
+  `JOB=drift` reads its `blocks` and its AI Overview check from there. Before, drift's AI Overview change could never
+  fire on a live capture.
+
 ## [0.11.1] - 2026-12-01
 
 ### Fixed

@@ -8,6 +8,7 @@
 //  - GoogleLinkCache: remembers token -> destination lookups (bounded, TTL, optional file) so a link is resolved once.
 // Google's markup changes without notice; the exclusions are defensive and covered by fixtures in test/google-results.test.mjs.
 import { parse } from 'node-html-parser';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -205,6 +206,28 @@ export function parseGoogleSerp(html, { num = 10, base = 'https://www.google.com
   left_out.shopping = shopSections.size;
   for (const [k, set] of Object.entries(blockSections)) left_out[k] = set.size;
   return { results, left_out, ...(ai_overview ? { ai_overview } : {}) };
+}
+
+// ---- page shape ----------------------------------------------------------------------------------------------------
+// What a results page was made of, without its text: size and SHA-256, which layout it used, how many title links it had,
+// its short block headings and its data-attrid markers. Saved with signed-out captures so a short results list can be
+// explained (a plainer page, or blocks the parser skipped) without keeping the page itself.
+export function pageShape(html) {
+  const h = String(html || '');
+  const doc = parse(h, { blockTextElements: { script: false, style: false, noscript: false } });
+  const root = doc.querySelector('#rso') || doc.querySelector('#search') || doc.querySelector('#main');
+  const layout = root ? root.id : 'none';
+  const scope = root || doc;
+  const headings = [], seen = new Set();
+  for (const el of scope.querySelectorAll('h2, [role="heading"]')) {
+    if (ancestors(el).some(a => a.tagName === 'A')) continue;
+    const t = shortText(el); if (!t || t.length > 40 || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase()); headings.push(t); if (headings.length >= 25) break;
+  }
+  const attrids = [...new Set(scope.querySelectorAll('[data-attrid]').map(e => (e.getAttribute('data-attrid') || '').split(/[:/]/).filter(Boolean)[0] || '').filter(Boolean))].slice(0, 20);
+  const titleLinks = new Set(scope.querySelectorAll('a[href] h3, a[href] [role="heading"]').map(x => ancestors(x).find(a => a.tagName === 'A'))).size;
+  return { sha256: createHash('sha256').update(h).digest('hex'), bytes: Buffer.byteLength(h), layout, title_links: titleLinks,
+    sections: root ? root.childNodes.filter(c => c.nodeType === 1).length : 0, headings, attrids };
 }
 
 // ---- token -> destination cache ------------------------------------------------------------------------------------

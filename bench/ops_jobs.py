@@ -287,15 +287,25 @@ def key_set(search, top=10):
     return [r.get("url_key") or r.get("url") for r in (search.get("results") or [])[:top]]
 
 
+def page_blocks(item):
+    """The Google page's own blocks for a capture or a saved search: engines.google.blocks (captures; engine_outcomes in
+    history), else the numeric counts that imports keep in left_out. The registry's left_out lists engines, not blocks."""
+    eng = (item.get("engines") if isinstance(item.get("engines"), dict) else None) or item.get("engine_outcomes") or {}
+    b = (eng.get("google") or {}).get("blocks")
+    if not isinstance(b, dict):
+        b = {k: v for k, v in (item.get("left_out") or {}).items() if isinstance(v, (int, float))}
+    return {k: v for k, v in b.items() if isinstance(v, (int, float)) and v}
+
+
 def ai_shown(search):
-    return (search.get("left_out") or {}).get("ai_overview", 0) > 0
+    return page_blocks(search).get("ai_overview", 0) > 0
 
 
 def job_drift(j):
     floor, rows, changed = float(env("DRIFT_MIN_OVERLAP", "0.6")), [], []
     for q in queries_from_env():
         cap = j.call("serp", {"action": "capture", "query": q, "devices": ["desktop"], "sessions": ["signed_out"], "engines": ["google"]})
-        blocks = {k: v for k, v in ((cap.get("captured") or [{}])[0].get("left_out") or {}).items() if v}   # what the page showed besides organic results
+        blocks = page_blocks(cap if "engines" in cap else (cap.get("captured") or [{}])[0])   # what the page showed besides organic results
         hist = j.call("serp", {"action": "history", "query": q, "limit": 20}).get("searches") or []
         same = [h for h in hist if h.get("device") == "desktop" and h.get("session") == "signed_out" and h.get("results")][:2]
         if len(same) < 2:
