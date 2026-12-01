@@ -461,7 +461,14 @@ def job_yacy(j):
     base = env("YACY_URL", "http://yacy:8090").rstrip("/")
     user, password = env("YACY_USER", "admin"), env("YACY_PASSWORD")
     anon, _ = http_status(urllib.request.build_opener(), base + "/Status.html")
-    out = {"yacy_url": base, "anonymous": anon, "password_set": bool(password)}
+    schemes = []
+    try:
+        urllib.request.build_opener().open(base + "/Status.html", timeout=20)
+    except urllib.error.HTTPError as e:   # which login schemes YaCy offers (Basic, Digest), from its 401 challenge
+        schemes = sorted({h.split()[0] for h in e.headers.get_all("WWW-Authenticate") or [] if h.strip()})
+    except Exception:
+        pass
+    out = {"yacy_url": base, "anonymous": anon, "auth_schemes": schemes, "password_set": bool(password)}
     if password:
         out["password_yaml_safe"] = yaml_safe(password)   # yes/no only; the password is never printed
     if not password:

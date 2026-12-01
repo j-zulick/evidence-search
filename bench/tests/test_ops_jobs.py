@@ -257,6 +257,7 @@ class YacyJob(unittest.TestCase):
             out = ops_jobs.job_yacy(J())
             self.assertEqual(out["status"], "ok")
             self.assertEqual(out["anonymous"], 401)
+            self.assertEqual(out["auth_schemes"], ["Basic"])
             self.assertEqual(out["admin_login"], 200)
             self.assertEqual(out["crawls"][0], {"seed": "https://docs.example/", "status": 200, "token": True})
             self.assertEqual(out["crawls"][1]["status"], "invalid_url")
