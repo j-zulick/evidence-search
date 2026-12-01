@@ -149,17 +149,18 @@ def _g_redirect(u):
 def _dest_ok(u):
     try: p = urllib.parse.urlparse(u); return p.scheme in ("http", "https") and bool(p.hostname) and not _ANYG.search(p.hostname.lower())
     except Exception: return False
-async def resolve_links(ctx, page, res, referer, budget_s=25.0, parallel=4):
+async def resolve_links(ctx, page, res, referer, budget_s=25.0, parallel=1):
     """Cheapest first: (1) one request per link in this browser context with the search page as referer, for every link
-    at once (at most `parallel` in flight), so one slow link can't use up the budget; then, only for links that failed and
-    in page order, (2) scroll the result into view (Google activates links lazily) and retry; (3) a real ctrl-click into a
+    before any fallback, so one stubborn link can't use up the budget. One at a time by default: live, 4 concurrent
+    redirect requests from one context resolved 2 of 9 links where one at a time resolved 5-6. Then, only for links that
+    failed and in page order, (2) scroll the result into view (Google activates links lazily) and retry; (3) a real ctrl-click into a
     new tab, reading where it lands. Steps 1-2 never fetch the destination; step 3 is the fallback and runs under ctx.route(guard)."""
     deadline = time.monotonic() + budget_s; stats = {"resolved": 0, "unresolved": 0, "via_click": 0}
     async def ask(cand):
         try:
             left = deadline - time.monotonic()
             if left <= 0: return None
-            resp = await ctx.request.get(cand, max_redirects=0, timeout=int(min(6.0, left) * 1000), headers={"referer": referer})
+            resp = await ctx.request.get(cand, max_redirects=0, timeout=int(min(4.0, left) * 1000), headers={"referer": referer})
             loc = resp.headers.get("location"); await resp.dispose()
             loc = urllib.parse.urljoin(cand, loc) if loc else None
             return loc if loc and _dest_ok(loc) else None
