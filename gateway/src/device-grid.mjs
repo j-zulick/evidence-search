@@ -70,6 +70,7 @@ export const GRID_HTML = `<!doctype html>
     return null;
   }
   window.addEventListener('message', e => {
+    if (e.source !== window.parent) return;   // only the host frame speaks to the view
     const m = e.data; if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0') return;
     if (m.id === 1 && (m.result || m.error)) { post({ method: 'ui/notifications/initialized', params: {} }); return; }
     if (typeof m.method === 'string' && m.method.endsWith('tool-result')) render(fromToolResult(m.params));

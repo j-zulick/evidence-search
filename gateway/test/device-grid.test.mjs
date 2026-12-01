@@ -25,6 +25,7 @@ test('text grid: one row per page, one column per condition, – for a miss, pip
 test('MCP Apps view: writes result text with textContent only and speaks the ui/ handshake', () => {
   assert.equal(GRID_MIME, 'text/html;profile=mcp-app'); assert.equal(GRID_URI, 'ui://serpvet/device-grid');
   assert.doesNotMatch(GRID_HTML, /innerHTML|insertAdjacentHTML|document\.write|eval\(|<script src|https?:\/\/(?!www\.w3)/);
+  assert.match(GRID_HTML, /e\.source !== window\.parent/, 'messages from anything but the host frame are ignored');
   assert.match(GRID_HTML, /ui\/initialize/); assert.match(GRID_HTML, /ui\/notifications\/initialized/); assert.match(GRID_HTML, /tool-result/);
 });
 
