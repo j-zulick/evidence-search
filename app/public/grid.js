@@ -1,5 +1,6 @@
 // Device grid page: reads ?q=&devices=&sessions=&location=&language=, asks /api/grid and draws the table.
-// Every value from the gateway is written with textContent; nothing is parsed as HTML.
+// Every value from the gateway is written with textContent; nothing is parsed as HTML. Paths are relative, so the
+// page works when the app is served under a prefix (for example /app behind nginx).
 (() => {
   const $ = id => document.getElementById(id);
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e; };
@@ -39,7 +40,7 @@
     if (!params.get('q')) return;
     status.textContent = 'Loading…'; $('g-table').hidden = true;
     try {
-      const res = await fetch('/api/grid?' + params, { headers: { 'x-requested-with': 'serpvet' } });
+      const res = await fetch('api/grid?' + params, { headers: { 'x-requested-with': 'serpvet' } });
       const r = await res.json();
       if (!res.ok || r.error || !Array.isArray(r.pages)) { status.textContent = r.status === 'no_saved_searches' ? 'No saved searches for this query under these conditions yet.' : `Could not load the grid (${r.status || res.status}).`; return; }
       if (!r.pages.length) { status.textContent = 'The saved searches have no results to compare.'; return; }
@@ -52,7 +53,7 @@
     for (const name of ['devices', 'sessions']) p.set(name, [...form.querySelectorAll(`input[name="${name}"]:checked`)].map(b => b.value).join(','));
     const keep = new URLSearchParams(location.search);
     for (const k of ['location', 'language']) if (keep.get(k)) p.set(k, keep.get(k));
-    history.replaceState(null, '', '/grid?' + p); load(p);
+    history.replaceState(null, '', 'grid?' + p); load(p);
   });
   load(fromUrl());
 })();

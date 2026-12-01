@@ -31,7 +31,8 @@ bold; ranks 1 to 3 are shaded; titles show on hover; each page links to itself.
 - `app/server.mjs`, route `GET /api/grid`: CSRF check, `gridArgs`, the per-user search limit, then
   `serp` compare through the gateway with the app's own token. The browser never sees the gateway token.
 - The gateway adds `grid_url` to compare answers (and to multi-condition captures) when `RESEARCH_APP_URL` is set to
-  the app's public address (https, or `http://localhost` for local use). The text table ends with the same link.
+  the app's public address, including any path prefix the app is served under (https, or `http://localhost` for local
+  use). The page uses relative paths, so it works under a prefix such as `/app`. The text table ends with the same link.
 
 **Setup.** Set `RESEARCH_APP_URL` in the gateway's environment (Komodo stack Environment, or `deploy/.env`). The app's
 gateway client needs the `serp` tool, which it already has for the AI Overview audit page.
