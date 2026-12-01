@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-01
+
+### Fixed
+
+- **Google captures on the server kept only the links the browser resolved before its 25 s budget ran out.** Live
+  `link_resolution` showed 5–6 of 7–9 opaque result links resolved and 2–4 dropped; the gateway can't resolve them
+  without the browser. Each unresolved link ran every fallback in turn, so one stubborn link used up the budget. The
+  browser now sends each link's own redirect request at once (at most 4 in flight; still one request per link, the
+  destination never fetched) and spends the rest of the budget on fallbacks only for links that failed.
+
+### Changed
+
+- Docs: drift on place-dependent queries can show near-zero overlap from Google's per-request location (DEPLOY);
+  crawlee-server is 2.3 or later and its browser image is not used yet (ARCHITECTURE).
+
 ## [0.14.1] - 2026-12-01
 
 ### Fixed

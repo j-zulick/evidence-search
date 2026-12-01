@@ -40,4 +40,41 @@ for name in ('"unrecognised_page"', 'if not d.get("no_results_message")'):
 for name in ('SLIM_HTML_JS', "script, style, noscript", 'html_omitted', '3_000_000'):
     if name not in full: gfails.append("missing " + name)
 print("ddg diagnosis cases", 3, "failures", gfails)
-sys.exit(1 if fails or dfails or gfails else 0)
+# Opaque result links: every link's own redirect request runs at once (bounded), so slow links can't use up the budget;
+# the scroll fallback runs only for links that failed.
+import asyncio, time, urllib.parse
+rl = types.ModuleType("rl"); rl.__dict__.update({"asyncio": asyncio, "time": time, "urllib": urllib})
+exec(full[full.index("import re\n_GHOST"):full.index("async def serp(req):")], rl.__dict__)
+class Resp:
+    def __init__(self, loc): self.headers = {"location": loc} if loc else {}
+    async def dispose(self): pass
+class Req:
+    def __init__(self, delay, bad): self.delay, self.bad, self.calls, self.active, self.peak = delay, bad, 0, 0, 0
+    async def get(self, url, **kw):
+        self.calls += 1; self.active += 1; self.peak = max(self.peak, self.active)
+        try:
+            await asyncio.sleep(self.delay); tok = url.split("url=")[-1]
+            return Resp(None if tok in self.bad else "https://dealer%s.example/page" % tok)
+        finally: self.active -= 1
+class Ctx:
+    def __init__(self, delay, bad=()): self.request = Req(delay, set(bad))
+class Loc:
+    def nth(self, i): return self
+    async def scroll_into_view_if_needed(self, **kw): pass
+    async def click(self, **kw): raise RuntimeError("no click in tests")
+class Page:
+    def locator(self, sel): return Loc()
+rfails = []
+res = [{"url": "https://www.google.com/goto?url=%d" % i, "title": "T%d" % i} for i in range(9)]
+out, st = asyncio.run(rl.resolve_links(Ctx(0.3), Page(), [dict(r) for r in res], "https://www.google.com/search?q=x", budget_s=2.0))
+if st["resolved"] != 9: rfails.append("all 9 resolved within a budget that fits 6 one at a time: %s" % st)
+if any("google.com" in r["url"] for r in out): rfails.append("a google link was left in place")
+ctx = Ctx(0.05, bad={"2"}); out, st = asyncio.run(rl.resolve_links(ctx, Page(), [dict(r) for r in res], "r", budget_s=2.0))
+if st != {"resolved": 8, "unresolved": 1, "via_click": 0}: rfails.append("one bad link: %s" % st)
+if ctx.request.peak > 4: rfails.append("more than 4 requests in flight: %d" % ctx.request.peak)
+if ctx.request.calls != 10: rfails.append("the bad link is retried once after scrolling, the others asked once: %d calls" % ctx.request.calls)
+direct = [{"url": "https://dealer.example/x", "title": "D"}]
+out, st = asyncio.run(rl.resolve_links(Ctx(0.01), Page(), direct, "r"))
+if st["resolved"] or st["unresolved"] or out[0]["url"] != "https://dealer.example/x": rfails.append("a direct link was touched")
+print("link resolution cases", 3, "failures", rfails)
+sys.exit(1 if fails or dfails or gfails or rfails else 0)

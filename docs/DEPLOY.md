@@ -97,7 +97,9 @@ How the pieces fit:
   `JOB=drift` weekly) run by a scheduled Komodo Procedure. With `ALERT_WEBHOOK` set (an n8n webhook that emails you,
   for example), an engine that fails, a query whose results changed, or any job that stops with an error is POSTed
   as JSON (`source`, `job`, `status`, `summary`, `at`, `out` plus details); a job error also exits 1, so the
-  Procedure run fails.
+  Procedure run fails. Drift captures send no location, so for place-dependent queries Google picks one per request:
+  listing pages for different towns can make two captures minutes apart share no page (seen live for
+  "f-150 lariat fx4 for sale florida"). Read a low overlap on such queries as location churn, not a ranking change.
 - **A second server over the private network.** An index you run yourself (YaCy) or a local model can sit on another
   server in the same private network; the stack reaches it by private address, and its ports stay closed to the
   internet.
