@@ -162,7 +162,11 @@ export class GoogleDirectSearch {
     const { results: resolved, stats } = await resolveGoogleLinks(raw, { fetchImpl: this.fetch, signal, links: this.links });
     this.counters.links_resolved += stats.resolved + stats.decoded; this.counters.links_unresolved += stats.unresolved;
     const results = cleanResults(resolved, 10);
-    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, extraction, ...(left_out ? { left_out } : {}), ...(page_shape ? { page_shape } : {}), ...(this.aiOverview ? { ai_overview: this.aiOverview } : {}) }; }
+    // how many opaque result links the browser and then the gateway resolved, and how many were dropped unresolved
+    const n = v => (Number.isInteger(v) ? v : null);
+    const link_resolution = { browser: r.links && typeof r.links === 'object' ? { resolved: n(r.links.resolved), unresolved: n(r.links.unresolved), via_click: n(r.links.via_click) } : null,
+      gateway: { resolved: stats.resolved + stats.decoded, unresolved: stats.unresolved }, candidates: raw.length, kept: results.length };
+    return { status: results.length ? 'ok' : 'no_results', engine: 'google_direct', provenance: 'camoufox_browser', clearance, ...(this.device ? { device: this.device, device_method: r.device_method || 'browser_emulation' } : {}), ...(this.session ? { session: this.session } : {}), query: q, fetched_at: new Date(this.now()).toISOString(), results, extraction, ...(left_out ? { left_out } : {}), ...(page_shape ? { page_shape } : {}), link_resolution, ...(this.aiOverview ? { ai_overview: this.aiOverview } : {}) }; }
   // AI Overview citations behind opaque Google links: one redirect request each (same as result links); a reference
   // that can't be resolved is dropped rather than shown as a google.com address. Re-indexed in page order.
   async #resolveRefs(ai, signal) {

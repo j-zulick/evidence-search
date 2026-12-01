@@ -311,18 +311,20 @@ def job_drift(j):
         blocks = page_blocks(cap if "engines" in cap else (cap.get("captured") or [{}])[0])   # what the page showed besides organic results
         item = cap if "engines" in cap else (cap.get("captured") or [{}])[0]
         g = (item.get("engines") or {}).get("google") or {}
-        page = dict(g.get("page_shape") or {}, extraction=g.get("extraction")) if g.get("page_shape") or g.get("extraction") else None   # page shape (signed out) and which extraction ran
+        page = dict(g.get("page_shape") or {}, extraction=g.get("extraction"), links=g.get("link_resolution")) if g.get("page_shape") or g.get("extraction") else None   # links: opaque result links resolved / dropped   # page shape (signed out) and which extraction ran
         hist = j.call("serp", {"action": "history", "query": q, "limit": 20, "with_results": True}).get("searches") or []   # history rows carry results only when asked
+        got = {"results": len(item.get("results") or []), "stored_id": item.get("search_id")}   # what the capture itself returned
         same = [h for h in hist if h.get("device") == "desktop" and h.get("session") == "signed_out" and h.get("results")][:2]
         if len(same) < 2:
-            rows.append({"query": q, "capture": cap.get("status"), "status": "no_previous_capture", "blocks": blocks, "page": page})
+            rows.append({"query": q, "capture": cap.get("status"), "status": "no_previous_capture", "blocks": blocks, "page": page, "got": got})
             continue
         now, before = key_set(same[0]), key_set(same[1])
         union = set(now) | set(before)
         ov = round(len(set(now) & set(before)) / len(union), 3) if union else None
         row = {"query": q, "capture": cap.get("status"), "now_id": same[0].get("id"), "before_id": same[1].get("id"),
                "before_at": same[1].get("fetched_at"), "top10_overlap": ov, "came": [k for k in now if k not in before],
-               "went": [k for k in before if k not in now], "ai_overview": {"before": ai_shown(same[1]), "now": ai_shown(same[0])}, "blocks": blocks, "page": page}
+               "went": [k for k in before if k not in now], "ai_overview": {"before": ai_shown(same[1]), "now": ai_shown(same[0])}, "blocks": blocks, "page": page, "got": got,
+               "now_results": len(now), "before_results": len(before)}
         if (ov is not None and ov < floor) or row["ai_overview"]["before"] != row["ai_overview"]["now"]:
             changed.append(row)
         rows.append(row)

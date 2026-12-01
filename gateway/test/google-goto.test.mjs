@@ -94,6 +94,9 @@ test('withheld page HTML is said, not hidden: extraction "browser" and page_shap
   assert.equal(withHtml.page_shape.layout, 'rso');
   assert.equal(withHtml.page_shape.title_links, 1);
   assert.equal(withHtml.page_shape.parser_results, 1);
+  assert.deepEqual(withHtml.link_resolution, { browser: null, gateway: { resolved: 0, unresolved: 0 }, candidates: 1, kept: 1 }, 'link counts say what was kept');
+  const counted = await mk({ status: 'ok', html, results: [], links: { resolved: 3, unresolved: 6, via_click: 1 } }).search({ query: 'acme roadster' });
+  assert.deepEqual(counted.link_resolution.browser, { resolved: 3, unresolved: 6, via_click: 1 }, "the browser's own resolver counts are kept");
   // a page whose only title link sits in an AI Overview: the parser finds nothing, and left_out says why
   const aiOnly = '<html><body><div id="search"><div id="rso"><div class="MjjYud"><div><span>AI Overview</span><a href="https://three.example.com/"><h3>Three</h3></a></div></div></div></div></body></html>';
   const rejected = await mk({ status: 'ok', html: aiOnly, results: [{ url: 'https://three.example.com/', title: 'Three' }] }).search({ query: 'acme roadster' });
