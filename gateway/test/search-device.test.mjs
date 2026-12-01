@@ -118,7 +118,8 @@ test('registry: engines=free sends mobile to the browser route only and records 
   const google = new GoogleSearch({ policy: policy({ RESEARCH_GOOGLE_CACHE_TTL_S: '0' }), browser: c.browser, serpapi: s.provider });
   const reg = new SearchRegistry({ providers: createProviders({ google }), now: FIXED });
   const r = await reg.search({ query: 'running shoes', device: 'mobile' });
-  const { blocks, page, ...googleEntry } = r.engines.google;
+  const { blocks, page_shape: page, extraction, ...googleEntry } = r.engines.google;
+  assert.equal(extraction, 'parser');
   assert.deepEqual(googleEntry, { status: "ok", state: "results", results: 3, route: "browser", device_method: "browser_emulation" });
   // the page's own blocks and shape ride on the engine's entry (saved with the search; drift and history read them)
   assert.equal(blocks.ai_overview, 1); assert.equal(blocks.ad, 1);

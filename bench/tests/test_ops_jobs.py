@@ -39,7 +39,8 @@ class Fake(BaseHTTPRequestHandler):
             out = {"status": "ok", "searches": [s1, s0]}
         elif body["tool"] == "serp" and a.get("action") == "capture":
             out = {"status": "ok", "condition": "desktop/signed_out", "left_out": {"bing": "not_asked"},
-                   "engines": {"google": {"status": "ok", "blocks": {"ad": 0, "local_pack": 1, "sponsored_listings": 1, "knowledge_panel": 0}}}}
+                   "engines": {"google": {"status": "ok", "blocks": {"ad": 0, "local_pack": 1, "sponsored_listings": 1, "knowledge_panel": 0},
+                                          "extraction": "parser", "page_shape": {"layout": "rso", "title_links": 7, "headings": ["Places"]}}}}
         elif body["tool"] == "serp":
             out = {"status": "ok", "search_id": 7, "label": "import:other", "results": [{"rank": 1}], "page": {"session_seen_on_page": "signed_out"}}
         elif body["tool"] == "search":
@@ -133,6 +134,8 @@ class OpsJobsTest(unittest.TestCase):
         self.assertTrue(Fake.hooks[-1]["out"].startswith(self.d) and Fake.hooks[-1]["at"].endswith("Z"))
         self.assertEqual(Fake.hooks[-1]["changed"][0]["came"], ["z.example/9"])
         self.assertEqual(Fake.hooks[-1]["changed"][0]["blocks"], {"local_pack": 1, "sponsored_listings": 1}, "non-zero block counts only")
+        self.assertEqual(Fake.hooks[-1]["changed"][0]["page"]["title_links"], 7)
+        self.assertEqual(Fake.hooks[-1]["changed"][0]["page"]["extraction"], "parser")
         p = self.run_job(JOB="engines", ENGINES="bing,brave", GAP="0", ALERT_WEBHOOK=hook)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual([f["engine"] for f in Fake.hooks[-1]["failing"]], ["brave"])

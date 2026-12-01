@@ -45,7 +45,7 @@ export function createProviders({ searchService = null, google = null, ddg = nul
       return { status: r?.status || 'unknown', provider: r?.provider || null, items: r?.status === 'ok' && Array.isArray(r.results) ? r.results : [],
         ...(r?.device_method ? { device_method: r.device_method } : {}), ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}),
         // the page's own blocks (AI Overview, ads, map pack, listings, panels...) and its shape, kept on the engine's entry
-        ...(r?.left_out ? { blocks: r.left_out } : {}), ...(r?.page ? { page: r.page } : {}) };
+        ...(r?.left_out ? { blocks: r.left_out } : {}), ...(r?.page_shape ? { page_shape: r.page_shape } : {}), ...(r?.extraction ? { extraction: r.extraction } : {}) };
     },
   });
   if (ddg) list.push({

@@ -4,7 +4,7 @@
 import asyncio, ipaddress, json, socket, time, urllib.parse
 from aiohttp import web
 from camoufox.async_api import AsyncCamoufox
-LOCK = asyncio.Lock(); BROWSER = None; CM = None; VERSION = "camoufox-0.4.11+ssrf-20261108+goto-ddg-20261109+device-20261126+ddgdiag-20261130"
+LOCK = asyncio.Lock(); BROWSER = None; CM = None; VERSION = "camoufox-0.4.11+ssrf-20261108+goto-ddg-20261109+device-20261126+ddgdiag-20261130+slimhtml-20261201"
 # v3 (ssrf-20261108): address policy = only globally routable unicast (ipaddress.is_global), IPv4-mapped/6to4/NAT64 unwrapped,
 # ports 80/443 only (CAMOUFOX_ALLOWED_PORTS for tests), and every request the browser makes - including redirect hops, which
 # Playwright's route() does not see - is checked after the load, by URL and by the peer IP actually connected to; any non-public hop -> blocked_url, no content returned.
@@ -253,8 +253,12 @@ async def _serp(url, n, ck, ua, want_html=False, device="desktop", session="sign
         out = {"status":"ok","renderer":VERSION,"results": res, "links": rstats, "params_applied": True, "device": device, "device_applied": True,
                "device_method": "native" if device == "desktop" else "browser_emulation", "session": session, "session_applied": True}
         if want_html:
-            html = await page.content()
-            if len(html) <= 1_500_000: out["html"] = html
+            # The page without scripts, styles and inline image data: results and their markup stay, the bulk goes.
+            # A full Google page often passes 1.5 MB; withheld HTML used to leave only the simpler browser extraction.
+            html = await page.evaluate(SLIM_HTML_JS)
+            out["html_bytes"] = len(html)
+            if len(html) <= 3_000_000: out["html"] = html
+            else: out["html_omitted"] = "too_large"
         return web.json_response(out)
     except Exception as e:
         return web.json_response({"status":"failed","renderer":VERSION,"error":type(e).__name__}, status=502)
@@ -275,6 +279,11 @@ def ddg_page_summary(d):
     """Title, data-testid markers and whether the text reads like a challenge: enough to tell why, no page content."""
     return {"title": str(d.get("title", ""))[:120], "markers": [str(m)[:40] for m in (d.get("markers") or [])][:20],
             "challenge_text": bool(_CHALLENGE.search(str(d.get("text", ""))))}
+SLIM_HTML_JS = """() => { const d = document.documentElement.cloneNode(true);
+  d.querySelectorAll('script, style, noscript, link[rel="preload"], link[rel="stylesheet"]').forEach(e => e.remove());
+  d.querySelectorAll('img[src^="data:"], image[href^="data:"]').forEach(e => { e.removeAttribute('src'); e.removeAttribute('href'); });
+  d.querySelectorAll('[style]').forEach(e => { if (e.getAttribute('style').length > 300) e.removeAttribute('style'); });
+  return '<!doctype html>' + d.outerHTML; }"""
 _KL = re.compile(r"^[a-z]{2}-[a-z]{2}$")
 async def ddg(req):
     try: body = await req.json()

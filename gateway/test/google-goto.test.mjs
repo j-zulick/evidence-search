@@ -80,3 +80,18 @@ test('redirect links are resolved a few at a time, in page order', async () => {
   assert.equal(stats.resolved, 9); assert.ok(peak <= 3, 'at most three at once');
   assert.deepEqual(results.map(r => r.url), raw.map((_, i) => 'https://dest.example/CAES' + i));
 });
+
+test('withheld page HTML is said, not hidden: extraction "browser" and page_shape.omitted; with HTML, the parser and the shape', async () => {
+  const mk = body => new GoogleDirectSearch({ policy: googleDirectPolicy({}), now: () => 1e12,
+    fetchImpl: async u => json(200, body) });
+  const noHtml = await mk({ status: 'ok', html_omitted: 'too_large', html_bytes: 3200000,
+    results: [{ url: 'https://one.example.com/', title: 'One', snippet: 's1' }] }).search({ query: 'acme roadster' });
+  assert.equal(noHtml.extraction, 'browser');
+  assert.deepEqual(noHtml.page_shape, { omitted: 'too_large', bytes: 3200000 });
+  const html = '<html><body><div id="search"><div id="rso"><div class="MjjYud"><div class="g"><a href="https://two.example.com/"><h3>Two</h3></a></div></div></div></div></body></html>';
+  const withHtml = await mk({ status: 'ok', html, results: [] }).search({ query: 'acme roadster' });
+  assert.equal(withHtml.extraction, 'parser');
+  assert.equal(withHtml.page_shape.layout, 'rso');
+  assert.equal(withHtml.page_shape.title_links, 1);
+  assert.equal(withHtml.results[0].url, 'https://two.example.com/');
+});
