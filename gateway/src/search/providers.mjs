@@ -36,17 +36,18 @@ export function createProviders({ searchService = null, google = null, ddg = nul
   if (google) list.push({
     name: 'google', kind: 'free',
     // mobile and tablet come from the browser route or SerpApi's device setting.
-    supports: { devices: Array.isArray(google.supportsDevices) ? google.supportsDevices : ['desktop'], sessions: Array.isArray(google.supportsSessions) ? google.supportsSessions : ['signed_out'] },
+    // location: a Google canonical place name, sent as uule (browser) or the API's location setting
+    supports: { devices: Array.isArray(google.supportsDevices) ? google.supportsDevices : ['desktop'], sessions: Array.isArray(google.supportsSessions) ? google.supportsSessions : ['signed_out'], location: true },
     async run(req, { signal }) {
       const device = req.device && req.device !== 'desktop' ? req.device : null;
       const r = await google.search({ query: req.query, num: req.num || 10, page: req.page || 1, language: req.language || 'en',
         safe: req.safe === 'off' ? 'off' : 'active', ...(req.time_range ? { time_range: req.time_range } : {}),
-        ...(device ? { device } : {}), ...(req.session && req.session !== 'signed_out' ? { session: req.session } : {}), ...(req.fresh ? { fresh: true } : {}), prefer: req.engines == null || req.engines === 'free' ? 'free' : 'auto' }, { signal });
+        ...(device ? { device } : {}), ...(req.session && req.session !== 'signed_out' ? { session: req.session } : {}), ...(req.fresh ? { fresh: true } : {}), ...(req.location ? { location: req.location } : {}), prefer: req.engines == null || req.engines === 'free' ? 'free' : 'auto' }, { signal });
       return { status: r?.status || 'unknown', provider: r?.provider || null, items: r?.status === 'ok' && Array.isArray(r.results) ? r.results : [],
         ...(r?.device_method ? { device_method: r.device_method } : {}), ...(r?.cached ? { cached: true, cache_age_s: r.cache_age_s ?? null } : {}),
         // the page's own blocks (AI Overview, ads, map pack, listings, panels...) and its shape, kept on the engine's entry
         ...(r?.left_out ? { blocks: r.left_out } : {}), ...(r?.page_shape ? { page_shape: r.page_shape } : {}), ...(r?.link_resolution ? { link_resolution: r.link_resolution } : {}), ...(r?.extraction ? { extraction: r.extraction } : {}),
-        ...(r?.reason ? { reason: r.reason } : {}) };
+        ...(r?.reason ? { reason: r.reason } : {}), ...(r?.location ? { location: r.location, location_source: r.location_source, location_method: r.location_method } : {}) };
     },
   });
   if (ddg) list.push({

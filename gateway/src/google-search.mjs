@@ -8,6 +8,7 @@
 // Identical queries are answered from a short cache; per-provider daily caps are persisted so a restart cannot overspend.
 // Google's own Custom Search JSON API is not used: it is closed to new customers and discontinued on 1 Jan 2027.
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { canonicalLocation, locationCountry } from './google-location.mjs';
 import { join, dirname } from 'node:path';
 import { cleanUrl, urlKey, unwrapGoogleUrl, GoogleLinkCache } from './google-results.mjs';
 import { featuresFromSerpApi, featuresFromSerper, featuresFromLeftOut, domainView, combineSamples, rawHash } from './serp-features.mjs';
@@ -31,6 +32,8 @@ export function googleSearchPolicy(env = {}) {
     order,
     cacheTtlMs: int(env.RESEARCH_GOOGLE_CACHE_TTL_S, 21600, 0, 604800) * 1000,
     maxWaitMs: int(env.RESEARCH_GOOGLE_BROWSER_MAX_WAIT_MS, 25000, 0, 120000),
+    // where Google places a search that names no location (a canonical name such as "Pittsburgh,Pennsylvania,United States")
+    location: env.RESEARCH_GOOGLE_LOCATION ? (canonicalLocation(env.RESEARCH_GOOGLE_LOCATION) ?? (() => { throw Error('invalid_google_configuration'); })()) : null,
     serper: { key: readKey(env, 'RESEARCH_GOOGLE_SERPER_KEY'), dailyLimit: int(env.RESEARCH_GOOGLE_SERPER_DAILY_LIMIT, 80, 0, 100000), endpoint: env.RESEARCH_GOOGLE_SERPER_URL || 'https://google.serper.dev/search' },
     serpapi: { key: readKey(env, 'RESEARCH_GOOGLE_SERPAPI_KEY'), dailyLimit: int(env.RESEARCH_GOOGLE_SERPAPI_DAILY_LIMIT, 8, 0, 100000), endpoint: env.RESEARCH_GOOGLE_SERPAPI_URL || 'https://serpapi.com/search.json' },
   };
@@ -65,9 +68,9 @@ async function getJson(fetchImpl, url, init, signal, ms) {
 export class SerperProvider {
   constructor({ key, endpoint, fetchImpl = fetch }) { this.name = 'serper'; this.key = key; this.endpoint = endpoint; this.fetch = fetchImpl; }
   get configured() { return Boolean(this.key); }
-  async search({ query, num, language, country, page, time_range, safe }, { signal } = {}) {
+  async search({ query, num, language, country, page, time_range, safe, location }, { signal } = {}) {
     if (!this.key) return { status: 'not_configured' };
-    const body = { q: query, num, hl: language, page, ...(country ? { gl: country } : {}), ...(time_range ? { tbs: TBS[time_range] } : {}), ...(safe === 'off' ? {} : { safe: 'active' }) };
+    const body = { q: query, num, hl: language, page, ...(location ? { location } : {}), ...(country ? { gl: country } : {}), ...(time_range ? { tbs: TBS[time_range] } : {}), ...(safe === 'off' ? {} : { safe: 'active' }) };
     let res;
     try { res = await this.fetch(this.endpoint, { method: 'POST', redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(20000), ...(signal ? [signal] : [])]), headers: { 'x-api-key': this.key, 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
     catch { return { status: signal?.aborted ? 'cancelled' : 'transport_error' }; }
@@ -88,10 +91,10 @@ export class SerperProvider {
 export class SerpApiProvider {
   constructor({ key, endpoint, fetchImpl = fetch }) { this.name = 'serpapi'; this.key = key; this.endpoint = endpoint; this.fetch = fetchImpl; }
   get configured() { return Boolean(this.key); }
-  async search({ query, num, language, country, page, time_range, safe, device }, { signal } = {}) {
+  async search({ query, num, language, country, page, time_range, safe, device, location }, { signal } = {}) {
     if (!this.key) return { status: 'not_configured' };
     const u = new URL(this.endpoint);
-    const p = { engine: 'google', q: query, api_key: this.key, ...(device ? { device } : {}), num: String(num), hl: language, start: String((page - 1) * num), safe: safe === 'off' ? 'off' : 'active', ...(country ? { gl: country } : {}), ...(time_range ? { tbs: TBS[time_range] } : {}) };
+    const p = { engine: 'google', q: query, api_key: this.key, ...(location ? { location } : {}), ...(device ? { device } : {}), num: String(num), hl: language, start: String((page - 1) * num), safe: safe === 'off' ? 'off' : 'active', ...(country ? { gl: country } : {}), ...(time_range ? { tbs: TBS[time_range] } : {}) };
     for (const [k, v] of Object.entries(p)) u.searchParams.set(k, v);
     let res;
     try { res = await this.fetch(u.href, { redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(30000), ...(signal ? [signal] : [])]), headers: { accept: 'application/json' } }); }
@@ -170,7 +173,12 @@ export class GoogleSearch {
       country: /^[a-z]{2}$/.test(input.country || '') ? input.country : null, page: Math.min(10, Math.max(1, input.page ?? 1)), time_range: TBS[input.time_range] ? input.time_range : null,
       safe: input.safe === 'off' ? 'off' : 'active', prefer: ['free', 'api'].includes(input.prefer) ? input.prefer : 'auto', device: ['mobile', 'tablet'].includes(input.device) ? input.device : null, session: ['signed_in', 'signed_in_unpersonalized'].includes(input.session) ? input.session : 'signed_out' };
     if (args.query.length < 1) return { status: 'invalid_arguments', error: true };
-    const key = JSON.stringify([args.query.toLowerCase(), args.num, args.language, args.country, args.page, args.time_range, args.safe, args.device, args.session]);
+    // a named location wins over the configured default; either one is sent to Google and recorded on the answer
+    if (input.location != null && input.location !== '') { args.location = canonicalLocation(input.location); args.location_source = 'request'; if (!args.location) return { status: 'invalid_arguments', error: true, reason: 'location_not_recognised' }; }
+    else if (this.policy.location) { args.location = this.policy.location; args.location_source = 'default'; }
+    else { args.location = null; args.location_source = null; }
+    if (args.location && !args.country) args.country = locationCountry(args.location);
+    const key = JSON.stringify([args.query.toLowerCase(), args.num, args.language, args.country, args.page, args.time_range, args.safe, args.device, args.session, args.location]);
     const hit = !input.fresh && this.policy.cacheTtlMs > 0 && this.cache.get(key);
     if (hit && this.now() - hit.at < this.policy.cacheTtlMs) { this.counters.cache_hits++; return { ...hit.value, cached: true, cache_age_s: Math.round((this.now() - hit.at) / 1000) }; }
     let order = this.policy.order.filter(p => this.providers[p].configured);
@@ -195,7 +203,7 @@ export class GoogleSearch {
       this.counters.by_provider[p] = (this.counters.by_provider[p] || 0) + 1;
       if (r.status === 'ok' || r.status === 'no_results') {
         const results = (r.results || []).map((x, i) => ({ ...x, rank: (args.page - 1) * args.num + i + 1, url: cleanUrl(x.url) || x.url }));
-        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), ...(args.session !== 'signed_out' ? { session: args.session } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
+        const value = { status: results.length ? 'ok' : 'no_results', engine: 'google', provider: p, ...(args.location ? { location: args.location, location_source: args.location_source, location_method: p === 'browser' ? 'uule' : 'api_setting' } : {}), ...(args.device ? { device: args.device, device_method: p === 'browser' ? (r.device_method || 'browser_emulation') : 'api_setting' } : {}), ...(args.session !== 'signed_out' ? { session: args.session } : {}), query: args.query, page: args.page, fetched_at: new Date(this.now()).toISOString(),
           results, ...(r.left_out ? { left_out: r.left_out } : {}), ...(r.extraction ? { extraction: r.extraction } : {}), ...(r.page_shape ? { page_shape: r.page_shape } : {}), ...(r.link_resolution ? { link_resolution: r.link_resolution } : {}), ...(r.ai_overview ? { ai_overview: r.ai_overview } : {}), attempts, cached: false,
           notes: ['Organic Google results only: the AI Overview, ads and answer boxes are left out.', p === 'browser' ? 'Fetched by a private browser (free, rate limited).' : `Fetched through the ${p} SERP API (counts against its daily cap).`] };
         this.counters[results.length ? 'ok' : 'no_results']++;

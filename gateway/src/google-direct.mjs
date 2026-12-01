@@ -4,6 +4,7 @@
 // waits briefly for its pacing slot instead of failing, passes paging/time/country/safe to the browser service, and
 // parses the returned page with the tested parser in google-results.mjs (organic only; AI Overview and ads left out).
 import { parseGoogleSerp, pageShape, cleanUrl, urlKey } from './google-results.mjs';
+import { uule as uuleFor } from './google-location.mjs';
 import { createSignedIn } from './signed-in.mjs';
 export function googleDirectPolicy(env = {}) {
   const flag = env.RESEARCH_GOOGLE_DIRECT_ENABLED ?? 'true';
@@ -90,7 +91,7 @@ export class GoogleDirectSearch {
     if (day === this.day && this.used >= this.policy.dailyLimit) return Infinity;
     return Math.max(0, this.policy.minIntervalMs - (this.now() - this.last)) + (this.busy ? this.policy.minIntervalMs : 0);
   }
-  async search({ query, num = 10, language = 'en', page = 1, time_range = null, country = null, safe = 'active', device = null, session = 'signed_out' }, { signal, maxWaitMs = 0, links = null } = {}) {
+  async search({ query, num = 10, language = 'en', page = 1, time_range = null, country = null, safe = 'active', device = null, session = 'signed_out', location = null }, { signal, maxWaitMs = 0, links = null } = {}) {
     // signed-in searches need the dedicated account's session and its own cap; checked before any pacing wait.
     const signedIn = session === 'signed_in' || session === 'signed_in_unpersonalized';
     if (signedIn && !this.signedIn) return { status: 'session_not_supported', engine: 'google_direct', results: [] };
@@ -104,8 +105,8 @@ export class GoogleDirectSearch {
     }
     this.links = links;
     this.device = ['mobile', 'tablet'].includes(device) ? device : null;
-    this.extra = { ...(this.device ? { device: this.device } : {}), start: (Math.max(1, page) - 1) * Math.min(10, Math.max(1, num)), ...(time_range ? { tbs: { day: 'qdr:d', week: 'qdr:w', month: 'qdr:m', year: 'qdr:y' }[time_range] } : {}), ...(country ? { gl: country } : {}), safe: safe === 'off' ? 'off' : 'active' };
-    this.needsParams = page > 1 || Boolean(time_range) || Boolean(country);
+    this.extra = { ...(this.device ? { device: this.device } : {}), start: (Math.max(1, page) - 1) * Math.min(10, Math.max(1, num)), ...(time_range ? { tbs: { day: 'qdr:d', week: 'qdr:w', month: 'qdr:m', year: 'qdr:y' }[time_range] } : {}), ...(country ? { gl: country } : {}), ...(location ? { uule: uuleFor(location) } : {}), safe: safe === 'off' ? 'off' : 'active' };
+    this.needsParams = page > 1 || Boolean(time_range) || Boolean(country) || Boolean(location);
     this.counters.calls++;
     const q = String(query || '').trim().slice(0, 300); if (!q) return { status: 'invalid_arguments', error: true };
     const fail = (status, extra = {}) => ({ status, engine: 'google_direct', results: [], ...extra });

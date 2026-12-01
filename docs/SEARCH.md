@@ -109,6 +109,25 @@ result carries the conditions it was captured under, and every engine says how i
   - `bench/import_serp.py` sends saved pages: it strips scripts, styles, SVG and inline images, gzips each page and
     reads its query from the page title (or `--query-file`). The page hash it records is of the page as sent.
 
+## Location
+
+Google is the one engine that takes a location. Give `location` on `search` or `serp action=capture`, or set a default
+with `RESEARCH_GOOGLE_LOCATION`; a named location wins over the default.
+
+- **Names:** a Google canonical place name, `City,Region,Country` (for example `Toronto,Ontario,Canada`), or
+  `City, ST` for a US city, which becomes `City,State,United States`. Names are limited to 63 bytes. A name that can't
+  be a place is refused as `location_not_recognised`; a well-formed name Google doesn't know is ignored by Google.
+- **How it's sent:** the browser route sends Google's `uule` parameter (the name, base64-encoded with its length); the
+  SERP APIs get the name as their own location setting. A United States name also sets `gl=us` when no country is given.
+- **What is recorded:** Google's engine entry carries `location`, `location_source` (`request` or `default`) and
+  `location_method` (`uule` or `api_setting`). The capture's own `location` tag is the one the caller named, so a
+  search that only used the default is still filed with no location.
+- **Other engines:** Bing, Brave, Yahoo and DuckDuckGo take no location. When a search names one, they are left out as
+  `location_not_supported`; the default never leaves them out.
+- **Why it matters:** without a location Google places each request from the server's address, and place-dependent
+  queries move between runs. Two captures of a listing query minutes apart can share no page (see the
+  [shopper example](examples/f150-sarasota/README.md#update-1-december-what-the-overnight-runs-changed)).
+
 ## Lenses, domain rules and other refinements
 
 Free versions of the refinements paid search engines offer, applied by `search` after the engines' lists are merged:
