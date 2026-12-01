@@ -105,6 +105,8 @@ test('parseAiMode: answer text and sources from the page structure; the threads 
   assert.equal(by['https://steamco.example/spout-design'].inline, true, 'google.com/url?q= links unwrapped');
   assert.equal(by['https://review-site.example/best-kettles'].inline, false); assert.equal(by['https://review-site.example/best-kettles'].title, 'Best kettles of the year');
   assert.equal(parseAiMode('<html><body>nothing</body></html>').status, 'not_ai_mode_page');
+  const amp = parseAiMode('<html><a href="?udm=50">AI Mode</a><div data-container-id="main-col"><div>Tom &amp; Jerry wrote &amp;lt;b&amp;gt; literally, not as a tag.</div></div></html>');
+  assert.equal(amp.answer, 'Tom & Jerry wrote &lt;b&gt; literally, not as a tag.', 'entities decoded once');
 });
 
 const PAGES = {

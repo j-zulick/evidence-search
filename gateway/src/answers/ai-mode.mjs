@@ -22,13 +22,15 @@ function target(href) {
   return cleanUrl(u.href) || u.href;
 }
 
+const ENTITIES = { '&nbsp;': ' ', '&#160;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'" };
+const ENTITY = /&(?:nbsp|#160|amp|lt|gt|quot|#39|#x27);/g;
 const BLOCK = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'BR', 'TR', 'TD', 'TABLE', 'SECTION', 'ARTICLE', 'BLOCKQUOTE', 'PRE']);
 const SKIP = el => el.hasAttribute?.('data-suuid') || el.getAttribute?.('aria-hidden') === 'true' || /^H[1-6]$/.test(el.tagName || '');
 // Text of an element without the inline source chips ([data-suuid]), hidden parts and headings ("AI Mode reply for …"),
 // with a space at block boundaries (Google's markup is minified, so plain textContent glues paragraphs together).
 function textOf(node, out = []) {
   for (const c of node.childNodes || []) {
-    if (c.nodeType === 3) { out.push(c.rawText.replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'")); continue; }
+    if (c.nodeType === 3) { out.push(c.rawText.replace(ENTITY, m => ENTITIES[m])); continue; }   // one pass, so "&amp;lt;" stays "&lt;"
     if (c.nodeType !== 1 || SKIP(c)) continue;
     const block = BLOCK.has(c.tagName);
     if (block) out.push(' ');
