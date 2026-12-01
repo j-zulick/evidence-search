@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.23.0-rc.1] - 2026-12-01
+
+Pre-release for live measurement of the answer-engines milestone.
+
+### Added
+
+- **Answer engines.** `serp` with `action: "answers"` asks Google AI Mode, ChatGPT, Perplexity and Gemini the query and
+  returns each answer with its citations. Every cited page (up to 6 per answer) is read live and checked: the sentence
+  the citation supports against the page (exact, word overlap, NLI when configured) and the engine's own excerpt with
+  the verify path's quote check. Verdicts: supported, partial, unsupported, no claim, page gone, blocked, unreachable.
+  Answers, citations and checks are saved per client.
+- **Google AI Mode as a search condition.** From the server through the browser service (`mode: "ai_mode"`), under the
+  device, session and location asked for, inside the same daily and hourly Google budget as every other Google search
+  (a captcha cools the whole route down). Pages captured in a browser import with `surface: "ai_mode"`; signed-in
+  imports need the dedicated test account, and the AI Mode threads list is never read or stored.
+- **ChatGPT, Perplexity and Gemini through OpenRouter**, with a **$2 per day spend cap in code** (it can be lowered, not
+  raised), kept across restarts: each call needs room for a $0.05 reserve and is charged what OpenRouter reports, with a
+  60-call daily limit. Gemini uses OpenRouter's Exa search, never Google Search grounding.
+- **Answer engines in the GEO tracker.** Sets take `answer_engines` and `brands`; each run records, per engine, whether
+  the target and competitors are cited or named and how many citations their pages support. The report gains an Answer
+  engines section with a trend; the CSV five columns per engine.
+- **`JOB=answers`** runs one question through the answer engines from the ops stack and reports verdicts, cost and the
+  day's spend; `JOB=import` takes `IMP_SURFACE=ai_mode`.
+
 ## [0.22.0] - 2026-12-01
 
 Own index, local planner, device grid. Measured live before release: see `docs/release-evidence/0.22.0.md`.
