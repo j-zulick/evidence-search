@@ -18,7 +18,8 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
                   signed out, desktop, with pairwise overlap by page and by site, and each list's length
     JOB=peek      print part of a saved JSON file: PEEK (path), PEEK_KEYS (comma-separated keys or list indexes)
     JOB=drift     capture each query in QUERIES (or QFILE) on desktop, signed out, and compare it with that query's previous
-                  capture: top-10 overlap, pages that came and went, AI Overview change. Alerts when overlap falls below
+                  capture: top-10 overlap, pages that came and went, AI Overview change, and the blocks the new page showed
+                  (map pack, listings, ads, panels: the capture's non-zero left_out counts). Alerts when overlap falls below
                   DRIFT_MIN_OVERLAP (default 0.6) or the AI Overview appears or disappears.
     JOB=engines   one search per engine in ENGINES (default bing,brave,yahoo,duckduckgo,google) for QUERY; alerts on an engine
                   that fails or returns nothing.
@@ -294,17 +295,18 @@ def job_drift(j):
     floor, rows, changed = float(env("DRIFT_MIN_OVERLAP", "0.6")), [], []
     for q in queries_from_env():
         cap = j.call("serp", {"action": "capture", "query": q, "devices": ["desktop"], "sessions": ["signed_out"], "engines": ["google"]})
+        blocks = {k: v for k, v in ((cap.get("captured") or [{}])[0].get("left_out") or {}).items() if v}   # what the page showed besides organic results
         hist = j.call("serp", {"action": "history", "query": q, "limit": 20}).get("searches") or []
         same = [h for h in hist if h.get("device") == "desktop" and h.get("session") == "signed_out" and h.get("results")][:2]
         if len(same) < 2:
-            rows.append({"query": q, "capture": cap.get("status"), "status": "no_previous_capture"})
+            rows.append({"query": q, "capture": cap.get("status"), "status": "no_previous_capture", "blocks": blocks})
             continue
         now, before = key_set(same[0]), key_set(same[1])
         union = set(now) | set(before)
         ov = round(len(set(now) & set(before)) / len(union), 3) if union else None
         row = {"query": q, "capture": cap.get("status"), "now_id": same[0].get("id"), "before_id": same[1].get("id"),
                "before_at": same[1].get("fetched_at"), "top10_overlap": ov, "came": [k for k in now if k not in before],
-               "went": [k for k in before if k not in now], "ai_overview": {"before": ai_shown(same[1]), "now": ai_shown(same[0])}}
+               "went": [k for k in before if k not in now], "ai_overview": {"before": ai_shown(same[1]), "now": ai_shown(same[0])}, "blocks": blocks}
         if (ov is not None and ov < floor) or row["ai_overview"]["before"] != row["ai_overview"]["now"]:
             changed.append(row)
         rows.append(row)
