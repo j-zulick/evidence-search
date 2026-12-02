@@ -271,6 +271,7 @@ def job_compare3(j):
         cmp = j.call("serp", {"action": "compare", "query": q, "devices": ["desktop"], "sessions": SESSIONS3})
         pages = cmp.get("pages") or []
         rows.append({"query": q, "status": cmp.get("status"), "ids": [c.get("search_id") for c in cmp.get("conditions") or []],
+                     **({"grid_url": cmp["grid_url"]} if cmp.get("grid_url") else {}),
                      "in_vs_off": overlap(pages, 0, 1), "in_vs_out": overlap(pages, 0, 2), "off_vs_out": overlap(pages, 1, 2),
                      "sites": {"in_vs_off": site_overlap(pages, 0, 1), "in_vs_out": site_overlap(pages, 0, 2), "off_vs_out": site_overlap(pages, 1, 2)},
                      "counts": {n: sum(1 for p in pages if p["ranks"][i] is not None) for i, n in enumerate(SESSIONS3)},

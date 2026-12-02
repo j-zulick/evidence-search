@@ -30,6 +30,11 @@ Pre-release for live measurement of the answer-engines milestone.
 - **`JOB=answers`** runs one question through the answer engines from the ops stack and reports verdicts, cost and the
   day's spend; `JOB=import` takes `IMP_SURFACE=ai_mode`.
 
+### Changed
+
+- **Ops jobs.** `JOB=compare3` keeps each comparison's `grid_url` (set when `RESEARCH_APP_URL` is configured), so the
+  link to the device-grid page can be checked from a run.
+
 ## [0.22.0] - 2026-12-01
 
 Own index, local planner, device grid. Measured live before release: see `docs/release-evidence/0.22.0.md`.

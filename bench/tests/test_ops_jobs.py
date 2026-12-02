@@ -39,7 +39,8 @@ class Fake(BaseHTTPRequestHandler):
         if body["tool"] == "status":
             out = {"status": "ok", "version": "9.9.9"}
         elif body["tool"] == "serp" and a.get("action") == "compare":
-            out = {"status": "ok", "conditions": [{"search_id": 1}, {"search_id": 2}, {"search_id": 3}], "pages": PAGES}
+            out = {"status": "ok", "conditions": [{"search_id": 1}, {"search_id": 2}, {"search_id": 3}], "pages": PAGES,
+                   "grid_url": "https://app.example/grid?query=" + a["query"]}
         elif body["tool"] == "serp" and a.get("action") == "history":
             # like the real tool: rows carry results only when with_results is asked for
             s1 = {"id": 2, "device": "desktop", "session": "signed_out", "fetched_at": "t2", "left_out": {"ai_overview": 1}}
@@ -144,6 +145,7 @@ class OpsJobsTest(unittest.TestCase):
         p = self.run_job(JOB="compare3", QUERIES="alpha;;;beta")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn('"in_vs_off": 0.333', p.stdout)
+        self.assertIn('"grid_url": "https://app.example/grid?query=alpha"', p.stdout)
         self.assertEqual(self.run_job(JOB="nope").returncode, 2)
 
     def test_drift_and_engines_alert_through_the_webhook(self):
