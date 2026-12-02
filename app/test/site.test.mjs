@@ -1,12 +1,12 @@
 // Public site mode (APP_MODE=public): what a visitor can reach, what reaches the gateway, the limits and the cache.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createApp, SECURITY_HEADERS, UserLimits } from '../server.mjs';
-import { RateLimiter, ResponseCache, siteSearchArgs, siteView, SITE_ENGINES, siteOrigin, openSearchXml } from '../site.mjs';
+import { RateLimiter, ResponseCache, siteSearchArgs, siteView, SITE_ENGINES, siteOrigin, openSearchXml, siteDomain, cacheKey } from '../site.mjs';
 
 const GATEWAY_ANSWER = {
   status: 'ok', query: 'gooseneck kettle', page: 1, fetched_at: '2026-12-02T03:00:00.000Z',
   results: [
-    { url: 'https://kettles.example/guide', title: 'Gooseneck kettle guide', snippet: 'How to pour slowly.', ranks: { brave: 1, yacy: 3 }, fused_rank: 1, capture: { device: 'desktop', session: 'signed_out' }, score: 0.03, url_key: 'x', segments: ['organic'] },
+    { url: 'https://kettles.example/guide', title: 'Gooseneck kettle guide', snippet: 'How to pour slowly.', ranks: { brave: 1, yacy: 3 }, independent_sources: 2, fused_rank: 1, capture: { device: 'desktop', session: 'signed_out' }, score: 0.03, url_key: 'x', segments: ['organic'] },
     { url: 'javascript:alert(1)', title: 'bad', ranks: { brave: 2 }, fused_rank: 2, capture: { device: 'desktop' } },
   ],
   engines: { searxng: { status: 'ok', state: 'results', results: 1, route: 'internal' }, yacy: { status: 'ok', state: 'results', results: 1 } },
@@ -47,7 +47,7 @@ test('search: the gateway is asked for the open engines and YaCy only, desktop, 
   assert.equal(r.status, 200);
   assert.deepEqual(gateway.calls, [{ tool: 'search', args: { query: 'gooseneck kettle', engines: ['searxng', 'yacy'], device: 'desktop', language: 'en', safe: 'moderate', page: 2, num: 10 } }]);
   const body = await r.json();
-  assert.deepEqual(body.results, [{ rank: 1, title: 'Gooseneck kettle guide', url: 'https://kettles.example/guide', snippet: 'How to pour slowly.', engines: ['brave', 'yacy'], ranks: { brave: 1, yacy: 3 }, device: 'desktop' }]);
+  assert.deepEqual(body.results, [{ rank: 1, title: 'Gooseneck kettle guide', url: 'https://kettles.example/guide', snippet: 'How to pour slowly.', engines: ['brave', 'yacy'], ranks: { brave: 1, yacy: 3 }, device: 'desktop', independent: 2 }]);
   assert.deepEqual(body.engines, { searxng: 'results', yacy: 'results' });
   assert.equal(body.cached, false);
   assert.ok(!JSON.stringify(body).includes('url_key') && !JSON.stringify(body).includes('route'), 'only the visitor view leaves the app');
@@ -119,6 +119,24 @@ test('robots.txt keeps crawlers off the API; opensearch.xml lets a browser add t
   assert.equal(siteOrigin(req({ host: 'anything' }), 'https://serpvet.com/path'), 'https://serpvet.com', 'APP_SITE_ORIGIN wins');
   assert.equal(siteOrigin(req({}), 'javascript:alert(1)'), null);
   assert.ok(!openSearchXml('https://a.example/"&').includes('"&'), 'the origin is escaped');
+});
+
+test('more from this site: a validated domain narrows the search; each result says how many independent indexes found it', async t => {
+  const { search, gateway } = await serve(t);
+  const r = await search('gooseneck kettle', { site: 'www.Kettles.Example' });
+  assert.equal(r.status, 200);
+  assert.equal(gateway.calls.at(-1).args.site, 'kettles.example', 'www. dropped, lower case');
+  const body = await r.json();
+  assert.equal(body.results[0].independent, 2);
+  for (const bad of ['https://kettles.example', 'kettles.example/path', 'localhost', '-x.example', 'a..example', 'kettles.example:8080']) {
+    assert.equal((await search('gooseneck kettle', { site: bad })).status, 400, bad);
+  }
+  assert.equal(gateway.calls.filter(c => c.tool === 'search').length, 1, 'refused sites never reach the gateway');
+  assert.notEqual(cacheKey(siteSearchArgs(new URLSearchParams({ q: 'kettle', site: 'a.example' }))), cacheKey(siteSearchArgs(new URLSearchParams({ q: 'kettle' }))), 'the site is part of the cache key');
+  assert.equal(siteDomain('docs.python.org'), 'docs.python.org');
+  assert.equal(siteView({ status: 'ok', results: [{ url: 'https://a.example/', ranks: { bing: 1, yahoo: 2 }, independent_sources: 1 }] }).results[0].independent, 1);
+  assert.equal(siteView({ status: 'ok', results: [{ url: 'https://a.example/', ranks: { bing: 1 }, independent_sources: 9 }] }).results[0].independent, 1, 'never more than the engines that found it');
+  assert.equal(siteView({ status: 'ok', results: [{ url: 'https://a.example/', ranks: { bing: 1 } }] }).results[0].independent, null);
 });
 
 test('pure helpers', () => {

@@ -139,10 +139,12 @@ await m.close();
 // device tags; hostile text rendered as text; no horizontal overflow at 390px.
 const { RateLimiter, ResponseCache } = await import(new URL('../site.mjs', import.meta.url).href);
 const { UserLimits } = await import(new URL('../server.mjs', import.meta.url).href);
+const siteCalls = [];
 const siteGateway = { async call(tool, args) {
   if (tool !== 'search') return { status: 'unknown_tool', error: true };
+  siteCalls.push(args);
   return { status: 'ok', query: args.query, page: args.page, fetched_at: '2026-12-02T03:00:00.000Z', engines: { searxng: { state: 'results' }, yacy: { state: 'results' } }, left_out: {},
-    results: Array.from({ length: 10 }, (_, i) => ({ url: `https://kettles.example/guide-${i}`, title: i === 0 ? '<img src=x onerror=alert(1)> Gooseneck kettle guide' : `Kettle guide ${i + 1}: a long title that has to wrap on a narrow phone screen without overflowing`, snippet: 'How to pour slowly and precisely for pour-over coffee, with a thermometer and a timer.', ranks: i % 2 ? { brave: i + 1 } : { brave: i + 1, yacy: i + 2 }, fused_rank: i + 1, capture: { device: 'desktop' } })) };
+    results: Array.from({ length: 10 }, (_, i) => ({ url: `https://kettles.example/guide-${i}`, title: i === 0 ? '<img src=x onerror=alert(1)> Gooseneck kettle guide' : `Kettle guide ${i + 1}: a long title that has to wrap on a narrow phone screen without overflowing`, snippet: 'How to pour slowly and precisely for pour-over coffee, with a thermometer and a timer.', ranks: i % 2 ? { brave: i + 1 } : { brave: i + 1, yacy: i + 2 }, independent_sources: i % 2 ? 1 : 2, fused_rank: i + 1, capture: { device: 'desktop' } })) };
 } };
 const siteSrv = createApp({ gateway: siteGateway, limits: new UserLimits({ publicMode: true, searches: 1000, jobs: 0 }), site: { rate: new RateLimiter({ perMinute: 1000 }), cache: new ResponseCache({ ttlMs: 0 }) } });
 await new Promise(r => siteSrv.listen(8793, '127.0.0.1', r));
@@ -160,6 +162,22 @@ for (const scheme of ['light', 'dark']) {
   const tags = await page.evaluate(() => ({ engines: document.querySelectorAll('#results .tag.engine').length, devices: document.querySelectorAll('#results .tag.device').length, injected: document.querySelectorAll('#results img, #results script').length, title: document.querySelector('#results .title')?.textContent || '' }));
   check('site: results carry engine and device tags ' + scheme, tags.engines >= 10 && tags.devices === 10, JSON.stringify(tags));
   check('site: hostile titles render as text ' + scheme, tags.injected === 0 && tags.title.startsWith('<img'), JSON.stringify(tags));
+  const idx = await page.evaluate(() => [...document.querySelectorAll('#results .tag.indexes')].map(e => e.textContent));
+  check('site: each result says how many independent indexes found it ' + scheme, idx.length === 10 && idx[0] === '2 independent indexes' && idx[1] === '1 index', idx.join(' / '));
+  // search options: shown on a results page, kept in the address, sent to the gateway, carried by the paging link
+  check('site: search options shown on a results page ' + scheme, await page.locator('#options').isVisible());
+  await page.selectOption('#time', 'week'); await page.waitForFunction(() => location.search.includes('time=week'));
+  await page.locator('#results .result').first().waitFor({ timeout: 5000 });
+  check('site: an option is kept in the address and sent to the gateway ' + scheme, siteCalls.at(-1).time_range === 'week' && (await page.getAttribute('#next', 'href')).includes('time=week'), JSON.stringify(siteCalls.at(-1)));
+  await axeRun(page, scheme + ' (public results with options)');
+  // more from this site, then back to all sites, with the keyboard
+  await page.locator('#results .more').first().focus(); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => location.search.includes('site=kettles.example'));
+  await page.locator('#results .result').first().waitFor({ timeout: 5000 });
+  check('site: "More from this site" narrows to that site and keeps the options ' + scheme, siteCalls.at(-1).site === 'kettles.example' && siteCalls.at(-1).time_range === 'week' && await page.locator('#sitenote').isVisible() && (await page.locator('#results .more').count()) === 0, JSON.stringify(siteCalls.at(-1)));
+  await axeRun(page, scheme + ' (public results, one site)');
+  await page.click('#allsites'); await page.waitForFunction(() => !location.search.includes('site='));
+  check('site: "Search all sites" goes back ' + scheme, siteCalls.at(-1).site === undefined && !(await page.locator('#sitenote').isVisible()));
   await page.screenshot({ path: OUT + `/site-results-${scheme}.png` });
   for (const p of ['about', 'privacy', 'terms']) { await page.goto(siteBase + p); await axeRun(page, `${scheme} (public ${p})`); }
   check('site: no console errors ' + scheme, errors.length === 0, errors.join(' | '));
