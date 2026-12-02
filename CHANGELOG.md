@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.23.0-rc.2] - 2026-12-01
+
+Second pre-release of the answer-engines milestone, with the fixes from measuring rc.1 live.
+
+### Fixed
+
+- **ChatGPT answers came back empty.** `gpt-5-mini` spent the 700-token cap on hidden reasoning (live: empty answer,
+  $0.023). Reasoning models are now asked for low effort with the reasoning left out of the response, and the cap is
+  1,500 tokens. An empty answer reports why (`finish_reason`).
+- **Perplexity's citations had no claim to check.** Its answers mark sources as `[1][3]` after a sentence instead of
+  giving spans (live: 12 citations, 6 pages read, all "no claim"). The sentence before each marker group is now the
+  claim of those sources, and a zero-length span counts as none.
+- **Failed OpenRouter calls say why.** OpenRouter's own error message (for example which limit a 402 hit) is returned,
+  shortened and with anything key-like removed (live: Gemini answered 402 with no reason).
+
 ## [0.23.0-rc.1] - 2026-12-01
 
 Pre-release for live measurement of the answer-engines milestone.

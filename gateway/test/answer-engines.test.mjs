@@ -37,6 +37,12 @@ test('parseCompletion: url_citation annotations become citations with the senten
   const q = parseCompletion({ choices: [{ message: { content: 'x' } }], citations: ['https://a.example/1', 'ftp://bad', 'https://a.example/1'] });
   assert.deepEqual(q.citations.map(c => c.url), ['https://a.example/1']); assert.equal(q.cost_usd, null);
   assert.equal(claimFor('One. Two [link](https://x.example) here [3]. Three.', 5, 20), 'Two link here.');
+  // live shape (rc.1, Perplexity): annotations without spans, claims marked [n] after the sentence
+  const px = parseCompletion({ choices: [{ message: { content: 'Bright Kettle keeps water hot for an hour.[1][3]\n- SteamCo spouts pour slowly.[2]\nNo source here.', annotations: [
+    { type: 'url_citation', url_citation: { url: 'https://brightkettle.example/a', title: 'A', start_index: 0, end_index: 0 } },
+    { type: 'url_citation', url_citation: { url: 'https://steamco.example/b', title: 'B' } },
+    { type: 'url_citation', url_citation: { url: 'https://brightkettle.example/a', title: 'A again' } }] } }] });
+  assert.deepEqual(px.citations.map(c => [c.url, c.claims]), [['https://brightkettle.example/a', ['Bright Kettle keeps water hot for an hour.']], ['https://steamco.example/b', ['- SteamCo spouts pour slowly.'.replace(/^- /, '')]]]);
   assert.equal(claimFor('short', 0, 3), null);
 });
 
@@ -59,9 +65,15 @@ test('ask: request shape per engine, reported cost charged, key never in the res
   assert.equal(r.status, 'ok'); assert.equal(r.citations.length, 2); assert.equal(r.cost_usd, 0.0123); assert.equal(r.cost_reported, true);
   assert.equal(calls[0].url, OPENROUTER_CHAT_URL); assert.equal(calls[0].headers.authorization, 'Bearer ' + KEY);
   assert.deepEqual(calls[0].body.tools, [{ type: 'openrouter:web_search', parameters: { engine: 'native', max_results: 5 } }]);
-  assert.deepEqual(calls[0].body.usage, { include: true }); assert.equal(calls[0].body.max_tokens, 700);
+  assert.deepEqual(calls[0].body.usage, { include: true }); assert.equal(calls[0].body.max_tokens, 1500);
+  assert.deepEqual(calls[0].body.reasoning, { effort: 'low', exclude: true }, 'reasoning kept short and out of the answer');
   await e.ask({ engine: 'gemini', question: 'q' }); assert.equal(calls[1].body.tools[0].parameters.engine, 'exa');
-  await e.ask({ engine: 'perplexity', question: 'q' }); assert.equal(calls[2].body.tools, undefined, 'Perplexity searches on its own');
+  await e.ask({ engine: 'perplexity', question: 'q' }); assert.equal(calls[2].body.tools, undefined, 'Perplexity searches on its own'); assert.equal(calls[2].body.reasoning, undefined);
+  const err = new OpenRouterAnswerEngines({ policy: answerEnginePolicy({ OPENROUTER_API_KEY: KEY }), fetchImpl: async () => new Response(JSON.stringify({ error: { message: 'Key limit exceeded for sk-or-v1-abcdefghijklmnop. Raise it in settings.' } }), { status: 402 }) });
+  const r402 = await err.ask({ engine: 'gemini', question: 'q' });
+  assert.equal(r402.status, 'answer_credits_exhausted'); assert.equal(r402.reason, 'Key limit exceeded for [key]. Raise it in settings.');
+  const empty = new OpenRouterAnswerEngines({ policy: answerEnginePolicy({ OPENROUTER_API_KEY: KEY }), fetchImpl: async () => new Response(JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: '' } }], usage: { cost: 0.02 } })) });
+  const re = await empty.ask({ engine: 'chatgpt', question: 'q' }); assert.equal(re.status, 'empty_answer'); assert.equal(re.reason, 'finish_reason:length');
   assert.equal(e.budget().spent_usd_today, 0.0369); assert.equal(e.budget().calls_today, 3);
   assert.ok(!JSON.stringify(r).includes(KEY));
   assert.equal((await e.ask({ engine: 'bing', question: 'q' })).status, 'unknown_engine');
