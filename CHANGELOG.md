@@ -36,6 +36,13 @@ Answer engines. Measured live on the pre-releases before release: see `docs/rele
   day's spend; `JOB=import` takes `IMP_SURFACE=ai_mode`. The ops stack passes `ANSWER_ENGINES`, `TARGET_DOMAIN` and
   `IMP_SURFACE` to the job container.
 
+- **Open-only clients** (groundwork for the public site; off unless `RESEARCH_OPEN_ONLY_CLIENTS` is set). Client ids
+  listed there may search the open engines and YaCy and nothing else, on every route and whatever their grants: no
+  Google (including the engine router's browser fallback), no answer engines, grounded answers, research jobs or other
+  paid calls, no reads or crawls. Refused calls return `open_engines_only` and reach no engine. A `public` client
+  preset (`search`, `status`) goes with it. The Komodo stack passes `RESEARCH_OPEN_ONLY_CLIENTS` and
+  `RESEARCH_ANSWER_CLIENTS` from its Environment (both unset by default, so behaviour is unchanged).
+
 ### Changed
 
 - **Ops jobs.** `JOB=compare3` keeps each comparison's `grid_url` (set when `RESEARCH_APP_URL` is configured), so the

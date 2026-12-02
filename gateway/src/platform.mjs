@@ -23,6 +23,7 @@ import { simpleSchemas, simpleDescriptions, createSimpleTools, CORE_TOOLS } from
 export { CORE_TOOLS };
 import { createDdgDirect } from './ddg-direct.mjs';
 import { createEngineRouter } from './engine-router.mjs';
+import { openOnlyClients, openOnlyRefusal } from './open-only.mjs';
 import { SearchRegistry } from './search/registry.mjs';
 import { createProviders } from './search/providers.mjs';
 import { Tracer, telemetryPolicy, resultMeta } from './trace.mjs';
@@ -103,7 +104,7 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
   const search = searchService || new SearchService({ url: env.SEARXNG_URL || 'http://searxng:8080', stateDir: join(root, 'search'), engines: (env.RESEARCH_ENGINES || 'brave,bing').split(',').map(s=>s.trim()).filter(Boolean), htmlPolicy: htmlPolicy(env), independentEnabled:env.RESEARCH_INDEPENDENT_ENABLED==='true',routingEnabled:env.RESEARCH_ROUTING_ENABLED==='true' });
   const extraction=env.RESEARCH_WORKER_SOCKET ? new ExtractionController({workerSocket:env.RESEARCH_WORKER_SOCKET,brokerSocket:env.RESEARCH_BROKER_SOCKET}) : null;
   const extractionReady=extraction?.start();extractionReady?.catch(()=>{});
-  const firecrawl=createFirecrawl(env); const camoufox=createCamoufox(env); const planner=createPlanner(env); const clearance=createClearance(env); const googleDirect=createGoogleDirect(env, clearance); const google=createGoogleSearch(env, googleDirect); const ddgDirect=createDdgDirect(env); const router=createEngineRouter({ env, search, google, ddg: ddgDirect }); const tracer=new Tracer({ policy: telemetryPolicy(env) }); const profiles=env.RESEARCH_PROFILES_ENABLED === 'false' ? null : new ResearchProfiles({ policy: profilePolicy(env) }); const companyProfiles=profiles ? new CompanyProfiles({ policy: companyPolicy(env) }) : null;
+  const firecrawl=createFirecrawl(env); const camoufox=createCamoufox(env); const planner=createPlanner(env); const clearance=createClearance(env); const googleDirect=createGoogleDirect(env, clearance); const google=createGoogleSearch(env, googleDirect); const ddgDirect=createDdgDirect(env); const openOnly=openOnlyClients(env); const router=createEngineRouter({ env, search, google, ddg: ddgDirect, openOnly }); const tracer=new Tracer({ policy: telemetryPolicy(env) }); const profiles=env.RESEARCH_PROFILES_ENABLED === 'false' ? null : new ResearchProfiles({ policy: profilePolicy(env) }); const companyProfiles=profiles ? new CompanyProfiles({ policy: companyPolicy(env) }) : null;
   // Crawlee crawl tools exist only when CRAWLEE_URL points at a crawlee-server; otherwise they are not registered over MCP.
   const grounding = createGrounding(env, groundingFetch ? { fetchImpl: groundingFetch } : {});
   // one SERP store (SQLite, opened on first use) for saved searches, GEO runs and comparisons.
@@ -174,6 +175,8 @@ export function createPlatform(env = process.env, { searchService, pageFactory, 
     try {
       if (!toolSchemas[name]) return { status: 'unknown_tool', error: true };
       const args = toolSchemas[name].parse(input);
+      // Open-only clients (the public site's visitors): open engines and YaCy only, on every route (open-only.mjs).
+      if (openOnly.has(clientID)) { const refused = openOnlyRefusal(name, args, e => registry.providers.get(e)?.kind ?? null); if (refused) return refused; }
       if(extractionReady)await extractionReady;
       if(args.render === true && !extraction)return {status:'rendering_unavailable',error:true};   // page reads' render flag; the crawl tools' render ('http' | 'browser') goes to the crawler
       if (Object.hasOwn(simpleTools, name)) return await simple.handle(clientID, name, args, signal);
