@@ -67,6 +67,18 @@ class SignedInApp(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+class Hook(BaseHTTPRequestHandler):
+    """An alert webhook that keeps what it receives."""
+    bodies = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        Hook.bodies.append(json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}"))
+        self.send_response(204); self.end_headers()
+
+
 class Gateway(BaseHTTPRequestHandler):
     calls = []
     leak = False
@@ -102,7 +114,7 @@ class SiteJobTest(unittest.TestCase):
     def setUp(self):
         self.app, self.gw, self.signed_in = serve(App), serve(Gateway), serve(SignedInApp)
         App.seen, App.per_minute, App.hits, App.used, App.cache, App.proxy_limit = 0, 5, {}, {}, set(), None
-        Gateway.calls, Gateway.leak, SignedInApp.down = [], False, False
+        Gateway.calls, Gateway.leak, SignedInApp.down, Hook.bodies = [], False, False, []
         self.d = tempfile.mkdtemp()
         self.tok = os.path.join(self.d, "bench.token"); open(self.tok, "w").write("bench-token\n")
         self.vis = os.path.join(self.d, "app-public.token"); open(self.vis, "w").write("visitor-token\n")
@@ -172,6 +184,19 @@ class SiteJobTest(unittest.TestCase):
         p = self.run_job(SITE_LIMIT_PAUSE="1")
         out = json.loads(p.stdout[p.stdout.index("{"):])
         self.assertEqual((out["status"], out["limits"]["fresh_window_pause_s"]), ("ok", 1), out["limits"])
+
+    def test_a_failed_site_check_exits_1_and_alerts(self):
+        hook = serve(Hook)
+        try:
+            SignedInApp.down = True
+            p = self.run_job(ALERT_WEBHOOK="http://127.0.0.1:%d/hook" % hook.server_port)
+            out = json.loads(p.stdout[p.stdout.index("{"):])
+            self.assertEqual((p.returncode, out["status"], out["alert"]), (1, "failed", "sent_204"), p.stdout[-400:])
+            self.assertEqual(len(Hook.bodies), 1)
+            self.assertEqual((Hook.bodies[0]["job"], Hook.bodies[0]["status"]), ("site", "failing"))
+            self.assertIn("signed_in", Hook.bodies[0]["failing"]); self.assertIn("signed_in", Hook.bodies[0]["summary"])
+        finally:
+            hook.shutdown()
 
     def test_site_fails_when_the_signed_in_app_is_down(self):
         SignedInApp.down = True

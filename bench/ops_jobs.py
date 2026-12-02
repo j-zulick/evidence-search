@@ -52,7 +52,9 @@ QFILE may be relative to the repository root (docs/examples/...), so it works wh
 Alerts: when ALERT_WEBHOOK is set (for example an n8n webhook), a JSON summary is POSTed to it when drift finds a change,
 when engines finds a failing engine, and when any job stops with an error (the job then exits 1). Every alert has
 source, job, status ("changed", "failing" or "error"), summary (one line, usable as an email subject), at (UTC time)
-and out (the run directory), plus the job's details. Nothing is sent when ALERT_WEBHOOK is empty.
+and out (the run directory), plus the job's details. Nothing is sent when ALERT_WEBHOOK is empty. A job that
+could not run alerts "error" and exits 1; a check that ran and reports status "failed" (JOB=site) alerts "failing",
+naming the parts that failed, and exits 1.
 """
 import json
 import re
@@ -721,6 +723,14 @@ def main():
         err = (type(e).__name__ + ": " + str(e))[:300]
         sent = alert({"job": name, "status": "error", "summary": "SerpVet %s job failed: %s" % (name, err[:120]), "error": err})
         print(json.dumps({"status": "error", "job": name, "error": err, "alert": sent}), flush=True)
+        return 1
+    if isinstance(result, dict) and result.get("status") == "failed":
+        # a check that ran but found a fault (a page down, a limit not holding, a closed route answering) alerts and
+        # fails the run, so a schedule reports it the same way as a job that could not run
+        parts = sorted(k for k, v in result.items() if isinstance(v, dict) and v.get("ok") is False)
+        result["alert"] = alert({"job": name, "status": "failing", "summary": "SerpVet %s check failed%s" % (name, (": " + ", ".join(parts)) if parts else ""),
+                                 "failing": parts})
+        print(json.dumps(result, indent=1, default=str)[:20000], flush=True)
         return 1
     print(json.dumps(result, indent=1, default=str)[:20000], flush=True)
     return 0
