@@ -69,7 +69,9 @@ class Fake(BaseHTTPRequestHandler):
                    **({"browser": {"device": a.get("device"), "pages_rendered": 1, "pages_refused": 0}} if rendered else {})}
         elif body["tool"] == "search":
             out = ({"status": "failed", "results": [], "engines": {"brave": {"state": "failed", "reason": "upstream_rate_limited", "retry_at": "t9"}}}
-                   if a.get("engines") == ["brave"] else {"status": "ok", "results": [{"url": "https://a.example/"}]})
+                   if a.get("engines") == ["brave"] else {"status": "ok", "results": [{"url": "https://a.example/"}],
+                   **({"engines": {"google": {"state": "ok", "page_shape": {"location_shown": {"place": "Pittsburgh, PA", "basis": "footer"}}}}}
+                      if a.get("engines") == ["google"] else {})})
         elif self.path == "/hook":
             out = {"ok": True}
         else:
@@ -170,6 +172,10 @@ class OpsJobsTest(unittest.TestCase):
         p = self.run_job(JOB="engines", ENGINES="bing", GAP="0")
         self.assertIn('"alert": "nothing_to_send"', p.stdout)
         self.assertEqual(len(Fake.hooks), n, "no webhook set and nothing failing: nothing sent")
+        p = self.run_job(JOB="engines", ENGINES="google,bing", GAP="0")
+        rows = json.loads(p.stdout[p.stdout.index("{"):])["rows"]
+        self.assertEqual(rows[0]["location_shown"], {"place": "Pittsburgh, PA", "basis": "footer"})
+        self.assertNotIn("location_shown", rows[1], "engines without a page shape get no location_shown key")
 
     def test_mcp_checks_both_protocol_eras(self):
         p = self.run_job(JOB="mcp")

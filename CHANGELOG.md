@@ -49,6 +49,8 @@ release; Perplexity and Gemini not measured live for lack of OpenRouter credit).
 
 - **Ops jobs.** `JOB=compare3` keeps each comparison's `grid_url` (set when `RESEARCH_APP_URL` is configured), so the
   link to the device-grid page can be checked from a run.
+- **Ops jobs.** `JOB=engines` records `location_shown` (the place Google says it used) for engines that report a page
+  shape, so the location reading needs no extra capture.
 
 ## [0.22.0] - 2026-12-01
 
