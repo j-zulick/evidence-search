@@ -1,6 +1,7 @@
 // Public site mode (APP_MODE=public): what a visitor can reach, what reaches the gateway, the limits and the cache.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { createApp, SECURITY_HEADERS, UserLimits } from '../server.mjs';
+import { readFileSync } from 'node:fs';
+import { createApp, SECURITY_HEADERS, UserLimits, versionAssets } from '../server.mjs';
 import { RateLimiter, ResponseCache, siteSearchArgs, siteView, SITE_ENGINES, siteOrigin, openSearchXml, siteDomain, cacheKey } from '../site.mjs';
 
 const GATEWAY_ANSWER = {
@@ -137,6 +138,17 @@ test('more from this site: a validated domain narrows the search; each result sa
   assert.equal(siteView({ status: 'ok', results: [{ url: 'https://a.example/', ranks: { bing: 1, yahoo: 2 }, independent_sources: 1 }] }).results[0].independent, 1);
   assert.equal(siteView({ status: 'ok', results: [{ url: 'https://a.example/', ranks: { bing: 1 }, independent_sources: 9 }] }).results[0].independent, 1, 'never more than the engines that found it');
   assert.equal(siteView({ status: 'ok', results: [{ url: 'https://a.example/', ranks: { bing: 1 } }] }).results[0].independent, null);
+});
+
+test('pages ask for site.js and site.css under the app version, so a cached old copy is never used after a release', async t => {
+  const { base } = await serve(t);
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const home = await (await fetch(base + '/')).text();
+  assert.ok(home.includes(`src="site.js?v=${version}"`) && home.includes(`href="site.css?v=${version}"`), 'home page');
+  for (const p of ['/about', '/privacy', '/terms']) assert.ok((await (await fetch(base + p)).text()).includes(`href="site.css?v=${version}"`), p);
+  const js = await fetch(`${base}/site.js?v=${version}`);
+  assert.equal(js.status, 200); assert.match(js.headers.get('content-type'), /javascript/);
+  assert.equal(versionAssets('<a href="site.css">x</a> site.js <script src="other.js"></script>', '1.2.3-rc.1'), '<a href="site.css?v=1.2.3-rc.1">x</a> site.js <script src="other.js"></script>', 'only the two asset attributes change');
 });
 
 test('pure helpers', () => {

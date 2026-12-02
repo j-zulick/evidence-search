@@ -21,6 +21,10 @@ First pre-release of the "public site, part 3" milestone, for live measurement o
 
 ### Fixed
 
+- **Visitors could run an old `site.js` for up to an hour after a release.** The public pages are served fresh, but
+  `site.js` and `site.css` are cached for an hour, so a returning visitor's browser ran the previous script against
+  the new page (seen live on 0.26.0-rc.1: no index tags and no "More from this site" until the cache expired). The
+  pages now ask for both under the app's version (`site.js?v=0.26.0`), so each release loads its own copy.
 - **A failed `JOB=site` sent no alert and exited 0.** A check that ran but found a fault (a page down, a limit not
   holding, a closed route answering) now posts a `failing` alert naming the parts that failed and exits 1, the same as a
   job that could not run, so a scheduled check reports it.
