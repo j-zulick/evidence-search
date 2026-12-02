@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.27.0-rc.1] - 2026-12-02
+
+First pre-release of the "public site, part 4" milestone, for live measurement on the public hostname.
+
 ### Added
 
 - **"How this was found"** on each public-site result: a panel listing every engine that found the page and its rank
