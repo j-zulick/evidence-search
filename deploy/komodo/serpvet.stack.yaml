@@ -146,7 +146,7 @@ services:
   app-public:
     <<: *hardened
     profiles: [public]
-    image: ghcr.io/j-zulick/serpvet-app:0.23.0-rc.3
+    image: ghcr.io/j-zulick/serpvet-app:0.23.0
     environment:
       APP_MODE: public
       PORT: "8793"
