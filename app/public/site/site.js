@@ -1,0 +1,69 @@
+// SerpVet public search page. No framework, no cookies, no storage; everything rendered with textContent.
+(() => {
+  const $ = id => document.getElementById(id);
+  const form = $('search'), input = $('q'), list = $('results'), status = $('status'), pager = $('pager'), engines = $('engines');
+  const LABELS = { searxng: 'Open engines', yacy: 'YaCy (own index)' };
+  const DEVICE = { desktop: 'Desktop', mobile: 'Mobile', tablet: 'Tablet' };
+  let ctrl = null;
+
+  const params = () => new URLSearchParams(location.search);
+  const say = (msg, kind = '') => { status.textContent = msg; status.className = 'status' + (kind ? ' ' + kind : ''); };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+  const engineName = e => LABELS[e] || e.replace(/(^|[ _-])([a-z])/g, (_, s, c) => (s ? ' ' : '') + c.toUpperCase());
+
+  function pageLink(a, q, n) { const p = new URLSearchParams({ q }); if (n > 1) p.set('page', String(n)); a.href = '?' + p.toString(); }
+
+  function render(data, q, page) {
+    list.replaceChildren();
+    for (const r of data.results) {
+      const li = el('li', 'result');
+      const a = el('a', 'title', r.title); a.href = r.url; a.rel = 'noopener noreferrer nofollow';
+      li.append(el('div', 'host', host(r.url)), a);
+      if (r.snippet) li.append(el('p', 'snippet', r.snippet));
+      const tags = el('p', 'tags');
+      for (const e of r.engines) { const t = el('span', 'tag engine', `${engineName(e)} #${r.ranks[e]}`); t.title = `Rank ${r.ranks[e]} on ${engineName(e)}`; tags.append(t); }
+      tags.append(el('span', 'tag device', DEVICE[r.device] || r.device));
+      li.append(tags);
+      list.append(li);
+    }
+    const found = data.results.length;
+    say(found ? (data.cached ? `Results for “${q}” (saved a few minutes ago)` : `Results for “${q}”`) : `No results for “${q}”.`);
+    const states = Object.entries(data.engines || {});
+    engines.hidden = !states.length;
+    engines.textContent = states.length ? 'Engines: ' + states.map(([n, s]) => `${engineName(n)} ${({ results: 'answered', zero_results: 'found nothing', failed: 'did not answer', not_asked: 'not available' })[s] || s}`).join(' · ') : '';
+    pager.hidden = !found && page === 1;
+    $('prev').hidden = page <= 1; pageLink($('prev'), q, page - 1);
+    $('next').hidden = found < 10 || page >= 10; pageLink($('next'), q, page + 1);
+    $('pageno').textContent = `Page ${page}`;
+  }
+
+  async function run() {
+    const p = params(), q = (p.get('q') || '').trim(), page = Math.min(10, Math.max(1, Number.parseInt(p.get('page') || '1', 10) || 1));
+    document.body.classList.toggle('home', !q);
+    document.title = q ? `${q} · SerpVet search` : 'SerpVet search';
+    input.value = q; list.replaceChildren(); pager.hidden = true; engines.hidden = true;
+    if (!q) { say(''); return; }
+    if (q.length < 2) { say('Type at least two characters.', 'warn'); return; }
+    ctrl?.abort(); ctrl = new AbortController();
+    say('Searching…');
+    let res, data;
+    try {
+      res = await fetch('api/search?' + new URLSearchParams({ q, page: String(page) }), { headers: { 'x-requested-with': 'serpvet' }, signal: ctrl.signal });
+      data = await res.json();
+    } catch (e) { if (e.name !== 'AbortError') say('Search is unavailable right now. Try again in a moment.', 'bad'); return; }
+    if (res.status === 429) { say(data.status === 'rate_limited' ? `Too many searches in a minute. Try again in ${data.retry_after_s || 60} seconds.` : 'Daily search limit reached for your connection. It resets at midnight UTC.', 'warn'); return; }
+    if (!res.ok || data.error) { say(res.status === 400 ? 'That search is too short or too long.' : 'Search is unavailable right now. Try again in a moment.', 'bad'); return; }
+    render(data, q, page);
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const q = input.value.trim(); if (!q) return;
+    history.pushState(null, '', '?' + new URLSearchParams({ q }).toString());
+    run();
+  });
+  pager.addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); run(); window.scrollTo(0, 0); });
+  window.addEventListener('popstate', run);
+  run();
+})();

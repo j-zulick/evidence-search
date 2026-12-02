@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About · SerpVet search</title>
+  <meta name="description" content="What SerpVet search is and where its results come from.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="./" aria-label="SerpVet home"><img src="favicon.svg" alt="" width="28" height="28"> <span>SerpVet</span></a>
+  </header>
+  <main class="doc">
+    <h1>About SerpVet search</h1>
+    <p>SerpVet search is the public front page of <a href="https://github.com/j-zulick/serpvet" rel="noopener">SerpVet</a>, an open-source tool for checking what search engines show and where an answer's sources really come from.</p>
+    <h2>Where results come from</h2>
+    <ul>
+      <li><strong>Open engines</strong>, asked through a self-hosted metasearch service (SearXNG). Which engines answer depends on the server's settings; the line under the results says which ones answered.</li>
+      <li><strong>YaCy</strong>, a search engine run on the same server, with its own crawler and its own index. It isn't a front end for Google or Bing.</li>
+    </ul>
+    <p>This page never asks Google and never uses a paid AI model. Results are merged into one list; each one shows every engine that found it, its rank there, and the device it was captured as.</p>
+    <h2>What it is not</h2>
+    <p>It is not a replacement for a large commercial engine: the open engines and a small independent index cover less of the web. It shows no ads and doesn't personalise results.</p>
+    <h2>Limits</h2>
+    <p>To keep it available for everyone, each connection gets about 30 requests a minute and a daily number of searches. Identical searches made within a few minutes may be answered from a short-lived copy.</p>
+  </main>
+  <footer class="foot">
+    <a href="./">Search</a> · <a href="about">About</a> · <a href="privacy">Privacy</a> · <a href="terms">Terms</a> · <a href="https://github.com/j-zulick/serpvet" rel="noopener">Source</a>
+  </footer>
+</body>
+</html>

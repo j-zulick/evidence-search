@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Public site mode for the web app** (`APP_MODE=public`): a one-box search page for anyone, with no sign-in. Results
+  come from the open engines and YaCy, each tagged with the engines that found it (and its rank on each) and the
+  device it was captured as. About, Privacy and Terms pages. Visitors reach only the pages and the search; everything
+  else in the app answers `not_available_on_public_site`. About 30 requests a minute and a daily number of searches
+  per visitor, and identical searches answered from memory for 10 minutes. The Komodo stack has an `app-public`
+  service in the `public` profile, off until `COMPOSE_PROFILES=public` and its token are set.
+- **Release check: stack images.** `check-release-numbering` now fails when any SerpVet image in `deploy/komodo`
+  (the profile-gated `app-public` included) is not pinned to the version being released.
 - **Ops: the public site's visitor client and its live check.** The ops stack's `make-public-client` creates the
   `public-site` client (`search` and `status` only, per-day and per-minute limits) and writes `app-public.token` for
   the public app, only when `PUBLIC_CLIENT=create`, never printing the token. `JOB=site` measures the public site from
