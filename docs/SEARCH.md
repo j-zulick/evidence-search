@@ -256,9 +256,24 @@ node gateway/bin/clients.mjs list
 node gateway/bin/clients.mjs revoke alice
 ```
 
-- **Presets:** `search`, `research` and `all`. The token is printed once, and only its hash is stored. Restart the gateway after a change.
+- **Presets:** `search`, `research`, `public` and `all` (`public` is `search` and `status` only, for a public site's visitor client; see below). The token is printed once, and only its hash is stored. Restart the gateway after a change.
 - **Over the limit:** a client gets HTTP 429 with `Retry-After` and a body naming the limit and when it resets (midnight UTC). `GET /v1/usage` returns the client's own usage.
 - **Defaults:** `RESEARCH_DEFAULT_DAILY_LIMIT` applies to clients without their own `per_day`, including OAuth users.
+
+**Open-only clients (a public site's visitors).** List a client id in `RESEARCH_OPEN_ONLY_CLIENTS` (comma-separated)
+and the gateway lets it search the open engines and YaCy, and nothing else, on every route, whatever tools it was
+granted:
+
+- **Allowed:** `search` with `sources: "open"`, or with `engines` naming open engines only (`searxng`, `yacy`, or a
+  configured engine such as `brave`); `research_search` (SearXNG only: no browser engines and no fallback to Google);
+  `status`.
+- **Refused with `open_engines_only`:** anything that reaches Google (`sources` `google` or `both`, `engines` `free` or
+  `all`, a signed-in session, the browser engines, `serp`, `serp_features`, `compare_search`, `google_search`), anything
+  that spends money (answer engines by any route, `grounded_answer`, research jobs and model calls, Kagi), and heavier
+  work (page reads, crawls, tracked sets). Nothing is sent to an engine.
+- Use it with the `public` preset: `node gateway/bin/clients.mjs add public-site --preset public --per-day 5000 --per-minute 60`,
+  then add `public-site` to `RESEARCH_OPEN_ONLY_CLIENTS`. Set `RESEARCH_ANSWER_CLIENTS` to your own client ids too, so
+  no other client can spend.
 
 **Web app.** The app counts searches and research jobs per user per day:
 

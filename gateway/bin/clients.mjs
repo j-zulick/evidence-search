@@ -19,6 +19,7 @@ import { addInvite } from '../src/signup.mjs';
 const TOOLS = Object.keys(toolSchemas);
 export const PRESETS = {
   simple: ['search', 'read', 'research', 'verify', 'status'],   // the five-tool front door
+  public: ['search', 'status'],   // the public site's visitor client: also list it in RESEARCH_OPEN_ONLY_CLIENTS (open engines and YaCy only)
   core: ['search', 'serp', 'read', 'research', 'export', 'verify', 'crawl', 'track', 'status'],   // the nine core tools
   search: ['research_status', 'research_search', 'google_search', 'compare_search', 'duckduckgo_search', 'search_and_read', 'read_page', 'research_profile_search'],
   seo: ['research_status', 'google_search', 'compare_search', 'serp_features', 'geo_track_run', 'geo_report', 'read_page', 'page_changes'],   // search visibility and GEO
