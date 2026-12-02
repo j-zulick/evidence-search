@@ -32,7 +32,7 @@ test('pages: home, about, privacy and terms with the strict headers; the signed-
     assert.equal(r.status, 200, p);
     assert.equal(r.headers.get('content-security-policy'), SECURITY_HEADERS['Content-Security-Policy']);
     const html = await r.text();
-    assert.ok(!/<script>[^<]/.test(html) && !/ on[a-z]+=/.test(html), `${p}: no inline script`);
+    assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=/i.test(html), `${p}: no inline script or handler`);
     assert.match(html, /href="privacy"/);
   }
   assert.match(await (await fetch(base + '/')).text(), /role="search"/);
