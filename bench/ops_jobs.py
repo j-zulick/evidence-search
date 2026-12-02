@@ -591,27 +591,31 @@ REFUSED = ("open_engines_only", "http_403")
 
 
 def job_site(j):
+    """Live acceptance of the public site (APP_MODE=public). Fails, never skips: a missing visitor token, a limit that
+    does not hold, a private or paid route that answers, or an unhealthy signed-in app all make the job fail."""
     base, q = env("SITE_URL", "http://app-public:8793").rstrip("/"), env("QUERY", "python 3.14 free threading")
+    test_ip = env("SITE_TEST_IP", "203.0.113.7")   # TEST-NET-3: a visitor of its own, so the burst limits nobody else
 
-    def get(path):
-        req = urllib.request.Request(base + path, headers={"x-requested-with": "serpvet"})
+    def get(path, ip=None, url=None):
+        h = {"x-requested-with": "serpvet", **({"x-real-ip": ip} if ip else {})}
+        req = urllib.request.Request((url or base) + path, headers=h)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 body = r.read()
-                return r.status, (json.loads(body) if "json" in (r.headers.get("content-type") or "") else None)
+                return r.status, (json.loads(body) if "json" in (r.headers.get("content-type") or "") else None), r.headers.get("retry-after")
         except urllib.error.HTTPError as e:
             try:
-                return e.code, json.loads(e.read() or b"null")
+                return e.code, json.loads(e.read() or b"null"), e.headers.get("retry-after")
             except ValueError:
-                return e.code, None
+                return e.code, None, e.headers.get("retry-after")
         except Exception as e:  # unreachable site: a result, not a crash
-            return 0, {"status": "transport_error", "detail": type(e).__name__}
+            return 0, {"status": "transport_error", "detail": type(e).__name__}, None
 
     pages = {p: get(p)[0] for p in ("/", "/about", "/privacy", "/terms")}
-    hc, health = get("/healthz")
+    hc, health, _ = get("/healthz")
     path = "/api/search?" + urllib.parse.urlencode({"q": q})
-    c1, s1 = get(path)
-    c2, s2 = get(path)
+    c1, s1, _ = get(path)
+    c2, s2, _ = get(path)
     s1 = s1 or {}
     results = s1.get("results") or []
     search = {"http": c1, "status": s1.get("status"), "results": len(results), "engines": s1.get("engines"),
@@ -619,6 +623,43 @@ def job_site(j):
               "repeat_http": c2, "repeat_cached": (s2 or {}).get("cached")}
     blocked = {p: get(p)[0] for p in ("/api/grid?" + urllib.parse.urlencode({"q": q}), "/api/audits?" + urllib.parse.urlencode({"query": q}),
                                       "/api/audits/status", "/api/jobs/rj_" + "0" * 24 + "/report")}
+
+    # Limits, as one test visitor: a cached repeat costs no daily search, a fresh search costs one, and the per-minute
+    # limit refuses the request after the allowance with 429 and Retry-After. Only one fresh search reaches the engines.
+    n = 0
+    def tget(p):
+        nonlocal n
+        n += 1
+        return get(p, ip=test_ip)
+    _, u0, _ = tget("/api/usage")
+    cc, cs, _ = tget(path)
+    _, u1, _ = tget("/api/usage")
+    q2 = env("SITE_FRESH_QUERY", q + " release notes")
+    fc, fs, _ = tget("/api/search?" + urllib.parse.urlencode({"q": q2}))
+    _, u2, _ = tget("/api/usage")
+    used = lambda u: ((u or {}).get("used") or {}).get("search")
+    per_minute, burst_at, retry_after = int(env("SITE_PER_MINUTE", "30")), None, None
+    while n <= per_minute + 2:
+        c, _, ra = tget("/api/usage")
+        if c == 429:
+            burst_at, retry_after = n, ra
+            break
+    limits = {"daily_limit": ((u0 or {}).get("limits") or {}).get("search"), "used_before": used(u0),
+              "cached_repeat": {"http": cc, "cached": (cs or {}).get("cached"), "used_after": used(u1)},
+              "fresh_search": {"http": fc, "cached": (fs or {}).get("cached"), "status": (fs or {}).get("status"), "used_after": used(u2)},
+              "per_minute": per_minute, "refused_at_request": burst_at, "retry_after_s": retry_after}
+    limits_ok = (cc == 200 and limits["cached_repeat"]["cached"] is True and used(u1) == used(u0)
+                 and fc == 200 and limits["fresh_search"]["cached"] is False and used(u2) == (used(u0) or 0) + 1
+                 and isinstance(limits["daily_limit"], int) and limits["daily_limit"] > 0
+                 and burst_at == per_minute + 1 and bool(retry_after))
+
+    # The signed-in app and the gateway behind it stay healthy next to the public site.
+    ah, ahb, _ = get("/healthz", url=env("APP_URL", "http://app:8792").rstrip("/"))
+    st = j.call("status", {})
+    signed_in = {"app_healthz": ah, "app_status": (ahb or {}).get("status"), "app_mode": (ahb or {}).get("mode"),
+                 "gateway_status": st.get("status"), "gateway_version": st.get("version")}
+    signed_in_ok = ah == 200 and (ahb or {}).get("status") == "alive" and (ahb or {}).get("mode") != "public" and st.get("status") == "ok"
+
     gateway = None
     tf = env("VISITOR_TOKEN_FILE", "/appsecrets/app-public.token")
     if os.path.exists(tf):
@@ -636,9 +677,11 @@ def job_site(j):
         gateway = {"refusals": refusals, "all_refused": all(x in REFUSED for x in refusals.values()),
                    "open_search": {"status": allowed.get("status"), "results": len(allowed.get("results") or [])}}
     ok = (all(c == 200 for c in pages.values()) and hc == 200 and (health or {}).get("mode") == "public" and c1 == 200
-          and all(c == 404 for c in blocked.values()) and (gateway is None or gateway["all_refused"]))
+          and search["repeat_cached"] is True and all(c == 404 for c in blocked.values())
+          and gateway is not None and gateway["all_refused"] and limits_ok and signed_in_ok)
     out = {"status": "ok" if ok else "failed", "site": base, "pages": pages, "health": health, "search": search,
-           "blocked_routes": blocked, "gateway_as_visitor": gateway if gateway else "skipped: no VISITOR_TOKEN_FILE"}
+           "blocked_routes": blocked, "limits": {**limits, "ok": limits_ok}, "signed_in": {**signed_in, "ok": signed_in_ok},
+           "gateway_as_visitor": gateway if gateway else "missing: no VISITOR_TOKEN_FILE (fails the job)"}
     j.save("site.json", out)
     return out
 
