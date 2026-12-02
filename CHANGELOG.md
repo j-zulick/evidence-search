@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.25.0-rc.1] - 2026-12-02
+
+First pre-release of the "public site, part 2" milestone, for live measurement on the public hostname.
+
 ### Added
 
 - **Search options on the public site.** Time (past day, week, month, year), language and safe search, under the box
