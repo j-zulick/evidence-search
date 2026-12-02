@@ -13,6 +13,12 @@ All notable changes to this project are documented here. The format follows
   with Retry-After, measured as a test visitor of its own), the signed-in app's health next to the public one, and the
   gateway; a missing visitor token fails the job.
 
+### Fixed
+
+- **The public site showed as unhealthy.** The app image's health check asks port 8792, but `app-public` listens on
+  8793, so Komodo marked a working site unhealthy (live on 0.24.0-rc.1: every page and search answered, health
+  "unhealthy"). The `app-public` service now has its own check on 8793.
+
 ## [0.24.0-rc.1] - 2026-12-02
 
 First pre-release of the public-site milestone, for live measurement with `JOB=site` on the current server address.
