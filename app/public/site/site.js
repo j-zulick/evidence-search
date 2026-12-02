@@ -45,7 +45,7 @@
       if (!o.site && h && DOMAIN.test(h)) { const m = el('a', 'more', 'More from this site'); m.href = '?' + query(q, { ...o, site: h }).toString(); m.setAttribute('aria-label', `More results from ${h}`); tags.append(m); }
       const saved = el('a', 'saved', 'Saved copy'); saved.href = 'https://web.archive.org/web/' + r.url; saved.rel = 'noopener noreferrer nofollow';
       saved.setAttribute('aria-label', `Saved copy of this page at the Internet Archive`); tags.append(saved);
-      li.append(tags);
+      li.append(tags, how(r, data));
       list.append(li);
     }
     last = { query: q, page, options: opts(params()), fetched_at: data.fetched_at || null, results: data.results };
@@ -65,6 +65,21 @@
     $('pageno').textContent = `Page ${page}`;
   }
 
+  // "How this was found": every engine and its rank, the independent-index count, the capture conditions and the
+  // copy's age, from the data the page already has.
+  function how(r, data) {
+    const d = el('details', 'how'); d.append(el('summary', null, 'How this was found'));
+    const dl = el('dl');
+    const row = (k, v) => dl.append(el('dt', null, k), el('dd', null, v));
+    row('Found by', r.engines.map(e => `${engineName(e)} (rank ${r.ranks[e]})`).join(', ') || 'unknown');
+    if (r.independent) row('Independent indexes', `${r.independent} (engines that share an index, such as Bing and Yahoo, count once)`);
+    row('Position here', `#${r.rank}, merged from every engine's rank`);
+    row('Captured as', `${DEVICE[r.device] || r.device}, signed out, no location`);
+    if (data.fetched_at) { const t = new Date(data.fetched_at); if (!Number.isNaN(t.getTime())) row('Fetched', t.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC')); }
+    row('This copy', data.cached ? 'saved from an identical search a few minutes ago' : 'fresh');
+    d.append(dl);
+    return d;
+  }
   // Engines side by side: each engine's own list (by its rank), results more than one engine found marked.
   function drawEngines() {
     byEngine.replaceChildren();
@@ -140,8 +155,15 @@
     history.pushState(null, '', '?' + query(q, { time: $('time').value, lang: $('lang').value, safe: $('safe').value, site: siteOf(params()), view: viewOf(params()) }).toString());
     run();
   });
+  async function copyLink() {
+    const url = location.href, note = $('copied');
+    try { await navigator.clipboard.writeText(url); note.textContent = 'Link copied'; }
+    catch { const i = $('linkbox'); i.value = url; i.hidden = false; i.focus(); i.select(); note.textContent = 'Copy the link from the box'; }
+    setTimeout(() => { note.textContent = ''; }, 4000);
+  }
   tools.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !last) return;
+    if (b.id === 'copylink') return copyLink();
     if (b.dataset.download) return download(b.dataset.download);
     if (b.dataset.view) { history.replaceState(null, '', '?' + query(last.query, { ...opts(params()), view: b.dataset.view }, last.page).toString()); showView(last.query); }
   });
