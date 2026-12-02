@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows
   else in the app answers `not_available_on_public_site`. About 30 requests a minute and a daily number of searches
   per visitor, and identical searches answered from memory for 10 minutes. The Komodo stack has an `app-public`
   service in the `public` profile, off until `COMPOSE_PROFILES=public` and its token are set.
+- **Release check: stack images.** `check-release-numbering` now fails when any SerpVet image in `deploy/komodo`
+  (the profile-gated `app-public` included) is not pinned to the version being released.
 
 ## [0.23.0-rc.3] - 2026-12-01
 
