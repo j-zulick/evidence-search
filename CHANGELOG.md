@@ -6,23 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
+## [0.24.0] - 2026-12-02
 
-- **Ops jobs.** `JOB=site` is now the public site's full acceptance check and fails rather than skips: it also checks
-  the visitor limits (a cached repeat costs no daily search, a fresh search costs one, the per-minute limit answers 429
-  with Retry-After, measured as a test visitor of its own), the signed-in app's health next to the public one, and the
-  gateway; a missing visitor token fails the job. Its fresh search carries the run's time, so a rerun within the
-  site's cache window still measures a search that costs one.
-
-### Fixed
-
-- **The public site showed as unhealthy.** The app image's health check asks port 8792, but `app-public` listens on
-  8793, so Komodo marked a working site unhealthy (live on 0.24.0-rc.1: every page and search answered, health
-  "unhealthy"). The `app-public` service now has its own check on 8793.
-
-## [0.24.0-rc.1] - 2026-12-02
-
-First pre-release of the public-site milestone, for live measurement with `JOB=site` on the current server address.
+Public site. Measured live on the pre-release before release: see `docs/release-evidence/0.24.0.md`. Runs on the
+current server address; the serpvet.com hookup is a later step.
 
 ### Added
 
@@ -43,6 +30,18 @@ First pre-release of the public-site milestone, for live measurement with `JOB=s
 ### Changed
 
 - **CI runs the ops job tests** (`bench/tests/test_ops_jobs.py`, new `test_site_job.py`), which no workflow ran before.
+- **`JOB=site` is the public site's full acceptance check** and fails rather than skips: besides the pages, the search,
+  the cached repeat, the closed app routes and the gateway refusals for the visitor's token, it checks the visitor
+  limits (a cached repeat costs no daily search, a fresh search costs one, the per-minute limit answers 429 with
+  Retry-After, measured as a test visitor of its own), the signed-in app's health next to the public one, and the
+  gateway; a missing visitor token fails the job. Its fresh search carries the run's time, so a rerun within the
+  site's cache window still measures a search that costs one.
+
+### Fixed
+
+- **The public site showed as unhealthy on the pre-release.** The app image's health check asks port 8792, but
+  `app-public` listens on 8793, so Komodo marked a working site unhealthy. The `app-public` service now has its own
+  check on 8793.
 
 ## [0.23.0] - 2026-12-02
 
