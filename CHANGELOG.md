@@ -31,6 +31,12 @@ current server address; the serpvet.com hookup is a later step.
 
 - **CI runs the ops job tests** (`bench/tests/test_ops_jobs.py`, new `test_site_job.py`), which no workflow ran before.
 
+### Fixed
+
+- **The public site showed as unhealthy on the pre-release.** The app image's health check asks port 8792, but
+  `app-public` listens on 8793, so Komodo marked a working site unhealthy. The `app-public` service now has its own
+  check on 8793.
+
 ## [0.23.0] - 2026-12-02
 
 Answer engines. Measured live on the pre-releases before release: see `docs/release-evidence/0.23.0.md` (ChatGPT and
