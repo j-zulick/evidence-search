@@ -35,6 +35,9 @@ const SITE_STATIC = {
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
   '/favicon.ico': ['favicon.svg', 'image/svg+xml'],
 };
+const APP_VERSION = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')).version;
+// "site.js" / "site.css" in a page's own src and href attributes get ?v=<version> (other text is left alone).
+export const versionAssets = (html, version) => html.replace(/(\s(?:src|href)=")(site\.(?:js|css))"/g, (_, a, f) => `${a}${f}?v=${encodeURIComponent(version)}"`);
 export const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
@@ -146,6 +149,9 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
     return fromGateway(res, r);   // ok, or no_ai_overview / ai_overview_not_readable (200: the look happened)
   };
   const files = Object.fromEntries(Object.entries(site ? SITE_STATIC : STATIC).map(([p, [f, t]]) => [p, [readFileSync(join(staticDir, f)), t]]));
+  // The public pages ask for site.js and site.css under the app's version, so a browser's cached copy (kept an hour)
+  // is never used against a newer page after a release.
+  if (site) for (const [p, [b, t]] of Object.entries(files)) if (t.startsWith('text/html')) files[p] = [Buffer.from(versionAssets(b.toString('utf8'), APP_VERSION)), t];
   const send = (res, code, data, extra = {}) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
     res.end(JSON.stringify(data));

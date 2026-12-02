@@ -2,7 +2,7 @@
 FROM node:24-slim
 ENV NODE_ENV=production PORT=8792 BIND=0.0.0.0
 WORKDIR /app
-COPY server.mjs grid.mjs site.mjs ./
+COPY package.json server.mjs grid.mjs site.mjs ./
 COPY public ./public
 RUN chmod -R a+rX /app
 USER node
