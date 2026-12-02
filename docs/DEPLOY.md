@@ -187,6 +187,20 @@ Turning it on with the Komodo stack:
 An API hostname for other projects (for example `api.your.host` in front of the gateway) also needs adding to
 `RESEARCH_ALLOWED_HOSTS`, or the gateway answers `403 Invalid Host`.
 
+**A client for another app, without the token passing through anyone's hands.** On the ops stack, set
+`OPERATOR_CLIENT=create`, `OPERATOR_CLIENT_ID`, `OPERATOR_CLIENT_TOOLS`, `OPERATOR_CLIENT_PER_DAY` (and optionally
+`OPERATOR_CLIENT_PER_MINUTE`, `OPERATOR_CLIENT_TOOL_LIMITS` such as `search=200`) and deploy once. The
+`make-operator-client` service backs up `clients.json`, adds the client and writes a random token only to
+`SERPVET_SECRETS_DIR/<id>.token` (mode 600, root); the log shows the token's length and the file's path, never the
+token. Then clear `OPERATOR_CLIENT` and redeploy the serpvet stack (the gateway reads `clients.json` at start).
+- **What the tools can spend:** `search` (default `sources: both`) puts Google next to the open engines, so it uses
+  the shared Google budget but never money. `serp` and `track` can also ask the answer engines, which spend
+  OpenRouter money and Google AI Mode calls; the service refuses them (and `geo_track_run`, `all`) unless
+  `OPERATOR_CLIENT_PAID=yes`. With `RESEARCH_ANSWER_CLIENTS` unset, any client granted `serp` or `geo_track_run` may
+  ask the answer engines, so list only the clients that should in `RESEARCH_ANSWER_CLIENTS`.
+- **Limits:** cap the client's whole day with `OPERATOR_CLIENT_PER_DAY`, and a tool with `OPERATOR_CLIENT_TOOL_LIMITS`
+  (limits count the tool the client calls, such as `search`, not the engines behind it).
+
 ## Remote MCP over OAuth 2.1
 
 By default each client gets a static bearer token from `deploy/clients.json`. For a hosted, multi-user setup the

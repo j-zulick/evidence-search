@@ -17,6 +17,11 @@ All notable changes to this project are documented here. The format follows
   GitHub.
 - **serpvet.com in the README** (the live public search page, linked from the top and from the public-page bullet),
   and an About page that explains the independent-index count and links the README and the quickstart.
+- **A client for another app, created on the server** (`make-operator-client` in the ops stack, off unless
+  `OPERATOR_CLIENT=create`): backs up `clients.json`, adds the client with its tools and daily limits, and writes the
+  token only to a root-only file in the secrets directory, printing its length and path, never the token. Tools that
+  can reach the paid answer engines (`serp`, `track`, `geo_track_run`, `all`) are refused unless
+  `OPERATOR_CLIENT_PAID=yes`. The deploy guide says what each tool can spend.
 - **Deploy guide: the daily public-site check.** What the scheduled `JOB=site` checks, what its alert says when
   something fails, how to test the alert with a missing path, and when to schedule it.
 - **Download a results page** from the public site as CSV or JSON. The file is made in the browser from the page on
