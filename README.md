@@ -31,8 +31,9 @@ assistants call tools.
 - **Public search page (optional):** `APP_MODE=public` serves one search box for anyone, with no sign-in; it runs at
   [serpvet.com](https://serpvet.com). It searches the open engines and YaCy only, tags each result with the engines
   that found it and the device it was captured as, and has rate limits, daily limits and a short cache. Each result
-  says how many independent indexes found it. Visitors can narrow by time, language, safe search or one site, and add
-  it to their browser's search bar. The gateway refuses the visitor client every route to Google, the answer engines
+  says how many independent indexes found it and how it was found, with a link to the Internet Archive's saved copy.
+  Visitors can narrow by time, language, safe search or one site, see each engine's own list side by side, download a
+  page of results as CSV or JSON, copy a link to the search, and add it to their browser's search bar. The gateway refuses the visitor client every route to Google, the answer engines
   and paid models ([docs/DEPLOY.md](docs/DEPLOY.md#public-site-app_modepublic)).
 - **Research with proof:** ask a question; every claim quotes a saved, SHA-256-hashed WARC copy of its source, and
   `verify` re-checks the quote against the saved and live page, even weeks later.
