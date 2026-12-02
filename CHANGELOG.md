@@ -6,9 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.25.0-rc.1] - 2026-12-02
+## [0.25.0] - 2026-12-02
 
-First pre-release of the "public site, part 2" milestone, for live measurement on the public hostname.
+Public site, part 2. Measured live on the pre-release, on the public hostname, before release: see
+`docs/release-evidence/0.25.0.md`.
 
 ### Added
 
