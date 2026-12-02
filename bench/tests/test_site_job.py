@@ -255,5 +255,64 @@ class MakePublicClientTest(unittest.TestCase):
         self.assertEqual(len(json.load(open(cf))), 2)
 
 
+class MakeOperatorClientTest(unittest.TestCase):
+    """The make-operator-client command from deploy/komodo/serpvet-ops.stack.yaml, run on a temporary directory."""
+
+    def run_it(self, root, **env):
+        import yaml
+        stack = yaml.safe_load(open(os.path.join(ROOT, "deploy", "komodo", "serpvet-ops.stack.yaml")))
+        code = stack["services"]["make-operator-client"]["command"][2]
+        code = code.replace('"/secrets/clients.json"', repr(os.path.join(root, "clients.json"))).replace('f"/secrets/{cid}.token"', 'os.path.join(%r, cid + ".token")' % root)
+        code = code.replace("os.chown(tf, 0, 0)", "pass").replace("os.chown(b, st.st_uid, st.st_gid)", "pass").replace("os.chown(tmp, st.st_uid, st.st_gid)", "pass")
+        e = {k: v for k, v in os.environ.items() if not k.startswith("OPERATOR_CLIENT")}
+        e.update({"SECRETS_HOST_DIR": "/srv/x/secrets", **env})
+        return subprocess.run([sys.executable, "-c", code], env=e, capture_output=True, text=True)
+
+    def setUp(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("pyyaml not installed")
+        self.root = tempfile.mkdtemp(); self.cf = os.path.join(self.root, "clients.json")
+        json.dump([{"id": "serpvet-bench", "token_sha256": "0" * 64, "tools": ["search"]}], open(self.cf, "w"))
+        self.ok = {"OPERATOR_CLIENT": "create", "OPERATOR_CLIENT_ID": "app-one", "OPERATOR_CLIENT_TOOLS": "search,read,research,export,verify,crawl,status",
+                   "OPERATOR_CLIENT_PER_DAY": "500", "OPERATOR_CLIENT_TOOL_LIMITS": "search=200"}
+
+    def test_does_nothing_unless_asked(self):
+        p = self.run_it(self.root, **{**self.ok, "OPERATOR_CLIENT": ""})
+        self.assertEqual(p.returncode, 0); self.assertIn("nothing to do", p.stdout)
+        self.assertEqual(len(json.load(open(self.cf))), 1)
+
+    def test_creates_once_with_limits_and_never_prints_the_token(self):
+        p = self.run_it(self.root, **self.ok)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        tf = os.path.join(self.root, "app-one.token"); token = open(tf).read()
+        self.assertEqual(len(token), 64); self.assertNotIn(token, p.stdout + p.stderr)
+        self.assertIn("created, token 64 chars in /srv/x/secrets/app-one.token", p.stdout)
+        self.assertEqual(oct(os.stat(tf).st_mode & 0o777), "0o600")
+        c = json.load(open(self.cf))[-1]
+        self.assertEqual((c["id"], c["tools"], c["limits"]), ("app-one", ["search", "read", "research", "export", "verify", "crawl", "status"], {"per_day": 500, "tools": {"search": 200}}))
+        self.assertEqual(len([f for f in os.listdir(self.root) if ".bak-" in f]), 1)
+        again = self.run_it(self.root, **self.ok)
+        self.assertEqual(again.returncode, 0); self.assertIn("already exists", again.stdout)
+        self.assertEqual(len(json.load(open(self.cf))), 2); self.assertEqual(open(tf).read(), token)
+
+    def test_refuses_paid_tools_unless_allowed(self):
+        p = self.run_it(self.root, **{**self.ok, "OPERATOR_CLIENT_TOOLS": "search,serp,track,status", "OPERATOR_CLIENT_TOOL_LIMITS": ""})
+        self.assertEqual(p.returncode, 1); self.assertIn("serp,track", p.stdout); self.assertIn("nothing changed", p.stdout)
+        self.assertEqual(len(json.load(open(self.cf))), 1); self.assertFalse(os.path.exists(os.path.join(self.root, "app-one.token")))
+        p = self.run_it(self.root, **{**self.ok, "OPERATOR_CLIENT_TOOLS": "search,serp,status", "OPERATOR_CLIENT_TOOL_LIMITS": "serp=20", "OPERATOR_CLIENT_PAID": "yes"})
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertEqual(json.load(open(self.cf))[-1]["limits"], {"per_day": 500, "tools": {"serp": 20}})
+
+    def test_refuses_bad_input(self):
+        for bad in ({"OPERATOR_CLIENT_ID": "Bad Id"}, {"OPERATOR_CLIENT_ID": "public-site"}, {"OPERATOR_CLIENT_PER_DAY": ""},
+                    {"OPERATOR_CLIENT_TOOLS": ""}, {"OPERATOR_CLIENT_TOOL_LIMITS": "crawl=x"}, {"OPERATOR_CLIENT_TOOL_LIMITS": "google_search=5"},
+                    {"OPERATOR_CLIENT_PER_DAY": "0"}):
+            p = self.run_it(self.root, **{**self.ok, **bad})
+            self.assertEqual(p.returncode, 1, (bad, p.stdout, p.stderr)); self.assertIn("nothing changed", p.stdout)
+        self.assertEqual(len(json.load(open(self.cf))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
