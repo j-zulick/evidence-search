@@ -8,7 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.23.0] - 2026-12-02
 
-Answer engines. Measured live on the pre-releases before release: see `docs/release-evidence/0.23.0.md`.
+Answer engines. Measured live on the pre-releases before release: see `docs/release-evidence/0.23.0.md` (ChatGPT and
+Google AI Mode through a browser capture measured live; AI Mode from the server was blocked by Google's captcha at
+release; Perplexity and Gemini not measured live for lack of OpenRouter credit).
 
 ### Added
 
