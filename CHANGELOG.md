@@ -16,6 +16,15 @@ All notable changes to this project are documented here. The format follows
   service in the `public` profile, off until `COMPOSE_PROFILES=public` and its token are set.
 - **Release check: stack images.** `check-release-numbering` now fails when any SerpVet image in `deploy/komodo`
   (the profile-gated `app-public` included) is not pinned to the version being released.
+- **Ops: the public site's visitor client and its live check.** The ops stack's `make-public-client` creates the
+  `public-site` client (`search` and `status` only, per-day and per-minute limits) and writes `app-public.token` for
+  the public app, only when `PUBLIC_CLIENT=create`, never printing the token. `JOB=site` measures the public site from
+  the server: its pages, a search (and the cached repeat), the app routes a visitor must not reach, and, with the
+  visitor's own token, the gateway refusing every route to Google and the answer engines.
+
+### Changed
+
+- **CI runs the ops job tests** (`bench/tests/test_ops_jobs.py`, new `test_site_job.py`), which no workflow ran before.
 
 ## [0.23.0] - 2026-12-02
 

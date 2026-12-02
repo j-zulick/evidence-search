@@ -84,6 +84,9 @@ jobs:
       - name: Benchmark kit (scorer, adapters, fault injection)
         working-directory: bench
         run: python -m unittest tests/test_bench.py tests/test_run1.py tests/test_v030_tools.py
+      - name: Ops jobs (fake gateway and app) and the ops stack's client scripts
+        working-directory: bench
+        run: pip install pyyaml==6.0.4 && python -m unittest tests/test_ops_jobs.py tests/test_site_job.py
 
   release-notes:
     runs-on: ubuntu-latest
