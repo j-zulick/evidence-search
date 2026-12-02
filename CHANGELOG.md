@@ -6,9 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.27.0-rc.1] - 2026-12-02
+## [0.27.0] - 2026-12-02
 
-First pre-release of the "public site, part 4" milestone, for live measurement on the public hostname.
+Public site, part 4. Measured first as 0.27.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.27.0.md)).
 
 ### Added
 
