@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Ops jobs.** `JOB=site` is now the public site's full acceptance check and fails rather than skips: it also checks
+  the visitor limits (a cached repeat costs no daily search, a fresh search costs one, the per-minute limit answers 429
+  with Retry-After, measured as a test visitor of its own), the signed-in app's health next to the public one, and the
+  gateway; a missing visitor token fails the job.
+
 ### Fixed
 
 - **The public site showed as unhealthy.** The app image's health check asks port 8792, but `app-public` listens on
