@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
   the browser refuses clipboard access, the link is shown in a box, selected, to copy by hand.
 - **"What is SerpVet?"** on the public home page: two lines on what the tool is, linking About and the source on
   GitHub.
+- **serpvet.com in the README** (the live public search page, linked from the top and from the public-page bullet),
+  and an About page that explains the independent-index count and links the README and the quickstart.
 - **Download a results page** from the public site as CSV or JSON. The file is made in the browser from the page on
   screen, so it costs no search. CSV cells that start with `=`, `+`, `-` or `@` get a leading `'` so a spreadsheet
   doesn't run them as formulas.
