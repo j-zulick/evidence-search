@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Ops jobs.** `JOB=compare3` keeps each comparison's `grid_url` (set when `RESEARCH_APP_URL` is configured), so the
+  link to the device-grid page can be checked from a run.
+
 ## [0.22.0] - 2026-12-01
 
 Own index, local planner, device grid. Measured live before release: see `docs/release-evidence/0.22.0.md`.
