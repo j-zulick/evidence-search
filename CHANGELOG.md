@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.24.0-rc.1] - 2026-12-02
+
+First pre-release of the public-site milestone, for live measurement with `JOB=site` on the current server address.
+
 ### Added
 
 - **Public site mode for the web app** (`APP_MODE=public`): a one-box search page for anyone, with no sign-in. Results
