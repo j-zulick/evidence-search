@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format follows
   them. The site API already accepted them; nothing new reaches the gateway.
 - **Add SerpVet to a browser's search bar.** `/opensearch.xml` (OpenSearch 1.1), linked from the home page. Its address
   comes from `APP_SITE_ORIGIN` when set, otherwise from the request's `Host` and `X-Forwarded-Proto`.
+- **Deploy guide: the public site behind nginx.** Headers to pass, keeping a proxy `limit_req` at or above the app's
+  per-minute limit, checking with `JOB=site` on the public address, and adding an API hostname to
+  `RESEARCH_ALLOWED_HOSTS`.
 - **`/robots.txt`** on the public site: pages may be indexed, `/api/` may not. Preview tags (`og:title`,
   `og:description`) on the home page.
 

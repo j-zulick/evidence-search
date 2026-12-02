@@ -150,7 +150,18 @@ Turning it on with the Komodo stack:
 2. In the stack's Environment: `RESEARCH_OPEN_ONLY_CLIENTS=public-site`, `RESEARCH_ANSWER_CLIENTS=` your own client ids,
    and `COMPOSE_PROFILES=public` (the `app-public` service is in the `public` profile, so it stays off until then).
 3. Deploy. `app-public` listens on `127.0.0.1:8793`; point the public hostname's nginx server block at it with
-   `proxy_set_header X-Real-IP $remote_addr;`. No login on this block; keep the signed-in app behind its own.
+   `proxy_set_header X-Real-IP $remote_addr;` (and `Host $host`, `X-Forwarded-Proto $scheme`, so `/opensearch.xml`
+   names the right address; or set `APP_SITE_ORIGIN=https://your.host`). No login on this block; keep the signed-in
+   app behind its own.
+4. If the server block has its own `limit_req` for `/api/`, keep it at or above `APP_SITE_PER_MINUTE` per IP (for
+   example `rate=60r/m burst=30`). A stricter proxy limit answers before the app does, with nginx's HTML `429` and no
+   `Retry-After`, so visitors see a generic error instead of the site's "try again in N seconds".
+5. Check it from the server: `JOB=site` with `SITE_URL=https://your.host`. Behind a proxy the job waits a fresh minute
+   before the limit checks (`SITE_LIMIT_PAUSE`, default 61 s), and reports `refused_by: proxy` if something in front of
+   the app refuses first.
+
+An API hostname for other projects (for example `api.your.host` in front of the gateway) also needs adding to
+`RESEARCH_ALLOWED_HOSTS`, or the gateway answers `403 Invalid Host`.
 
 ## Remote MCP over OAuth 2.1
 
