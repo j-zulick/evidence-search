@@ -11,7 +11,8 @@ All notable changes to this project are documented here. The format follows
 - **Ops jobs.** `JOB=site` is now the public site's full acceptance check and fails rather than skips: it also checks
   the visitor limits (a cached repeat costs no daily search, a fresh search costs one, the per-minute limit answers 429
   with Retry-After, measured as a test visitor of its own), the signed-in app's health next to the public one, and the
-  gateway; a missing visitor token fails the job.
+  gateway; a missing visitor token fails the job. Its fresh search carries the run's time, so a rerun within the
+  site's cache window still measures a search that costs one.
 
 ### Fixed
 
