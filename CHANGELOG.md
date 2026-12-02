@@ -13,50 +13,16 @@ All notable changes to this project are documented here. The format follows
   the public app, only when `PUBLIC_CLIENT=create`, never printing the token. `JOB=site` measures the public site from
   the server: its pages, a search (and the cached repeat), the app routes a visitor must not reach, and, with the
   visitor's own token, the gateway refusing every route to Google and the answer engines.
-- **Open-only clients.** Client ids in `RESEARCH_OPEN_ONLY_CLIENTS` (a public site's visitors) may search the open
-  engines and YaCy and nothing else, on every route and whatever their grants: no Google (including the engine
-  router's browser fallback), no answer engines, grounded answers, research jobs or other paid calls, no reads or
-  crawls. Refused calls return `open_engines_only` and reach no engine. A `public` client preset (`search`, `status`)
-  goes with it. The Komodo stack passes `RESEARCH_OPEN_ONLY_CLIENTS` and `RESEARCH_ANSWER_CLIENTS` from its
-  Environment.
 
 ### Changed
 
 - **CI runs the ops job tests** (`bench/tests/test_ops_jobs.py`, new `test_site_job.py`), which no workflow ran before.
-- **Ops jobs.** `JOB=engines` records `location_shown` (the place Google says it used) for engines that report a page
-  shape, so the location reading needs no extra capture.
 
-## [0.23.0-rc.3] - 2026-12-01
+## [0.23.0] - 2026-12-02
 
-Third pre-release of the answer-engines milestone, with the fix from measuring rc.2 live.
-
-### Fixed
-
-- **Most of Perplexity's citations still had no claim.** rc.2 found the `[n]` markers, but a dot inside a version
-  number ("3.14") was read as a sentence end, and a closing quote before a marker hid the sentence before it (live:
-  13 citations, only 2 with claims). A sentence now ends only at `.`, `!` or `?` followed (after quotes, brackets or
-  markers) by whitespace, or at a line break, for spans and markers alike.
-- **`JOB=answers` and the AI Mode import ignored some inputs.** The ops stack didn't pass `ANSWER_ENGINES`,
-  `TARGET_DOMAIN` or `IMP_SURFACE` to the job container (live: the import went in as a results page). It does now.
-
-## [0.23.0-rc.2] - 2026-12-01
-
-Second pre-release of the answer-engines milestone, with the fixes from measuring rc.1 live.
-
-### Fixed
-
-- **ChatGPT answers came back empty.** `gpt-5-mini` spent the 700-token cap on hidden reasoning (live: empty answer,
-  $0.023). Reasoning models are now asked for low effort with the reasoning left out of the response, and the cap is
-  1,500 tokens. An empty answer reports why (`finish_reason`).
-- **Perplexity's citations had no claim to check.** Its answers mark sources as `[1][3]` after a sentence instead of
-  giving spans (live: 12 citations, 6 pages read, all "no claim"). The sentence before each marker group is now the
-  claim of those sources, and a zero-length span counts as none.
-- **Failed OpenRouter calls say why.** OpenRouter's own error message (for example which limit a 402 hit) is returned,
-  shortened and with anything key-like removed (live: Gemini answered 402 with no reason).
-
-## [0.23.0-rc.1] - 2026-12-01
-
-Pre-release for live measurement of the answer-engines milestone.
+Answer engines. Measured live on the pre-releases before release: see `docs/release-evidence/0.23.0.md` (ChatGPT and
+Google AI Mode through a browser capture measured live; AI Mode from the server was blocked by Google's captcha at
+release; Perplexity and Gemini not measured live for lack of OpenRouter credit).
 
 ### Added
 
@@ -64,24 +30,39 @@ Pre-release for live measurement of the answer-engines milestone.
   returns each answer with its citations. Every cited page (up to 6 per answer) is read live and checked: the sentence
   the citation supports against the page (exact, word overlap, NLI when configured) and the engine's own excerpt with
   the verify path's quote check. Verdicts: supported, partial, unsupported, no claim, page gone, blocked, unreachable.
-  Answers, citations and checks are saved per client.
+  Claims come from each citation's span, or, for answers that mark sources as `[1][3]` (Perplexity), from the
+  sentence before the markers; a sentence ends only at `.`, `!` or `?` followed by whitespace or at a line break, so
+  version numbers and quotes don't cut it short. Answers, citations and checks are saved per client.
 - **Google AI Mode as a search condition.** From the server through the browser service (`mode: "ai_mode"`), under the
   device, session and location asked for, inside the same daily and hourly Google budget as every other Google search
   (a captcha cools the whole route down). Pages captured in a browser import with `surface: "ai_mode"`; signed-in
   imports need the dedicated test account, and the AI Mode threads list is never read or stored.
 - **ChatGPT, Perplexity and Gemini through OpenRouter**, with a **$2 per day spend cap in code** (it can be lowered, not
   raised), kept across restarts: each call needs room for a $0.05 reserve and is charged what OpenRouter reports, with a
-  60-call daily limit. Gemini uses OpenRouter's Exa search, never Google Search grounding.
+  60-call daily limit. Answers are capped at 1,500 tokens, and reasoning models are asked for low effort with the
+  reasoning left out, so the cap goes to the answer. Gemini uses OpenRouter's Exa search, never Google Search
+  grounding. A failed call returns OpenRouter's own reason (for example which limit a 402 hit), shortened and with
+  anything key-like removed. `RESEARCH_ANSWER_CLIENTS` limits which clients may ask.
 - **Answer engines in the GEO tracker.** Sets take `answer_engines` and `brands`; each run records, per engine, whether
   the target and competitors are cited or named and how many citations their pages support. The report gains an Answer
   engines section with a trend; the CSV five columns per engine.
 - **`JOB=answers`** runs one question through the answer engines from the ops stack and reports verdicts, cost and the
-  day's spend; `JOB=import` takes `IMP_SURFACE=ai_mode`.
+  day's spend; `JOB=import` takes `IMP_SURFACE=ai_mode`. The ops stack passes `ANSWER_ENGINES`, `TARGET_DOMAIN` and
+  `IMP_SURFACE` to the job container.
+
+- **Open-only clients** (groundwork for the public site; off unless `RESEARCH_OPEN_ONLY_CLIENTS` is set). Client ids
+  listed there may search the open engines and YaCy and nothing else, on every route and whatever their grants: no
+  Google (including the engine router's browser fallback), no answer engines, grounded answers, research jobs or other
+  paid calls, no reads or crawls. Refused calls return `open_engines_only` and reach no engine. A `public` client
+  preset (`search`, `status`) goes with it. The Komodo stack passes `RESEARCH_OPEN_ONLY_CLIENTS` and
+  `RESEARCH_ANSWER_CLIENTS` from its Environment (both unset by default, so behaviour is unchanged).
 
 ### Changed
 
 - **Ops jobs.** `JOB=compare3` keeps each comparison's `grid_url` (set when `RESEARCH_APP_URL` is configured), so the
   link to the device-grid page can be checked from a run.
+- **Ops jobs.** `JOB=engines` records `location_shown` (the place Google says it used) for engines that report a page
+  shape, so the location reading needs no extra capture.
 
 ## [0.22.0] - 2026-12-01
 
