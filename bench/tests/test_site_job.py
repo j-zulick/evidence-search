@@ -14,7 +14,7 @@ ROOT = os.path.join(HERE, "..")
 
 class App(BaseHTTPRequestHandler):
     """The public site: per-visitor (X-Real-IP) minute limit, a search cache, a daily count, 404 elsewhere."""
-    seen, per_minute, hits, used, cache = 0, 5, {}, {}, set()
+    seen, per_minute, hits, used, cache, proxy_limit = 0, 5, {}, {}, set(), None
 
     def log_message(self, *a):
         pass
@@ -36,6 +36,8 @@ class App(BaseHTTPRequestHandler):
             return self.send(404, {"status": "not_found"})
         ip = self.headers.get("x-real-ip") or "socket"
         App.hits[ip] = App.hits.get(ip, 0) + 1
+        if App.proxy_limit is not None and App.hits[ip] > App.proxy_limit:   # a reverse proxy's own limit: HTML, no Retry-After
+            return self.send(429, html=True)
         if ip != "socket" and App.hits[ip] > App.per_minute:   # only the job's test visitor is held to the small limit
             return self.send(429, {"status": "rate_limited", "retry_after_s": 42}, extra={"retry-after": "42"})
         if p == "/api/usage":
@@ -99,7 +101,7 @@ def serve(handler):
 class SiteJobTest(unittest.TestCase):
     def setUp(self):
         self.app, self.gw, self.signed_in = serve(App), serve(Gateway), serve(SignedInApp)
-        App.seen, App.per_minute, App.hits, App.used, App.cache = 0, 5, {}, {}, set()
+        App.seen, App.per_minute, App.hits, App.used, App.cache, App.proxy_limit = 0, 5, {}, {}, set(), None
         Gateway.calls, Gateway.leak, SignedInApp.down = [], False, False
         self.d = tempfile.mkdtemp()
         self.tok = os.path.join(self.d, "bench.token"); open(self.tok, "w").write("bench-token\n")
@@ -129,6 +131,7 @@ class SiteJobTest(unittest.TestCase):
         lim = out["limits"]
         self.assertTrue(lim["ok"], lim)
         self.assertEqual((lim["refused_at_request"], lim["retry_after_s"], lim["daily_limit"]), (6, "42", 200))
+        self.assertEqual((lim["refused_by"], lim["fresh_window_pause_s"]), ("app", 0), "an internal address needs no pause")
         self.assertEqual((lim["cached_repeat"]["cached"], lim["cached_repeat"]["used_after"]), (True, 0), "a cached repeat costs no daily search")
         self.assertEqual((lim["fresh_search"]["cached"], lim["fresh_search"]["used_after"]), (False, 1), "a fresh search costs one")
         self.assertTrue(out["signed_in"]["ok"]); self.assertEqual(out["signed_in"]["gateway_status"], "ok")
@@ -157,6 +160,18 @@ class SiteJobTest(unittest.TestCase):
         p = self.run_job(SITE_PER_MINUTE="3")   # the site allows 5, so the refusal comes late
         out = json.loads(p.stdout[p.stdout.index("{"):])
         self.assertEqual(out["status"], "failed"); self.assertFalse(out["limits"]["ok"])
+
+    def test_site_fails_when_a_proxy_in_front_refuses_before_the_app_limit(self):
+        App.proxy_limit = 3                  # e.g. an nginx limit_req stricter than the site's own per-minute limit
+        p = self.run_job()
+        out = json.loads(p.stdout[p.stdout.index("{"):])
+        self.assertEqual(out["status"], "failed")
+        self.assertEqual((out["limits"]["refused_by"], out["limits"]["retry_after_s"]), ("proxy", None))
+
+    def test_a_pause_starts_the_limits_on_a_fresh_window(self):
+        p = self.run_job(SITE_LIMIT_PAUSE="1")
+        out = json.loads(p.stdout[p.stdout.index("{"):])
+        self.assertEqual((out["status"], out["limits"]["fresh_window_pause_s"]), ("ok", 1), out["limits"])
 
     def test_site_fails_when_the_signed_in_app_is_down(self):
         SignedInApp.down = True

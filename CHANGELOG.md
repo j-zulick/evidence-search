@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **`JOB=site` against the public hostname.** Behind a reverse proxy the proxy sets `X-Real-IP` itself, so the job's
+  test visitor was this host's own address and its earlier page and search requests already counted toward the minute
+  limit. On any address other than the internal one, the limit checks now start on a fresh minute (`SITE_LIMIT_PAUSE`,
+  default 61 s), and a refusal that is not the app's own JSON is reported as `refused_by: proxy` and fails the check.
 - **An empty evidence line followed by another line counted as filled.** The evidence check now reads each line on its
   own, so `Measured:` with nothing after it fails even when the next line has text.
 
