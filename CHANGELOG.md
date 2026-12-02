@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Open-only clients.** Client ids in `RESEARCH_OPEN_ONLY_CLIENTS` (a public site's visitors) may search the open
+  engines and YaCy and nothing else, on every route and whatever their grants: no Google (including the engine
+  router's browser fallback), no answer engines, grounded answers, research jobs or other paid calls, no reads or
+  crawls. Refused calls return `open_engines_only` and reach no engine. A `public` client preset (`search`, `status`)
+  goes with it. The Komodo stack passes `RESEARCH_OPEN_ONLY_CLIENTS` and `RESEARCH_ANSWER_CLIENTS` from its
+  Environment.
+
 ## [0.23.0-rc.3] - 2026-12-01
 
 Third pre-release of the answer-engines milestone, with the fix from measuring rc.2 live.

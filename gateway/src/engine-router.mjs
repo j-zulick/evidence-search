@@ -60,8 +60,8 @@ export const ddgRegion = lang => { const l = String(lang || 'en').toLowerCase();
 const twoLetter = lang => (String(lang || 'en').toLowerCase().match(/^[a-z]{2}/) || ['en'])[0];
 
 export class EngineRouter {
-  constructor({ search, google = null, ddg = null, policy = null, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
-    this.searchService = search; this.tools = { google, duckduckgo: ddg }; this.policy = policy; this.now = now; this.sleep = sleep;
+  constructor({ search, google = null, ddg = null, policy = null, openOnly = new Set(), now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+    this.openOnly = openOnly; this.searchService = search; this.tools = { google, duckduckgo: ddg }; this.policy = policy; this.now = now; this.sleep = sleep;
     this.cache = new Map(); this.counters = { routed: 0, browser_calls: 0, browser_ok: 0, browser_limited: 0, cache_hits: 0, fallbacks: 0 };
   }
   status() {
@@ -88,6 +88,12 @@ export class EngineRouter {
     return out;
   }
   async search(args, clientID, signal) {
+    // Open-only clients (RESEARCH_OPEN_ONLY_CLIENTS) get SearXNG's open engines only: no browser engine, no fallback.
+    if (this.openOnly.has(clientID)) {
+      const named = Array.isArray(args.engines) ? args.engines.filter(e => !Object.hasOwn(BROWSER_ENGINES, e)) : null;
+      if (named && !named.length) return { status: 'open_engines_only', error: true, reason: 'engine_not_open', results: [] };
+      return this.searchService.search(named ? { ...args, engines: named } : args, clientID, signal);
+    }
     if (!this.policy) return this.searchService.search(args, clientID, signal);
     const explicit = Array.isArray(args.engines) && args.engines.length ? args.engines : null;
     let browser, rest;
@@ -152,6 +158,6 @@ export class EngineRouter {
   }
 }
 
-export function createEngineRouter({ env, search, google, ddg }) {
-  return new EngineRouter({ search, google, ddg, policy: engineRouterPolicy(env) });
+export function createEngineRouter({ env, search, google, ddg, openOnly = new Set() }) {
+  return new EngineRouter({ search, google, ddg, policy: engineRouterPolicy(env), openOnly });
 }
