@@ -204,6 +204,19 @@ class SiteJobTest(unittest.TestCase):
         out = json.loads(p.stdout[p.stdout.index("{"):])
         self.assertEqual(out["status"], "failed"); self.assertFalse(out["signed_in"]["ok"])
 
+class StackPassesSiteSettingsTest(unittest.TestCase):
+    def test_every_job_site_setting_reaches_the_container(self):
+        import re, yaml
+        stack = yaml.safe_load(open(os.path.join(ROOT, "deploy", "komodo", "serpvet-ops.stack.yaml")))
+        env = next(svc["environment"] for svc in stack["services"].values() if isinstance(svc.get("environment"), dict) and "JOB" in svc["environment"])
+        src = open(os.path.join(HERE, "ops_jobs.py")).read()
+        start = src.index("def job_site(")
+        used = set(re.findall(r'env\("([A-Z_]+)"', src[start:src.index("\ndef ", start + 10)]))
+        self.assertTrue(used >= {"SITE_URL", "SITE_PER_MINUTE", "SITE_LIMIT_PAUSE"}, used)
+        used = {n for n in used if not n.endswith("_FILE")}  # container paths with fixed defaults, not settings
+        self.assertEqual(sorted(used - set(env)), [], "settings JOB=site reads but the stack file doesn't pass")
+
+
 class MakePublicClientTest(unittest.TestCase):
     """The make-public-client command from deploy/komodo/serpvet-ops.stack.yaml, run on a temporary directory."""
 

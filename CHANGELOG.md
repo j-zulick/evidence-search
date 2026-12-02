@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **"How this was found"** on each public-site result: a panel listing every engine that found the page and its rank
+  there, the independent-index count, the merged position, the capture conditions (device, signed out, no location),
+  when the results were fetched and whether this copy came from the short cache.
+- **Copy link** on a results page: copies the search's address, with its options, site and view, to the clipboard; if
+  the browser refuses clipboard access, the link is shown in a box, selected, to copy by hand.
+- **"What is SerpVet?"** on the public home page: two lines on what the tool is, linking About and the source on
+  GitHub.
+- **serpvet.com in the README** (the live public search page, linked from the top and from the public-page bullet),
+  and an About page that explains the independent-index count and links the README and the quickstart.
 - **Deploy guide: the daily public-site check.** What the scheduled `JOB=site` checks, what its alert says when
   something fails, how to test the alert with a missing path, and when to schedule it.
 - **Download a results page** from the public site as CSV or JSON. The file is made in the browser from the page on
@@ -18,6 +27,13 @@ All notable changes to this project are documented here. The format follows
   (`view=engines`).
 - **Saved copy** on each public-site result: a plain link to the Internet Archive's copy of the page. SerpVet makes no
   call to the Archive.
+
+### Fixed
+
+- **The daily public-site check ignored its tuning settings.** `JOB=site` reads `SITE_PER_MINUTE`, `SITE_LIMIT_PAUSE`,
+  `SITE_TEST_IP`, `SITE_FRESH_QUERY` and `APP_URL`, but `deploy/komodo/serpvet-ops.stack.yaml` didn't pass them to the
+  job's container, so setting them in the stack's environment did nothing. They are now passed through (empty means
+  the job's default), and a test fails if the job reads a setting the stack file doesn't pass.
 
 ## [0.26.0] - 2026-12-02
 

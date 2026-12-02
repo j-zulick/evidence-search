@@ -120,7 +120,7 @@ How the pieces fit:
   - **Testing the alert:** run the same stack once with `SITE_URL` pointing at a path that doesn't exist
     (`https://your.host/forced-failure-check`). Every page answers 404, so the job fails, sends one `failing` alert
     naming `pages` (the limit checks fail too, since they also go to the missing path) and exits 1. Put `SITE_URL`
-    back afterwards. Changing `SITE_PER_MINUTE` doesn't work as a test unless the stack file passes it to the job.
+    back afterwards.
   - **Timing:** each run makes about 40 requests to the site from the server's own address (one fresh search reaches
     the engines; the rest are pages, cached results and `/api/usage`). Schedule it away from other runs against the
     site, and never run two at once: they would share the per-minute allowance.

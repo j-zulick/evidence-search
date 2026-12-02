@@ -153,6 +153,11 @@ services:
       ANSWER_ENGINES: ${ANSWER_ENGINES:-}
       TARGET_DOMAIN: ${TARGET_DOMAIN:-}
       SITE_URL: ${SITE_URL:-}
+      SITE_PER_MINUTE: ${SITE_PER_MINUTE:-}    # JOB=site: the per-minute limit it expects (default 30)
+      SITE_LIMIT_PAUSE: ${SITE_LIMIT_PAUSE:-}  # JOB=site: seconds to wait for a fresh minute behind a proxy (default 61)
+      SITE_TEST_IP: ${SITE_TEST_IP:-}
+      SITE_FRESH_QUERY: ${SITE_FRESH_QUERY:-}
+      APP_URL: ${APP_URL:-}                    # JOB=site: the signed-in app it checks (default http://app:8792)
       ENGINES: ${ENGINES:-}
       YACY_URL: ${YACY_URL:-}
       YACY_USER: ${YACY_USER:-}

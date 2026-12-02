@@ -42,6 +42,10 @@
       </select></label>
     </form>
     <p class="lede">Independent engines and an open index. No account, no cookies, no ads. Each result shows the engines that found it and the device it was captured as.</p>
+    <section class="what" aria-labelledby="what-h">
+      <h2 id="what-h">What is SerpVet?</h2>
+      <p>An open-source tool for checking what search engines show and where an answer's sources come from. This page is its public front: one search across independent engines, with every result's engines, ranks and capture conditions shown. <a href="about">About</a> · <a href="https://github.com/j-zulick/serpvet" rel="noopener">Source on GitHub</a></p>
+    </section>
 
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <p id="sitenote" class="sitenote" hidden>Showing one site only. <a id="allsites" href="./">Search all sites</a></p>
@@ -50,6 +54,8 @@
         <button type="button" id="view-list" data-view="list" aria-pressed="true">List</button>
         <button type="button" id="view-engines" data-view="engines" aria-pressed="false">Engines side by side</button>
       </span>
+      <span class="share"><button type="button" id="copylink">Copy link</button> <span id="copied" class="copied" role="status" aria-live="polite"></span>
+        <label class="sr" for="linkbox">Link to this search</label><input id="linkbox" class="linkbox" type="text" readonly hidden></span>
       <span class="downloads">Download this page:
         <button type="button" data-download="csv">CSV</button>
         <button type="button" data-download="json">JSON</button>
