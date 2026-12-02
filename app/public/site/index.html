@@ -45,7 +45,18 @@
 
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <p id="sitenote" class="sitenote" hidden>Showing one site only. <a id="allsites" href="./">Search all sites</a></p>
+    <div id="tools" class="tools" hidden>
+      <span class="toggle" role="group" aria-label="Show results">
+        <button type="button" id="view-list" data-view="list" aria-pressed="true">List</button>
+        <button type="button" id="view-engines" data-view="engines" aria-pressed="false">Engines side by side</button>
+      </span>
+      <span class="downloads">Download this page:
+        <button type="button" data-download="csv">CSV</button>
+        <button type="button" data-download="json">JSON</button>
+      </span>
+    </div>
     <ol id="results" class="results" aria-label="Results"></ol>
+    <div id="byengine" class="byengine" aria-label="Results by engine" hidden></div>
     <nav id="pager" class="pager" aria-label="Pages" hidden>
       <a id="prev" href="./" rel="prev">Previous</a>
       <span id="pageno"></span>
