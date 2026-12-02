@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Page guard answers from older PageVet versions** no longer fail every call: the gateway accepts `removed` as
+  counts per channel (summed) and `max_severity: null`. The evidence guide says to use PageVet 0.5.0 or later.
+
 ### Added
 
 - **"How this was found"** on each public-site result: a panel listing every engine that found the page and its rank

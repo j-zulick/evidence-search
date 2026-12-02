@@ -15,7 +15,9 @@ Pages are untrusted: a page can carry text aimed at an AI model (indirect prompt
 person never sees. When `RESEARCH_PAGEVET_URL` points at a PageVet server (`pagevet-serve`, loopback by default), the
 gateway sends each page to its `POST /guard` before any model reads it and hands the model only the guard's cleaned
 text: the text a person sees, with hidden channels dropped and instruction-like paragraphs replaced by a marker.
-PageVet is deterministic (no model, no key). Off by default; with the variable unset nothing changes.
+PageVet is deterministic (no model, no key). Off by default; with the variable unset nothing changes. Use
+PageVet 0.5.0 or later: earlier versions refuse a request that carries both `url` and `html`. The gateway also
+accepts the older answer shapes (`removed` as counts per channel, `max_severity: null`).
 
 | Where page text reaches a model | What the model gets with the guard on |
 |---|---|

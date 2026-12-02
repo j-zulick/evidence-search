@@ -57,9 +57,10 @@ export const guardResponseSchema = z.object({
   allowed: z.boolean(),
   text: z.string().max(MAX_RESPONSE_BYTES),
   findings: z.array(finding).max(10000),
-  removed: z.union([z.array(z.unknown()).max(100000), z.number().int().min(0)]).optional(),
+  // A total, a list of removed chunks, or (PageVet before 0.5.0, and its url-only or html-only form) counts per channel.
+  removed: z.union([z.array(z.unknown()).max(100000), z.number().int().min(0), z.record(z.string().max(120), z.number().int().min(0)).refine(o => Object.keys(o).length <= 100)]).nullable().optional(),
   receipt: z.object({}).passthrough().optional(),
-  max_severity: z.string().max(40).optional(),
+  max_severity: z.string().max(40).nullable().optional(),
 }).passthrough();
 
 const findingRef = z.object({ id: z.string().max(120).nullable(), kind: z.string().max(120).nullable(), severity: z.string().max(40).nullable() }).strict();
@@ -97,7 +98,13 @@ export function mapGuardResponse(json) {
   const max_severity = sev.length ? sev.reduce((a, b) => (SEVERITY.indexOf(b) > SEVERITY.indexOf(a) ? b : a)) : (clip(r.max_severity, 40) ?? null);
   return { ok: true, value: {
     allowed: r.allowed, text: r.text, findings: r.findings.length, finding_refs: refs.slice(0, MAX_FINDING_REFS), max_severity,
-    removed: Array.isArray(r.removed) ? r.removed.length : (r.removed ?? null), receipt: r.receipt ?? null } };
+    removed: removedCount(r.removed), receipt: r.receipt ?? null } };
+}
+
+function removedCount(removed) {
+  if (Array.isArray(removed)) return removed.length;
+  if (removed && typeof removed === 'object') return Object.values(removed).reduce((a, b) => a + b, 0);
+  return removed ?? null;
 }
 
 // The client. guardPage({ url, html }, signal) -> { ok: true, value } | { ok: false, reason }. Never throws for
