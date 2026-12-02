@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.26.0-rc.2] - 2026-12-02
+
+Second pre-release of the "public site, part 3" milestone: the fix found on 0.26.0-rc.1 (versioned script and stylesheet addresses), for live measurement.
+
 ## [0.26.0-rc.1] - 2026-12-02
 
 First pre-release of the "public site, part 3" milestone, for live measurement on the public hostname.
