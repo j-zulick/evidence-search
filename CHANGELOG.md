@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Release gate on draft branches.** On a CI push to a branch other than `main`, a release evidence file whose
+  `Result:` line is still empty is reported as a warning, so a draft release branch pushed before its measurement no
+  longer fails CI (and emails a failed run). Pull requests, `main` and local runs still fail without it, and a missing
+  evidence file or any other empty line still fails everywhere.
+
+### Fixed
+
+- **An empty evidence line followed by another line counted as filled.** The evidence check now reads each line on its
+  own, so `Measured:` with nothing after it fails even when the next line has text.
+
 ## [0.24.0] - 2026-12-02
 
 Public site. Measured live on the pre-release before release: see `docs/release-evidence/0.24.0.md`. Runs on the

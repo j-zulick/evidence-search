@@ -28,10 +28,11 @@ check(top && gw.version === top && app.version === top, `version ${top} (CHANGEL
   `versions differ: CHANGELOG ${top}, gateway ${gw.version}, app ${app.version}`);
 
 // 2b. A new release names its milestone and its live evidence (docs/release-evidence/X.Y.Z.md)
-const { checkEvidence } = await import('./release-evidence.mjs');
+const { checkEvidence, splitEvidence } = await import('./release-evidence.mjs');
 const evFile = `docs/release-evidence/${top}.md`;
-const evProblems = checkEvidence(top, existsSync(join(root, evFile)) ? read(evFile) : undefined);
-check(evProblems.length === 0, `release evidence for ${top} (or not required)`, evProblems.join('; '));
+const ev = splitEvidence(checkEvidence(top, existsSync(join(root, evFile)) ? read(evFile) : undefined));
+const warnings = ev.warn;
+check(ev.fail.length === 0, `release evidence for ${top} (or not required)${ev.warn.length ? ', Result pending on a draft branch' : ''}`, ev.fail.join('; '));
 
 // 3. Required docs
 for (const f of ['README.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE', 'SECURITY.md', 'docs/ARCHITECTURE.md', 'docs/CONTRIBUTIONS.md'])
@@ -125,6 +126,7 @@ if (process.argv.includes('--run-tests')) {
 }
 
 for (const line of ok) console.log('ok  ' + line);
+for (const line of warnings) console.log('WARN ' + line);
 for (const line of problems) console.log('FAIL ' + line);
 console.log(problems.length ? `\n${problems.length} problem(s). Not ready to tag.` : '\nAll release checks passed.');
 process.exit(problems.length ? 1 : 0);

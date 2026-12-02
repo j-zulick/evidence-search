@@ -17,6 +17,24 @@ test('release evidence: required after 0.21.0 for releases, never for pre-releas
   assert.deepEqual(checkEvidence('0.22.0-rc.1', undefined), []);
 });
 
+test('release evidence: a draft release branch push warns about a missing Result; a PR, main and local runs still fail', { skip: !existsSync(evidenceModule) && 'scripts/ is not in the gateway image' }, async () => {
+  const { checkEvidence, splitEvidence, draftPush } = await import(evidenceModule.href);
+  const draft = 'Milestone: public site\nBaseline: none\nMeasured: PENDING\nResult:\n';
+  const problems = checkEvidence('0.24.0', draft);
+  const ci = (event, ref) => ({ GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: event, GITHUB_REF: ref });
+  const branchPush = splitEvidence(problems, ci('push', 'refs/heads/release-0.24.0'));
+  assert.deepEqual(branchPush.fail, []); assert.equal(branchPush.warn.length, 1); assert.match(branchPush.warn[0], /"Result:" line is missing/);
+  assert.deepEqual(splitEvidence(problems, ci('pull_request', 'refs/pull/80/merge')), { fail: problems, warn: [] }, 'the PR still fails');
+  assert.deepEqual(splitEvidence(problems, ci('push', 'refs/heads/main')), { fail: problems, warn: [] }, 'main still fails');
+  assert.deepEqual(splitEvidence(problems, {}), { fail: problems, warn: [] }, 'a local run still fails');
+  assert.equal(draftPush(ci('push', 'refs/tags/v0.24.0')), false, 'a tag push is not a draft branch');
+  // only the Result line is softened: a missing file or another empty line still fails on a branch push
+  const noFile = checkEvidence('0.24.0', undefined);
+  assert.deepEqual(splitEvidence(noFile, ci('push', 'refs/heads/release-0.24.0')).fail, noFile);
+  const noMeasured = checkEvidence('0.24.0', 'Milestone: x\nBaseline: y\nMeasured:\nResult:\n');
+  assert.equal(splitEvidence(noMeasured, ci('push', 'refs/heads/release-0.24.0')).fail.length, 1);
+});
+
 test('Google calls from the server: at most RESEARCH_GOOGLE_DIRECT_HOURLY_LIMIT in any hour, kept across a restart', async () => {
   const { mkdtempSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
   const file = join(mkdtempSync(join(tmpdir(), 'gh-')), 'google', 'direct.json');
