@@ -30,6 +30,12 @@ current server address; the serpvet.com hookup is a later step.
 ### Changed
 
 - **CI runs the ops job tests** (`bench/tests/test_ops_jobs.py`, new `test_site_job.py`), which no workflow ran before.
+- **`JOB=site` is the public site's full acceptance check** and fails rather than skips: besides the pages, the search,
+  the cached repeat, the closed app routes and the gateway refusals for the visitor's token, it checks the visitor
+  limits (a cached repeat costs no daily search, a fresh search costs one, the per-minute limit answers 429 with
+  Retry-After, measured as a test visitor of its own), the signed-in app's health next to the public one, and the
+  gateway; a missing visitor token fails the job. Its fresh search carries the run's time, so a rerun within the
+  site's cache window still measures a search that costs one.
 
 ### Fixed
 

@@ -13,14 +13,17 @@ ROOT = os.path.join(HERE, "..")
 
 
 class App(BaseHTTPRequestHandler):
-    seen = 0
+    """The public site: per-visitor (X-Real-IP) minute limit, a search cache, a daily count, 404 elsewhere."""
+    seen, per_minute, hits, used, cache = 0, 5, {}, {}, set()
 
     def log_message(self, *a):
         pass
 
-    def send(self, code, obj=None, html=False):
+    def send(self, code, obj=None, html=False, extra=None):
         data = b"<!doctype html>" if html else json.dumps(obj).encode()
         self.send_response(code); self.send_header("content-type", "text/html" if html else "application/json")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
 
     def do_GET(self):
@@ -29,11 +32,37 @@ class App(BaseHTTPRequestHandler):
             return self.send(200, html=True)
         if p == "/healthz":
             return self.send(200, {"status": "alive", "mode": "public"})
+        if not p.startswith("/api/"):
+            return self.send(404, {"status": "not_found"})
+        ip = self.headers.get("x-real-ip") or "socket"
+        App.hits[ip] = App.hits.get(ip, 0) + 1
+        if ip != "socket" and App.hits[ip] > App.per_minute:   # only the job's test visitor is held to the small limit
+            return self.send(429, {"status": "rate_limited", "retry_after_s": 42}, extra={"retry-after": "42"})
+        if p == "/api/usage":
+            return self.send(200, {"used": {"search": App.used.get(ip, 0), "job": 0}, "limits": {"search": 200, "job": 0}})
         if p == "/api/search":
             App.seen += 1
+            q = self.path.split("q=", 1)[1]
+            cached = q in App.cache
+            if not cached:
+                App.cache.add(q); App.used[ip] = App.used.get(ip, 0) + 1
             return self.send(200, {"status": "ok", "results": [{"url": "https://docs.example/a", "engines": ["brave", "yacy"], "device": "desktop"}],
-                                   "engines": {"searxng": "results", "yacy": "results"}, "cached": App.seen > 1})
+                                   "engines": {"searxng": "results", "yacy": "results"}, "cached": cached})
         return self.send(404, {"status": "not_available_on_public_site"})
+
+
+class SignedInApp(BaseHTTPRequestHandler):
+    """The signed-in app next to it: healthy, not in public mode (or broken, when the test says so)."""
+    down = False
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        code, obj = (503, {"status": "down"}) if SignedInApp.down else (200, {"status": "alive"})
+        data = json.dumps(obj).encode()
+        self.send_response(code); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(data))); self.end_headers()
+        self.wfile.write(data)
 
 
 class Gateway(BaseHTTPRequestHandler):
@@ -47,6 +76,11 @@ class Gateway(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         Gateway.calls.append((self.headers.get("authorization"), body))
         a = body.get("arguments", {})
+        if body["tool"] == "status":
+            out = {"status": "ok", "version": "9.9.9"}
+            data = json.dumps(out).encode()
+            self.send_response(200); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(data))); self.end_headers()
+            self.wfile.write(data); return
         if body["tool"] in ("serp", "google_search", "research"):
             self.send_response(403); self.end_headers(); return
         refused = body["tool"] == "search" and a.get("sources") != "open"
@@ -64,18 +98,20 @@ def serve(handler):
 
 class SiteJobTest(unittest.TestCase):
     def setUp(self):
-        self.app, self.gw = serve(App), serve(Gateway)
-        App.seen, Gateway.calls, Gateway.leak = 0, [], False
+        self.app, self.gw, self.signed_in = serve(App), serve(Gateway), serve(SignedInApp)
+        App.seen, App.per_minute, App.hits, App.used, App.cache = 0, 5, {}, {}, set()
+        Gateway.calls, Gateway.leak, SignedInApp.down = [], False, False
         self.d = tempfile.mkdtemp()
         self.tok = os.path.join(self.d, "bench.token"); open(self.tok, "w").write("bench-token\n")
         self.vis = os.path.join(self.d, "app-public.token"); open(self.vis, "w").write("visitor-token\n")
 
     def tearDown(self):
-        self.app.shutdown(); self.gw.shutdown()
+        self.app.shutdown(); self.gw.shutdown(); self.signed_in.shutdown()
 
     def run_job(self, **env):
         e = {**os.environ, "JOB": "site", "GATEWAY_URL": "http://127.0.0.1:%d" % self.gw.server_port, "TOKEN_FILE": self.tok, "OUT_DIR": self.d,
-             "SITE_URL": "http://127.0.0.1:%d" % self.app.server_port, "VISITOR_TOKEN_FILE": self.vis, **env}
+             "SITE_URL": "http://127.0.0.1:%d" % self.app.server_port, "VISITOR_TOKEN_FILE": self.vis,
+             "APP_URL": "http://127.0.0.1:%d" % self.signed_in.server_port, "SITE_PER_MINUTE": "5", **env}
         return subprocess.run([sys.executable, os.path.join(HERE, "ops_jobs.py")], env=e, capture_output=True, text=True)
 
     def test_site_ok_uses_the_visitor_token_and_finds_every_route_refused(self):
@@ -89,7 +125,13 @@ class SiteJobTest(unittest.TestCase):
         self.assertTrue(all(c == 404 for c in out["blocked_routes"].values()))
         self.assertTrue(out["gateway_as_visitor"]["all_refused"])
         self.assertEqual(out["gateway_as_visitor"]["open_search"]["status"], "ok")
-        self.assertEqual({a for a, _ in Gateway.calls}, {"Bearer visitor-token"}, "gateway checks use the visitor's token only")
+        self.assertEqual({a for a, b in Gateway.calls if b["tool"] != "status"}, {"Bearer visitor-token"}, "refusal checks use the visitor's token only")
+        lim = out["limits"]
+        self.assertTrue(lim["ok"], lim)
+        self.assertEqual((lim["refused_at_request"], lim["retry_after_s"], lim["daily_limit"]), (6, "42", 200))
+        self.assertEqual((lim["cached_repeat"]["cached"], lim["cached_repeat"]["used_after"]), (True, 0), "a cached repeat costs no daily search")
+        self.assertEqual((lim["fresh_search"]["cached"], lim["fresh_search"]["used_after"]), (False, 1), "a fresh search costs one")
+        self.assertTrue(out["signed_in"]["ok"]); self.assertEqual(out["signed_in"]["gateway_status"], "ok")
         self.assertNotIn("visitor-token", p.stdout); self.assertNotIn("bench-token", p.stdout)
 
     def test_site_fails_when_the_gateway_lets_a_visitor_through(self):
@@ -99,11 +141,28 @@ class SiteJobTest(unittest.TestCase):
         self.assertEqual(out["status"], "failed")
         self.assertFalse(out["gateway_as_visitor"]["all_refused"])
 
-    def test_site_without_a_visitor_token_skips_the_gateway_part(self):
+    def test_site_without_a_visitor_token_fails(self):
         p = self.run_job(VISITOR_TOKEN_FILE=os.path.join(self.d, "missing"))
         out = json.loads(p.stdout[p.stdout.index("{"):])
-        self.assertEqual(out["status"], "ok"); self.assertTrue(out["gateway_as_visitor"].startswith("skipped"))
+        self.assertEqual(out["status"], "failed"); self.assertTrue(out["gateway_as_visitor"].startswith("missing"))
 
+    def test_a_second_run_soon_after_still_passes(self):
+        first = json.loads(self.run_job().stdout.split("\n", 1)[1])
+        App.hits = {}                       # a new minute; the cache and daily counts stay
+        import time; time.sleep(1.1)        # the fresh query carries the time to the second
+        second = json.loads(self.run_job().stdout.split("\n", 1)[1])
+        self.assertEqual((first["status"], second["status"]), ("ok", "ok"), second["limits"])
+
+    def test_site_fails_when_the_minute_limit_does_not_hold(self):
+        p = self.run_job(SITE_PER_MINUTE="3")   # the site allows 5, so the refusal comes late
+        out = json.loads(p.stdout[p.stdout.index("{"):])
+        self.assertEqual(out["status"], "failed"); self.assertFalse(out["limits"]["ok"])
+
+    def test_site_fails_when_the_signed_in_app_is_down(self):
+        SignedInApp.down = True
+        p = self.run_job()
+        out = json.loads(p.stdout[p.stdout.index("{"):])
+        self.assertEqual(out["status"], "failed"); self.assertFalse(out["signed_in"]["ok"])
 
 class MakePublicClientTest(unittest.TestCase):
     """The make-public-client command from deploy/komodo/serpvet-ops.stack.yaml, run on a temporary directory."""
