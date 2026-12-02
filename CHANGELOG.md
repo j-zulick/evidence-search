@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows
   goes with it. The Komodo stack passes `RESEARCH_OPEN_ONLY_CLIENTS` and `RESEARCH_ANSWER_CLIENTS` from its
   Environment.
 
+### Changed
+
+- **Ops jobs.** `JOB=engines` records `location_shown` (the place Google says it used) for engines that report a page
+  shape, so the location reading needs no extra capture.
+
 ## [0.23.0-rc.3] - 2026-12-01
 
 Third pre-release of the answer-engines milestone, with the fix from measuring rc.2 live.
