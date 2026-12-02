@@ -24,6 +24,10 @@ assistants call tools.
 - **SERPs as data:** capture the same query on several devices and sessions, save every capture, and compare them
   side by side; read the AI Overview, its cited sources and People Also Ask, and grade every AI Overview claim against
   the pages it cites and against independent sources; track a site's visibility over time.
+- **Answer engines:** ask Google AI Mode, ChatGPT, Perplexity and Gemini the same question and check every citation
+  against the page it points to: is the sentence it supports on that page? Answers and checks are saved, and a tracked
+  set shows which engines cite or name a site over time. ChatGPT, Perplexity and Gemini go through OpenRouter (your
+  key, a $2/day cap in code); Gemini searches with Exa, never Google grounding.
 - **Research with proof:** ask a question; every claim quotes a saved, SHA-256-hashed WARC copy of its source, and
   `verify` re-checks the quote against the saved and live page, even weeks later.
 - **For other projects:** one token per project, nine tools over MCP or HTTP, and a Tavily-compatible `/search`
@@ -71,7 +75,7 @@ and the re-check badges. It is a recording of a real run, so it needs no network
 | Tool | What it does |
 |---|---|
 | `search` | Google and the open web in one list. Filters for time, site, excluded sites and file type; lenses, domain rules, listicle grouping and archive links. |
-| `serp` | Capture, compare and look back at results pages by device and session; AI Overview and SERP features; AI Overview audit. |
+| `serp` | Capture, compare and look back at results pages by device and session; AI Overview and SERP features; AI Overview audit; answer engines with every citation checked. |
 | `read` | Clean text of any page, PDF or image, saved as evidence. |
 | `research` | A cited answer: every claim quotes a saved page. |
 | `export` | The answer as Markdown, JSON, Word, or a signed evidence package anyone can verify offline. |
@@ -138,6 +142,10 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
   imported instead (`serp action=import`), checked against the session they claim.
 - **AI Overview citations need a SERP API key,** and AI Overviews vary between looks, so rates from a few looks are
   estimates.
+- **Answer engines vary between asks,** so one answer is an observation, not a ranking; a tracked set over several
+  runs shows the trend. Citation checks read each page as it is now, so a page that changed since the engine read it
+  can show as unsupported. ChatGPT, Perplexity and Gemini need OpenRouter credit; Google AI Mode from the server counts
+  against the same Google limits as every other Google search.
 - **Support scores are a signal, not a verdict:** 97.9 % on the hand-labeled set, 67 % on harder out-of-domain pairs.
 - **Small local models write short reports;** a larger model gives fuller ones.
 - **Measured alone so far:** head-to-head benchmark runs against other research agents are not part of this release.
