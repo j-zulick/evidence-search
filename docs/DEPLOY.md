@@ -110,15 +110,17 @@ How the pieces fit:
     gateway are healthy; and the visitor's own token is refused by the gateway on every route to Google, the answer
     engines and paid models.
   - **When something is wrong:** the job reports `status: failed`, POSTs a `failing` alert to `ALERT_WEBHOOK` whose
-    `summary` names the parts that failed (for example `SerpVet site check failed: limits, signed_in`), and exits 1,
-    so the Procedure run is marked failed. A job that cannot run at all (a missing token, an unreachable gateway)
-    alerts `error` and also exits 1.
+    `summary` names the parts that failed (for example `SerpVet site check failed: limits, signed_in`), and exits 1.
+    The alert is what reports the failure: Komodo marks the Procedure's deploy successful once the container starts,
+    whatever the job's exit code. A job that cannot run at all (a missing token, an unreachable gateway) alerts
+    `error` and also exits 1.
   - **Behind a proxy:** the job waits a fresh minute before the limit checks (the proxy sets `X-Real-IP`, so the
     job's own earlier requests count), and a `429` that is not the app's own JSON is reported as `refused_by: proxy`.
     Keep the proxy's `limit_req` for `/api/` at or above `APP_SITE_PER_MINUTE`.
   - **Testing the alert:** run the same stack once with `SITE_URL` pointing at a path that doesn't exist
     (`https://your.host/forced-failure-check`). Every page answers 404, so the job fails, sends one `failing` alert
-    naming `pages` and exits 1, without touching the real site's limits. Put `SITE_URL` back afterwards.
+    naming `pages` (the limit checks fail too, since they also go to the missing path) and exits 1. Put `SITE_URL`
+    back afterwards. Changing `SITE_PER_MINUTE` doesn't work as a test unless the stack file passes it to the job.
   - **Timing:** each run makes about 40 requests to the site from the server's own address (one fresh search reaches
     the engines; the rest are pages, cached results and `/api/usage`). Schedule it away from other runs against the
     site, and never run two at once: they would share the per-minute allowance.
