@@ -47,18 +47,29 @@ export function answerEnginePolicy(env = {}) {
 
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : null;
 const safeHref = url => { try { return new URL(url).href; } catch { return null; } };
-const SENT_END = /[.!?](?=\s|$)/g;
+// A sentence ends at . ! or ? followed (after any closing quotes, brackets or [n] markers) by whitespace or the end, or
+// at a line break. A dot inside "3.14" or "e.g.x" is not an end (measured live: claims were cut at "3.14").
+const AFTER = String.raw`["\u201d'\u2019)\]]*(?:\[\d{1,3}\])*`;
+const BOUNDARY = new RegExp(String.raw`[.!?]${AFTER}\s+|\n`, 'g');
+const END = new RegExp(String.raw`[.!?](?=${AFTER}(?:\s|$))|\n`, 'g');
+function sentenceStart(text, pos) { let s = 0, m; BOUNDARY.lastIndex = 0; const before = text.slice(0, pos); while ((m = BOUNDARY.exec(before))) s = m.index + m[0].length; return s; }
+function cleanClaim(raw) {
+  const c = raw.replace(/\[([^\]]{0,200})\]\((https?:[^)]{0,2000})\)/g, '$1').replace(/\[\d{1,3}\]/g, '').replace(/[*_#>`]/g, '').replace(/\s+/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim().replace(/^(?:[-•+]|\d{1,2}[.)])\s+/, '');
+  return c.length >= 12 ? c.slice(0, 600) : null;
+}
 
 // The sentence(s) of the answer that a citation span covers: the span widened to sentence boundaries. Markdown link
 // syntax and bracketed reference numbers are left out, so the claim reads as plain text.
 export function claimFor(text, start, end) {
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || start >= text.length) return null;
-  let s = start; while (s > 0 && !/[.!?\n]/.test(text[s - 1])) s--;
-  SENT_END.lastIndex = Math.max(end - 1, s); const m = SENT_END.exec(text);
-  let e = m ? m.index + 1 : text.length; const nl = text.indexOf('\n', end); if (nl >= 0 && nl < e) e = nl;
-  const c = text.slice(s, e).replace(/\[([^\]]{0,200})\]\((https?:[^)]{0,2000})\)/g, '$1').replace(/\[\d{1,3}\]/g, '').replace(/[*_#>`]/g, '').replace(/\s+/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim().replace(/^(?:[-•+]|\d{1,2}[.)])\s+/, '');
-  return c.length >= 12 ? c.slice(0, 600) : null;
+  const s = sentenceStart(text, start);
+  END.lastIndex = Math.max(end - 1, s); const m = END.exec(text);
+  const e = !m ? text.length : text[m.index] === '\n' ? m.index : m.index + 1;
+  return cleanClaim(text.slice(s, e));
 }
+
+// The sentence that ends where a [n] marker group starts ("... experimental.\u201d[1][3]" -> that sentence).
+export function claimBefore(text, k) { return k > 0 ? cleanClaim(text.slice(sentenceStart(text, k), k)) : null; }
 
 // Pure: one chat completion -> answer text and citations (OpenRouter url_citation annotations; Perplexity's top-level
 // citations list as a fallback, without spans).
@@ -93,7 +104,7 @@ export function parseCompletion(body) {
   // Perplexity-style markers: "... optional.[1][3]" -> the sentence before the marker group is a claim of sources 1 and 3
   for (const m of answer.matchAll(/(?:\[\d{1,3}\])+/g)) {
     const k = m.index;
-    const claim = claimFor(answer, Math.max(0, k - 1), Math.max(1, k));
+    const claim = claimBefore(answer, k);
     if (!claim) continue;
     for (const n of m[0].match(/\d{1,3}/g)) {
       const c = byRef[Number(n) - 1];

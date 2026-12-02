@@ -4,7 +4,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { answerEnginePolicy, OpenRouterAnswerEngines, parseCompletion, claimFor, DAILY_USD_CEILING, OPENROUTER_CHAT_URL } from '../src/answers/openrouter-engines.mjs';
+import { answerEnginePolicy, OpenRouterAnswerEngines, parseCompletion, claimFor, claimBefore, DAILY_USD_CEILING, OPENROUTER_CHAT_URL } from '../src/answers/openrouter-engines.mjs';
 import { parseAiMode, isAiModePage } from '../src/answers/ai-mode.mjs';
 import { checkCitations, excerptOnPage } from '../src/answers/check.mjs';
 import { AnswerEngines, targetIn, answerClients } from '../src/answers/answers.mjs';
@@ -44,6 +44,15 @@ test('parseCompletion: url_citation annotations become citations with the senten
     { type: 'url_citation', url_citation: { url: 'https://brightkettle.example/a', title: 'A again' } }] } }] });
   assert.deepEqual(px.citations.map(c => [c.url, c.claims]), [['https://brightkettle.example/a', ['Bright Kettle keeps water hot for an hour.']], ['https://steamco.example/b', ['- SteamCo spouts pour slowly.'.replace(/^- /, '')]]]);
   assert.equal(claimFor('short', 0, 3), null);
+  // live shape (rc.2, Perplexity): decimals inside sentences, closing quotes before markers, markers out of order
+  const live = 'Yes. **Kettle 3.14 is officially supported**: the notes say it is \u201cno longer experimental.\u201d[1][3]\n\nDetails:\n\n- It is **optional**, not the default.[1]\n- Support was **introduced in 2.13** and then **improved in 3.14**.[1][2]\n- Docs also note that **3.14 adds first-class support** for timers.[3][1]';
+  const lp = parseCompletion({ choices: [{ message: { content: live, annotations: ['a', 'b', 'c'].map(x => ({ type: 'url_citation', url_citation: { url: `https://docs.example/${x}`, title: x } })) } }] });
+  assert.deepEqual(lp.citations.map(c => c.claims), [
+    ['Kettle 3.14 is officially supported: the notes say it is \u201cno longer experimental.\u201d', 'It is optional, not the default.', 'Support was introduced in 2.13 and then improved in 3.14.', 'Docs also note that 3.14 adds first-class support for timers.'],
+    ['Support was introduced in 2.13 and then improved in 3.14.'],
+    ['Kettle 3.14 is officially supported: the notes say it is \u201cno longer experimental.\u201d', 'Docs also note that 3.14 adds first-class support for timers.']]);
+  assert.equal(claimFor('Version 3.14 shipped. It is stable now.', 2, 6), 'Version 3.14 shipped.', 'a decimal point is not a sentence end');
+  assert.equal(claimBefore('x', 0), null);
 });
 
 test('policy: $2/day is a ceiling in code; Gemini never uses Google grounding; off without a key', () => {

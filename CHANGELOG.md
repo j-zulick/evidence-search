@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.23.0-rc.3] - 2026-12-01
+
+Third pre-release of the answer-engines milestone, with the fix from measuring rc.2 live.
+
+### Fixed
+
+- **Most of Perplexity's citations still had no claim.** rc.2 found the `[n]` markers, but a dot inside a version
+  number ("3.14") was read as a sentence end, and a closing quote before a marker hid the sentence before it (live:
+  13 citations, only 2 with claims). A sentence now ends only at `.`, `!` or `?` followed (after quotes, brackets or
+  markers) by whitespace, or at a line break, for spans and markers alike.
+- **`JOB=answers` and the AI Mode import ignored some inputs.** The ops stack didn't pass `ANSWER_ENGINES`,
+  `TARGET_DOMAIN` or `IMP_SURFACE` to the job container (live: the import went in as a results page). It does now.
+
 ## [0.23.0-rc.2] - 2026-12-01
 
 Second pre-release of the answer-engines milestone, with the fixes from measuring rc.1 live.
