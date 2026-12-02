@@ -282,6 +282,7 @@ granted:
 | `APP_USER_HEADER` | Header your proxy sets to the signed-in user, for example nginx `proxy_set_header X-Remote-User $remote_user;` |
 | `APP_PUBLIC=true` | Count anonymous visitors per IP address; with `APP_TRUST_PROXY=true` the IP comes from `X-Real-IP` |
 | `APP_DAILY_SEARCHES` / `APP_DAILY_JOBS` | Daily limits per user (defaults 500 and 30) |
+| `APP_MODE=public` | Run the app as the public search page instead (open engines and YaCy only, per-visitor limits): see [DEPLOY.md](DEPLOY.md#public-site-app_modepublic) |
 
 The app's gateway client needs `research_search`, `google_search` and `compare_search` granted for the search page:
 

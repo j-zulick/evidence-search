@@ -140,6 +140,29 @@ services:
     mem_limit: 256m
     depends_on: [gateway]
 
+  # The public site (APP_MODE=public): one search box, open engines and YaCy only, per-visitor limits. Off until the
+  # Environment has COMPOSE_PROFILES=public and app-public.token exists (a client made with --preset public and
+  # listed in RESEARCH_OPEN_ONLY_CLIENTS). nginx sends the public hostname to 127.0.0.1:8793.
+  app-public:
+    <<: *hardened
+    profiles: [public]
+    image: ghcr.io/j-zulick/serpvet-app:0.23.0-rc.3
+    environment:
+      APP_MODE: public
+      PORT: "8793"
+      GATEWAY_URL: http://gateway:8788
+      GATEWAY_TOKEN_FILE: /run/secrets/app-public.token
+      BIND: 0.0.0.0
+      APP_TRUST_PROXY: "true"                                  # visitor IP from nginx's X-Real-IP
+      APP_SITE_PER_MINUTE: ${APP_SITE_PER_MINUTE:-30}          # requests a minute per visitor
+      APP_DAILY_SEARCHES: ${APP_SITE_DAILY_SEARCHES:-200}      # searches a day per visitor
+      APP_SITE_CACHE_SECONDS: ${APP_SITE_CACHE_SECONDS:-600}   # identical searches answered from memory
+    volumes:
+      - ${SERPVET_APP_SECRETS_DIR:-/srv/serpvet/app}:/run/secrets:ro
+    ports: ["127.0.0.1:8793:8793"]
+    mem_limit: 192m
+    depends_on: [gateway]
+
 configs:
   searxng_settings:
     # Same as deploy/searxng/settings.yml. Current SearXNG ships Bing and Brave off; keep_only alone does not turn

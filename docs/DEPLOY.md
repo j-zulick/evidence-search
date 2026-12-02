@@ -126,6 +126,32 @@ bash scripts/deploy.sh --rollback                # go back to the version that r
   tool names keep working as aliases, so existing clients and connectors need no change. Set `RESEARCH_MCP_TOOLS=core`
   once every MCP client uses the nine core tools.
 
+## Public site (`APP_MODE=public`)
+
+The web app can also run as a public search page: one search box, no sign-in, results from the open engines and
+YaCy with each result's engines (and rank on each) and capture device, plus About, Privacy and Terms pages. It is a
+second app service next to your signed-in app, with its own gateway client.
+
+- **What visitors can reach:** the pages, `/api/search` and `/api/usage`. Research jobs, AI Overview audits,
+  grounded answers, page reads, plan previews and the device grid answer `404 not_available_on_public_site` and
+  never reach the gateway. Searches always ask `engines: ["searxng", "yacy"]`, desktop, signed out.
+- **Never Google, never paid calls:** the app's gateway client uses the `public` preset (`search`, `status`) and is
+  listed in `RESEARCH_OPEN_ONLY_CLIENTS`, so the gateway itself refuses anything that would reach Google or spend money,
+  even if the app were misconfigured ([SEARCH.md](SEARCH.md#sharing-per-client-and-per-user-limits)).
+- **Limits:** about 30 requests a minute per visitor (`APP_SITE_PER_MINUTE`, then `429` with `Retry-After`) and a
+  daily number of searches per visitor (`APP_DAILY_SEARCHES`, default 200 in this mode), both by IP address
+  (`APP_TRUST_PROXY=true` behind nginx so `X-Real-IP` is used). Identical searches within `APP_SITE_CACHE_SECONDS`
+  (default 600) are answered from memory and don't reach the engines.
+
+Turning it on with the Komodo stack:
+
+1. Create the client and its token: `node gateway/bin/clients.mjs add public-site --preset public --per-day 5000 --per-minute 60`,
+   and save the printed token as `app-public.token` in `SERPVET_APP_SECRETS_DIR` (next to `app.token`).
+2. In the stack's Environment: `RESEARCH_OPEN_ONLY_CLIENTS=public-site`, `RESEARCH_ANSWER_CLIENTS=` your own client ids,
+   and `COMPOSE_PROFILES=public` (the `app-public` service is in the `public` profile, so it stays off until then).
+3. Deploy. `app-public` listens on `127.0.0.1:8793`; point the public hostname's nginx server block at it with
+   `proxy_set_header X-Real-IP $remote_addr;`. No login on this block; keep the signed-in app behind its own.
+
 ## Remote MCP over OAuth 2.1
 
 By default each client gets a static bearer token from `deploy/clients.json`. For a hosted, multi-user setup the
