@@ -8,6 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { gridArgs, gridView } from './grid.mjs';
+import { RateLimiter, ResponseCache, siteSearchArgs, siteView, cacheKey } from './site.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const JOB = /^rj_[a-f0-9]{24}$/;
@@ -21,6 +22,17 @@ const STATIC = {
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
   '/grid': ['grid.html', 'text/html; charset=utf-8'],
   '/grid.js': ['grid.js', 'text/javascript; charset=utf-8'],
+  '/favicon.ico': ['favicon.svg', 'image/svg+xml'],
+};
+// Public site mode (APP_MODE=public; site.mjs): only these files and /api/search, /api/usage, /healthz are served.
+const SITE_STATIC = {
+  '/': ['site/index.html', 'text/html; charset=utf-8'],
+  '/about': ['site/about.html', 'text/html; charset=utf-8'],
+  '/privacy': ['site/privacy.html', 'text/html; charset=utf-8'],
+  '/terms': ['site/terms.html', 'text/html; charset=utf-8'],
+  '/site.js': ['site/site.js', 'text/javascript; charset=utf-8'],
+  '/site.css': ['site/site.css', 'text/css; charset=utf-8'],
+  '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
   '/favicon.ico': ['favicon.svg', 'image/svg+xml'],
 };
 export const SECURITY_HEADERS = {
@@ -118,7 +130,7 @@ export function auditArgs(b) {
   if (['desktop', 'mobile', 'tablet'].includes(b.device)) args.devices = [b.device];
   return args;
 }
-export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = join(HERE, 'public'), maxBody = 16384, limits = new UserLimits(), now = () => Date.now() }) {
+export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = join(HERE, 'public'), maxBody = 16384, limits = new UserLimits(), now = () => Date.now(), site = null }) {
   const suggestions = new Map();   // id -> { html, expires }
   // Whether this app's gateway client may call `serp`: learned from the gateway (a cheap audit_report read), kept 10 minutes.
   let serpGrant = { enabled: null, reason: null, at: 0 };
@@ -133,7 +145,7 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
     if (Object.hasOwn(AUDIT_REFUSED, r?.status ?? '')) { refund?.(); return send(res, AUDIT_REFUSED[r.status], { ...stripHttp(r), error: true }); }
     return fromGateway(res, r);   // ok, or no_ai_overview / ai_overview_not_readable (200: the look happened)
   };
-  const files = Object.fromEntries(Object.entries(STATIC).map(([p, [f, t]]) => [p, [readFileSync(join(staticDir, f)), t]]));
+  const files = Object.fromEntries(Object.entries(site ? SITE_STATIC : STATIC).map(([p, [f, t]]) => [p, [readFileSync(join(staticDir, f)), t]]));
   const send = (res, code, data, extra = {}) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
     res.end(JSON.stringify(data));
@@ -184,10 +196,35 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
     res.end();
   }
 
+  // Public site: static pages, /healthz, /api/usage and /api/search (open engines and YaCy only); nothing else.
+  async function siteRequest(req, res, url, path) {
+    if (req.method === 'GET' && files[path]) { const [b, t] = files[path]; res.writeHead(200, { 'content-type': t, 'cache-control': path.startsWith('/site.') || path.startsWith('/favicon') ? 'public, max-age=3600' : 'no-cache', ...SECURITY_HEADERS }); return res.end(b); }
+    if (req.method === 'GET' && path === '/healthz') return send(res, 200, { status: 'alive', mode: 'public' });
+    if (!path.startsWith('/api/')) return send(res, 404, { status: 'not_found' });
+    const wait = site.rate.take(limits.user(req));
+    if (wait) return send(res, 429, { status: 'rate_limited', retry_after_s: wait }, { 'retry-after': String(wait) });
+    if (path === '/api/usage' && req.method === 'GET') return send(res, 200, limits.usage(req));
+    if (path !== '/api/search') return send(res, 404, { status: 'not_available_on_public_site' });
+    if (req.method !== 'GET') return send(res, 405, { status: 'method_not_allowed' });
+    if (!sameOrigin(req)) return send(res, 403, { status: 'csrf_rejected' });
+    const args = siteSearchArgs(url.searchParams);
+    if (!args) return send(res, 400, { status: 'invalid_query' });
+    const key = cacheKey(args), hit = site.cache.get(key);
+    if (hit) return send(res, 200, { ...hit, cached: true });
+    const over = limits.take(req, 'search'); if (over) return send(res, 429, over);
+    const r = await gateway.call('search', args);
+    if (r?.error && ['gateway_unreachable', 'gateway_auth_failed', 'gateway_bad_response', 'rate_limited', 'tool_not_granted'].includes(r.status)) { limits.refund(req, 'search'); return send(res, r.http === 429 ? 429 : 502, { status: r.status === 'rate_limited' ? 'busy' : 'search_unavailable', error: true }); }
+    const view = siteView(r);
+    if (view.error) { limits.refund(req, 'search'); return send(res, 502, { status: 'search_unavailable', error: true }); }
+    site.cache.set(key, view);
+    return send(res, 200, { ...view, cached: false });
+  }
+
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://local');
       const path = url.pathname;
+      if (site) return await siteRequest(req, res, url, path);
       if (req.method === 'GET' && files[path]) { const [b, t] = files[path]; res.writeHead(200, { 'content-type': t, 'cache-control': 'no-cache', ...SECURITY_HEADERS }); return res.end(b); }
       if (req.method === 'GET' && path === '/healthz') return send(res, 200, { status: 'alive' });
       if (path === '/api/usage' && req.method === 'GET') return send(res, 200, limits.usage(req));
@@ -320,5 +357,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const token = readFileSync(tokenFile, 'utf8').trim();
   const gateway = new GatewayClient({ url: process.env.GATEWAY_URL || 'http://127.0.0.1:8788', token });
   const port = Number(process.env.PORT || 8792), bind = process.env.BIND || '127.0.0.1';
-  createApp({ gateway, limits: UserLimits.fromEnv() }).listen(port, bind, () => process.stderr.write(`serpvet app on ${bind}:${port}; token not logged\n`));
+  const publicSite = process.env.APP_MODE === 'public';   // the public site: one search box, open engines and YaCy only (site.mjs)
+  if (process.env.APP_MODE && !['public', 'app'].includes(process.env.APP_MODE)) throw Error('invalid APP_MODE (app or public)');
+  const limits = UserLimits.fromEnv(publicSite ? { ...process.env, APP_PUBLIC: 'true', APP_USER_HEADER: '', APP_DAILY_SEARCHES: process.env.APP_DAILY_SEARCHES || '200', APP_DAILY_JOBS: '0' } : process.env);
+  createApp({ gateway, limits, ...(publicSite ? { site: { rate: RateLimiter.fromEnv(), cache: ResponseCache.fromEnv() } } : {}) })
+    .listen(port, bind, () => process.stderr.write(`serpvet ${publicSite ? 'public site' : 'app'} on ${bind}:${port}; token not logged\n`));
 }

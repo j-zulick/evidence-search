@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SerpVet search</title>
+  <meta name="description" content="Search the open web with no tracking. Every result shows which engines found it and how it was captured.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+</head>
+<body class="home">
+  <a class="skip" href="#results">Skip to results</a>
+  <header class="bar">
+    <a class="brand" href="./" aria-label="SerpVet home"><img src="favicon.svg" alt="" width="28" height="28"> <span>SerpVet</span></a>
+  </header>
+
+  <main>
+    <h1 class="hero">Search the open web</h1>
+    <form id="search" class="box" role="search" action="./" method="get">
+      <label class="sr" for="q">Search</label>
+      <input id="q" name="q" type="search" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Search" required>
+      <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </form>
+    <p class="lede">Independent engines and an open index. No account, no cookies, no ads. Each result shows the engines that found it and the device it was captured as.</p>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <ol id="results" class="results" aria-label="Results"></ol>
+    <nav id="pager" class="pager" aria-label="Pages" hidden>
+      <a id="prev" href="./" rel="prev">Previous</a>
+      <span id="pageno"></span>
+      <a id="next" href="./" rel="next">Next</a>
+    </nav>
+    <p id="engines" class="engines" hidden></p>
+  </main>
+
+  <footer class="foot">
+    <a href="about">About</a> · <a href="privacy">Privacy</a> · <a href="terms">Terms</a> · <a href="https://github.com/j-zulick/serpvet" rel="noopener">Source</a>
+  </footer>
+</body>
+</html>

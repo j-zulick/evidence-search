@@ -14,6 +14,12 @@ All notable changes to this project are documented here. The format follows
   crawls. Refused calls return `open_engines_only` and reach no engine. A `public` client preset (`search`, `status`)
   goes with it. The Komodo stack passes `RESEARCH_OPEN_ONLY_CLIENTS` and `RESEARCH_ANSWER_CLIENTS` from its
   Environment.
+- **Public site mode for the web app** (`APP_MODE=public`): a one-box search page for anyone, with no sign-in. Results
+  come from the open engines and YaCy, each tagged with the engines that found it (and its rank on each) and the
+  device it was captured as. About, Privacy and Terms pages. Visitors reach only the pages and the search; everything
+  else in the app answers `not_available_on_public_site`. About 30 requests a minute and a daily number of searches
+  per visitor, and identical searches answered from memory for 10 minutes. The Komodo stack has an `app-public`
+  service in the `public` profile, off until `COMPOSE_PROFILES=public` and its token are set.
 
 ## [0.23.0-rc.3] - 2026-12-01
 

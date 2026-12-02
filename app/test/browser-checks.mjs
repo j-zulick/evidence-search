@@ -135,6 +135,44 @@ check('audit renders hostile claims, quotes and URLs as text', aio.els === 0 && 
 check('audit: no horizontal overflow at 390px', !(await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
 await m.close();
 
+// Public site mode (APP_MODE=public): one search box; axe on every page, light and dark; results with engine and
+// device tags; hostile text rendered as text; no horizontal overflow at 390px.
+const { RateLimiter, ResponseCache } = await import(new URL('../site.mjs', import.meta.url).href);
+const { UserLimits } = await import(new URL('../server.mjs', import.meta.url).href);
+const siteGateway = { async call(tool, args) {
+  if (tool !== 'search') return { status: 'unknown_tool', error: true };
+  return { status: 'ok', query: args.query, page: args.page, fetched_at: '2026-12-02T03:00:00.000Z', engines: { searxng: { state: 'results' }, yacy: { state: 'results' } }, left_out: {},
+    results: Array.from({ length: 10 }, (_, i) => ({ url: `https://kettles.example/guide-${i}`, title: i === 0 ? '<img src=x onerror=alert(1)> Gooseneck kettle guide' : `Kettle guide ${i + 1}: a long title that has to wrap on a narrow phone screen without overflowing`, snippet: 'How to pour slowly and precisely for pour-over coffee, with a thermometer and a timer.', ranks: i % 2 ? { brave: i + 1 } : { brave: i + 1, yacy: i + 2 }, fused_rank: i + 1, capture: { device: 'desktop' } })) };
+} };
+const siteSrv = createApp({ gateway: siteGateway, limits: new UserLimits({ publicMode: true, searches: 1000, jobs: 0 }), site: { rate: new RateLimiter({ perMinute: 1000 }), cache: new ResponseCache({ ttlMs: 0 }) } });
+await new Promise(r => siteSrv.listen(8793, '127.0.0.1', r));
+const siteBase = 'http://127.0.0.1:8793/';
+for (const scheme of ['light', 'dark']) {
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: scheme, deviceScaleFactor: 2, bypassCSP: true });
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(siteBase); await axeRun(page, scheme + ' (public home)');
+  await page.screenshot({ path: OUT + `/site-home-${scheme}.png` });
+  check('site: focus reaches the search box first ' + scheme, await (async () => { await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); return (await page.evaluate(() => document.activeElement?.id)) === 'q'; })());
+  await page.fill('#q', 'gooseneck kettle'); await page.keyboard.press('Enter');
+  await page.locator('#results .result').first().waitFor({ timeout: 5000 });
+  await axeRun(page, scheme + ' (public results)');
+  const tags = await page.evaluate(() => ({ engines: document.querySelectorAll('#results .tag.engine').length, devices: document.querySelectorAll('#results .tag.device').length, injected: document.querySelectorAll('#results img, #results script').length, title: document.querySelector('#results .title')?.textContent || '' }));
+  check('site: results carry engine and device tags ' + scheme, tags.engines >= 10 && tags.devices === 10, JSON.stringify(tags));
+  check('site: hostile titles render as text ' + scheme, tags.injected === 0 && tags.title.startsWith('<img'), JSON.stringify(tags));
+  await page.screenshot({ path: OUT + `/site-results-${scheme}.png` });
+  for (const p of ['about', 'privacy', 'terms']) { await page.goto(siteBase + p); await axeRun(page, `${scheme} (public ${p})`); }
+  check('site: no console errors ' + scheme, errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+const sm = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true });
+const smp = await sm.newPage();
+await smp.goto(siteBase + '?q=gooseneck+kettle'); await smp.locator('#results .result').first().waitFor({ timeout: 5000 });
+check('site: no horizontal overflow at 390px', !(await smp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
+await smp.screenshot({ path: OUT + '/site-results-mobile.png' });
+await smp.goto(siteBase); check('site home: no horizontal overflow at 390px', !(await smp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
+await sm.close(); siteSrv.close();
+
 await browser.close(); srv.close();
 for (const r of results) console.log(r.join('  '));
 console.log(results.every(r => r[0] === 'PASS') ? 'ALL BROWSER CHECKS PASS' : 'SOME CHECKS FAILED');
