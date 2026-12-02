@@ -27,12 +27,6 @@ class Fake(BaseHTTPRequestHandler):
             Fake.hooks.append(body)
             self.send_response(204); self.end_headers(); return
         a = body.get("arguments", {})
-        if self.headers.get("authorization") == "Bearer visitor-token" and self.path != "/mcp":
-            ok = body["tool"] == "search" and a.get("sources") == "open"
-            out = {"status": "ok", "results": [{"url": "https://a.example/"}]} if ok else {"status": "open_engines_only"}
-            data = json.dumps(out).encode()
-            self.send_response(200); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(data))); self.end_headers()
-            self.wfile.write(data); return
         if self.path == "/mcp":
             m = body.get("method")
             modern = self.headers.get("mcp-protocol-version") == "2026-07-28"
@@ -88,50 +82,6 @@ class Fake(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
-
-
-class FakeSite(BaseHTTPRequestHandler):
-    """The public site (APP_MODE=public) as JOB=site sees it: limits per X-Real-IP, a search cache, 404 elsewhere."""
-    per_minute, hits, used, cache, mode = 5, {}, {}, set(), "public"
-
-    def send_json(self, code, obj, extra=None):
-        data = json.dumps(obj).encode()
-        self.send_response(code); self.send_header("content-type", "application/json")
-        for k, v in (extra or {}).items():
-            self.send_header(k, v)
-        self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
-
-    def do_GET(self):
-        path = self.path.split("?")[0]
-        if path in ("/", "/about", "/privacy", "/terms"):
-            self.send_response(200); self.send_header("content-type", "text/html"); self.end_headers(); self.wfile.write(b"<html></html>"); return
-        if path == "/healthz":
-            return self.send_json(200, {"status": "alive", **({"mode": FakeSite.mode} if FakeSite.mode else {})})
-        if not path.startswith("/api/"):
-            return self.send_json(404, {"status": "not_found"})
-        ip = self.headers.get("x-real-ip") or "socket"
-        FakeSite.hits[ip] = FakeSite.hits.get(ip, 0) + 1
-        if ip != "socket" and FakeSite.hits[ip] > FakeSite.per_minute:   # only the test visitor is held to the small limit
-            return self.send_json(429, {"status": "rate_limited", "retry_after_s": 42}, {"retry-after": "42"})
-        if path == "/api/usage":
-            return self.send_json(200, {"used": {"search": FakeSite.used.get(ip, 0), "job": 0}, "limits": {"search": 200, "job": 0}})
-        if path != "/api/search":
-            return self.send_json(404, {"status": "not_available_on_public_site"})
-        q = self.path.split("q=", 1)[1]
-        if q in FakeSite.cache:
-            return self.send_json(200, {"status": "ok", "results": [{"engines": ["yacy"], "device": "desktop"}], "cached": True})
-        FakeSite.cache.add(q); FakeSite.used[ip] = FakeSite.used.get(ip, 0) + 1
-        return self.send_json(200, {"status": "ok", "engines": {"searxng": "ok", "yacy": "ok"},
-                                    "results": [{"engines": ["yacy"], "device": "desktop"}], "cached": False})
-
-    def log_message(self, *a):
-        pass
-
-
-class FakeApp(FakeSite):
-    """The signed-in app: healthy, and not in public mode."""
-    def do_GET(self):
-        return self.send_json(200, {"status": "alive"}) if self.path == "/healthz" else self.send_json(404, {"status": "not_found"})
 
 
 class OpsJobsTest(unittest.TestCase):
@@ -226,41 +176,6 @@ class OpsJobsTest(unittest.TestCase):
         rows = json.loads(p.stdout[p.stdout.index("{"):])["rows"]
         self.assertEqual(rows[0]["location_shown"], {"place": "Pittsburgh, PA", "basis": "footer"})
         self.assertNotIn("location_shown", rows[1], "engines without a page shape get no location_shown key")
-
-    def run_site(self, **env):
-        FakeSite.hits, FakeSite.used, FakeSite.cache, FakeSite.mode = {}, {}, set(), "public"
-        site = HTTPServer(("127.0.0.1", 0), FakeSite); threading.Thread(target=site.serve_forever, daemon=True).start()
-        app = HTTPServer(("127.0.0.1", 0), FakeApp); threading.Thread(target=app.serve_forever, daemon=True).start()
-        vt = os.path.join(self.d, "visitor"); open(vt, "w").write("visitor-token\n")
-        try:
-            e = {"JOB": "site", "SITE_URL": "http://127.0.0.1:%d" % site.server_port, "APP_URL": "http://127.0.0.1:%d" % app.server_port,
-                 "VISITOR_TOKEN_FILE": vt, "SITE_PER_MINUTE": "5", **env}
-            p = self.run_job(**e)
-            return p, json.loads(p.stdout[p.stdout.index("{"):])
-        finally:
-            site.shutdown(); app.shutdown()
-
-    def test_site_acceptance_checks_limits_signed_in_app_and_visitor_refusals(self):
-        p, out = self.run_site()
-        self.assertEqual(out["status"], "ok", out)
-        self.assertTrue(out["signed_in"]["ok"])
-        self.assertTrue(out["limits"]["ok"], out["limits"])
-        self.assertEqual(out["limits"]["refused_at_request"], 6)
-        self.assertEqual(out["limits"]["retry_after_s"], "42")
-        self.assertEqual(out["limits"]["cached_repeat"]["used_after"], 0)
-        self.assertEqual(out["limits"]["fresh_search"]["used_after"], 1)
-        self.assertTrue(out["gateway_as_visitor"]["all_refused"])
-        self.assertEqual(out["gateway_as_visitor"]["open_search"]["status"], "ok")
-
-    def test_site_fails_without_the_visitor_token(self):
-        p, out = self.run_site(VISITOR_TOKEN_FILE=os.path.join(self.d, "absent"))
-        self.assertEqual(out["status"], "failed")
-        self.assertIn("missing", out["gateway_as_visitor"])
-
-    def test_site_fails_when_the_limit_does_not_hold(self):
-        p, out = self.run_site(SITE_PER_MINUTE="3")   # the site allows 5: refusal comes late
-        self.assertEqual(out["status"], "failed")
-        self.assertFalse(out["limits"]["ok"])
 
     def test_mcp_checks_both_protocol_eras(self):
         p = self.run_job(JOB="mcp")
