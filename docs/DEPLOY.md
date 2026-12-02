@@ -100,6 +100,30 @@ How the pieces fit:
   Procedure run fails. Drift captures send no location, so for place-dependent queries Google picks one per request:
   listing pages for different towns can make two captures minutes apart share no page (seen live for
   "f-150 lariat fx4 for sale florida"). Read a low overlap on such queries as location churn, not a ranking change.
+- **A daily public-site check.** A third copy of the ops stack with a fixed Environment (`JOB=site`, `REF=main`,
+  `SITE_URL=https://your.host`, `ALERT_WEBHOOK`) and a scheduled Procedure (once a day, at a quiet hour) runs the
+  public site's full acceptance check against the public address:
+  - **What it checks:** the pages (`/`, `/about`, `/privacy`, `/terms`) and `/healthz` answer; a search returns results
+    from the open engines and YaCy, tagged with engines and device; an identical repeat comes from the cache; the
+    signed-in app's routes answer 404; the visitor limits hold (a cached repeat costs no daily search, a fresh search
+    costs one, and the app itself refuses request 31 in a minute with `Retry-After`); the signed-in app and the
+    gateway are healthy; and the visitor's own token is refused by the gateway on every route to Google, the answer
+    engines and paid models.
+  - **When something is wrong:** the job reports `status: failed`, POSTs a `failing` alert to `ALERT_WEBHOOK` whose
+    `summary` names the parts that failed (for example `SerpVet site check failed: limits, signed_in`), and exits 1.
+    The alert is what reports the failure: Komodo marks the Procedure's deploy successful once the container starts,
+    whatever the job's exit code. A job that cannot run at all (a missing token, an unreachable gateway) alerts
+    `error` and also exits 1.
+  - **Behind a proxy:** the job waits a fresh minute before the limit checks (the proxy sets `X-Real-IP`, so the
+    job's own earlier requests count), and a `429` that is not the app's own JSON is reported as `refused_by: proxy`.
+    Keep the proxy's `limit_req` for `/api/` at or above `APP_SITE_PER_MINUTE`.
+  - **Testing the alert:** run the same stack once with `SITE_URL` pointing at a path that doesn't exist
+    (`https://your.host/forced-failure-check`). Every page answers 404, so the job fails, sends one `failing` alert
+    naming `pages` (the limit checks fail too, since they also go to the missing path) and exits 1. Put `SITE_URL`
+    back afterwards.
+  - **Timing:** each run makes about 40 requests to the site from the server's own address (one fresh search reaches
+    the engines; the rest are pages, cached results and `/api/usage`). Schedule it away from other runs against the
+    site, and never run two at once: they would share the per-minute allowance.
 - **A second server over the private network.** An index you run yourself (YaCy) or a local model can sit on another
   server in the same private network; the stack reaches it by private address, and its ports stay closed to the
   internet.

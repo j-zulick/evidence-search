@@ -17,6 +17,8 @@ All notable changes to this project are documented here. The format follows
   GitHub.
 - **serpvet.com in the README** (the live public search page, linked from the top and from the public-page bullet),
   and an About page that explains the independent-index count and links the README and the quickstart.
+- **Deploy guide: the daily public-site check.** What the scheduled `JOB=site` checks, what its alert says when
+  something fails, how to test the alert with a missing path, and when to schedule it.
 - **Download a results page** from the public site as CSV or JSON. The file is made in the browser from the page on
   screen, so it costs no search. CSV cells that start with `=`, `+`, `-` or `@` get a leading `'` so a spreadsheet
   doesn't run them as formulas.
