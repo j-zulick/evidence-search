@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.26.0-rc.1] - 2026-12-02
+
+First pre-release of the "public site, part 3" milestone, for live measurement on the public hostname.
+
 ### Added
 
 - **Independent indexes on each public-site result.** A tag such as "2 independent indexes" says how many separate
