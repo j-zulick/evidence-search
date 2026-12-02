@@ -146,6 +146,13 @@ class SiteJobTest(unittest.TestCase):
         out = json.loads(p.stdout[p.stdout.index("{"):])
         self.assertEqual(out["status"], "failed"); self.assertTrue(out["gateway_as_visitor"].startswith("missing"))
 
+    def test_a_second_run_soon_after_still_passes(self):
+        first = json.loads(self.run_job().stdout.split("\n", 1)[1])
+        App.hits = {}                       # a new minute; the cache and daily counts stay
+        import time; time.sleep(1.1)        # the fresh query carries the time to the second
+        second = json.loads(self.run_job().stdout.split("\n", 1)[1])
+        self.assertEqual((first["status"], second["status"]), ("ok", "ok"), second["limits"])
+
     def test_site_fails_when_the_minute_limit_does_not_hold(self):
         p = self.run_job(SITE_PER_MINUTE="3")   # the site allows 5, so the refusal comes late
         out = json.loads(p.stdout[p.stdout.index("{"):])

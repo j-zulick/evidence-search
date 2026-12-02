@@ -634,7 +634,8 @@ def job_site(j):
     _, u0, _ = tget("/api/usage")
     cc, cs, _ = tget(path)
     _, u1, _ = tget("/api/usage")
-    q2 = env("SITE_FRESH_QUERY", q + " release notes")
+    # A query no earlier run asked (the site caches answers for APP_SITE_CACHE_SECONDS), so it must cost one search.
+    q2 = env("SITE_FRESH_QUERY") or "%s release notes %s" % (q, time.strftime("%Y%m%d%H%M%S", time.gmtime()))
     fc, fs, _ = tget("/api/search?" + urllib.parse.urlencode({"q": q2}))
     _, u2, _ = tget("/api/usage")
     used = lambda u: ((u or {}).get("used") or {}).get("search")
