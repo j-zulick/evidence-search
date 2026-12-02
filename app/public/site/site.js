@@ -1,7 +1,7 @@
 // SerpVet public search page. No framework, no cookies, no storage; everything rendered with textContent.
 (() => {
   const $ = id => document.getElementById(id);
-  const form = $('search'), input = $('q'), options = $('options'), list = $('results'), status = $('status'), pager = $('pager'), engines = $('engines');
+  const form = $('search'), input = $('q'), options = $('options'), siteNote = $('sitenote'), list = $('results'), status = $('status'), pager = $('pager'), engines = $('engines');
   const LABELS = { searxng: 'Open engines', yacy: 'YaCy (own index)' };
   const DEVICE = { desktop: 'Desktop', mobile: 'Mobile', tablet: 'Tablet' };
   let ctrl = null;
@@ -15,13 +15,17 @@
   // Search options (time, language, safe search) live in the address, so a link or a reload keeps them.
   const OPTS = { time: ['', 'day', 'week', 'month', 'year'], lang: ['en', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'sv', 'ja'], safe: ['1', '2', '0'] };
   const DEFAULT = { time: '', lang: 'en', safe: '1' };
-  const opts = p => Object.fromEntries(Object.keys(OPTS).map(k => [k, OPTS[k].includes(p.get(k) || '') ? (p.get(k) || '') : DEFAULT[k]]));
+  const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+  const siteOf = p => { const d = (p.get('site') || '').trim().toLowerCase().replace(/^www\./, ''); return DOMAIN.test(d) ? d : ''; };
+  const opts = p => ({ ...Object.fromEntries(Object.keys(OPTS).map(k => [k, OPTS[k].includes(p.get(k) || '') ? (p.get(k) || '') : DEFAULT[k]])), site: siteOf(p) });
   function query(q, o, n = 1) {
     const p = new URLSearchParams({ q });
     for (const k of Object.keys(OPTS)) if (o[k] !== DEFAULT[k]) p.set(k, o[k]);
+    if (o.site) p.set('site', o.site);
     if (n > 1) p.set('page', String(n));
     return p;
   }
+  const indexes = n => n === 1 ? '1 index' : `${n} independent indexes`;
   function pageLink(a, q, n) { a.href = '?' + query(q, opts(params()), n).toString(); }
 
   function render(data, q, page) {
@@ -33,12 +37,18 @@
       if (r.snippet) li.append(el('p', 'snippet', r.snippet));
       const tags = el('p', 'tags');
       for (const e of r.engines) { const t = el('span', 'tag engine', `${engineName(e)} #${r.ranks[e]}`); t.title = `Rank ${r.ranks[e]} on ${engineName(e)}`; tags.append(t); }
+      if (r.independent) { const t = el('span', 'tag indexes', indexes(r.independent)); t.title = 'Separate search indexes that found this page. Engines that share an index (Bing and Yahoo, for example) count once.'; tags.append(t); }
       tags.append(el('span', 'tag device', DEVICE[r.device] || r.device));
+      const h = host(r.url), o = opts(params());
+      if (!o.site && h && DOMAIN.test(h)) { const m = el('a', 'more', 'More from this site'); m.href = '?' + query(q, { ...o, site: h }).toString(); m.setAttribute('aria-label', `More results from ${h}`); tags.append(m); }
       li.append(tags);
       list.append(li);
     }
-    const found = data.results.length;
-    say(found ? (data.cached ? `Results for “${q}” (saved a few minutes ago)` : `Results for “${q}”`) : `No results for “${q}”.`);
+    const found = data.results.length, only = opts(params()).site;
+    const where = only ? ` on ${only}` : '';
+    say(found ? (data.cached ? `Results for “${q}”${where} (saved a few minutes ago)` : `Results for “${q}”${where}`) : `No results for “${q}”${where}.`);
+    siteNote.hidden = !only;
+    if (only) { const all = $('allsites'); all.href = '?' + query(q, { ...opts(params()), site: '' }).toString(); }
     const states = Object.entries(data.engines || {});
     engines.hidden = !states.length;
     engines.textContent = states.length ? 'Engines: ' + states.map(([n, s]) => `${engineName(n)} ${({ results: 'answered', zero_results: 'found nothing', failed: 'did not answer', not_asked: 'not available' })[s] || s}`).join(' · ') : '';
@@ -55,7 +65,7 @@
     const o = opts(p);
     input.value = q; list.replaceChildren(); pager.hidden = true; engines.hidden = true;
     for (const k of Object.keys(OPTS)) $(k).value = o[k];
-    options.hidden = !q;
+    options.hidden = !q; siteNote.hidden = true;
     if (!q) { say(''); return; }
     if (q.length < 2) { say('Type at least two characters.', 'warn'); return; }
     ctrl?.abort(); ctrl = new AbortController();
@@ -79,9 +89,11 @@
   });
   options.addEventListener('change', () => {
     const q = (params().get('q') || '').trim(); if (!q) return;
-    history.pushState(null, '', '?' + query(q, { time: $('time').value, lang: $('lang').value, safe: $('safe').value }).toString());
+    history.pushState(null, '', '?' + query(q, { time: $('time').value, lang: $('lang').value, safe: $('safe').value, site: siteOf(params()) }).toString());
     run();
   });
+  const follow = e => { const a = e.target.closest('a.more, #allsites'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); run(); window.scrollTo(0, 0); };
+  list.addEventListener('click', follow); siteNote.addEventListener('click', follow);
   pager.addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); run(); window.scrollTo(0, 0); });
   window.addEventListener('popstate', run);
   run();
