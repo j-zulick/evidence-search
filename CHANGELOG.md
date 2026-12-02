@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Download a results page** from the public site as CSV or JSON. The file is made in the browser from the page on
+  screen, so it costs no search. CSV cells that start with `=`, `+`, `-` or `@` get a leading `'` so a spreadsheet
+  doesn't run them as formulas.
+- **Engines side by side** on the public site: a toggle that shows each engine's own list in its own rank order, with
+  results that more than one engine found marked and the other engines named. The view is kept in the address
+  (`view=engines`).
+- **Saved copy** on each public-site result: a plain link to the Internet Archive's copy of the page. SerpVet makes no
+  call to the Archive.
+
 ## [0.26.0] - 2026-12-02
 
 Public site, part 3. Measured live on the pre-releases, on the public hostname, before release: see

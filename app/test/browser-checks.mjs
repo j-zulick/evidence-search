@@ -23,7 +23,7 @@ async function axeRun(page, label) {
 }
 
 for (const scheme of ['light', 'dark']) {
-  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: scheme, deviceScaleFactor: 2, bypassCSP: true });
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: scheme, deviceScaleFactor: 2, bypassCSP: true, acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(base);
@@ -178,6 +178,26 @@ for (const scheme of ['light', 'dark']) {
   await axeRun(page, scheme + ' (public results, one site)');
   await page.click('#allsites'); await page.waitForFunction(() => !location.search.includes('site='));
   check('site: "Search all sites" goes back ' + scheme, siteCalls.at(-1).site === undefined && !(await page.locator('#sitenote').isVisible()));
+  await page.locator('#results .result').first().waitFor({ timeout: 5000 });
+  // saved copy: a plain link to the Internet Archive's copy of each result
+  const saved = await page.locator('#results .saved').first().getAttribute('href');
+  check('site: each result links its saved copy ' + scheme, saved === 'https://web.archive.org/web/https://kettles.example/guide-0' && (await page.locator('#results .saved').count()) === 10, saved);
+  // downloads of the page on screen: no new search, CSV with formula-safe cells, JSON with the query and results
+  const before = siteCalls.length;
+  const [csvDl] = await Promise.all([page.waitForEvent('download'), page.click('button[data-download="csv"]')]);
+  const csvText = readFileSync(await csvDl.path(), 'utf8');
+  const lines = csvText.trim().split(/\r\n/);
+  check('site: CSV download of the page ' + scheme, /^serpvet-gooseneck-kettle-p1\.csv$/.test(csvDl.suggestedFilename()) && lines[0] === 'rank,title,url,host,engines,independent_indexes,device,snippet' && lines.length === 11 && lines[1].includes('brave:1 yacy:2'), csvDl.suggestedFilename() + ' ' + lines.length);
+  const [jsonDl] = await Promise.all([page.waitForEvent('download'), page.click('button[data-download="json"]')]);
+  const j = JSON.parse(readFileSync(await jsonDl.path(), 'utf8'));
+  check('site: JSON download of the page, no new search ' + scheme, j.query === 'gooseneck kettle' && j.results.length === 10 && j.results[0].ranks.brave === 1 && siteCalls.length === before, JSON.stringify({ q: j.query, n: j.results?.length, calls: siteCalls.length - before }));
+  // engines side by side: one column per engine, each in its own rank order, shared results marked
+  await page.click('#view-engines'); await page.waitForFunction(() => location.search.includes('view=engines'));
+  const cols = await page.evaluate(() => [...document.querySelectorAll('#byengine .engine-col')].map(c => ({ name: c.querySelector('h2').textContent, ranks: [...c.querySelectorAll('.rank')].map(r => r.textContent), shared: c.querySelectorAll('li.shared').length })));
+  check('site: engines side by side ' + scheme, cols.length === 2 && cols[0].name === 'Brave' && cols[0].ranks.length === 10 && cols[0].ranks[0] === '#1' && cols[1].name === 'YaCy (own index)' && cols[1].ranks.length === 5 && cols[1].shared === 5 && !(await page.locator('#results').isVisible()), JSON.stringify(cols.map(c => [c.name, c.ranks.length, c.shared])));
+  await axeRun(page, scheme + ' (public results, engines side by side)');
+  await page.click('#view-list');
+  check('site: back to the list ' + scheme, await page.locator('#results').isVisible() && !(await page.locator('#byengine').isVisible()) && !(await page.evaluate(() => location.search.includes('view='))));
   await page.screenshot({ path: OUT + `/site-results-${scheme}.png` });
   for (const p of ['about', 'privacy', 'terms']) { await page.goto(siteBase + p); await axeRun(page, `${scheme} (public ${p})`); }
   check('site: no console errors ' + scheme, errors.length === 0, errors.join(' | '));

@@ -49,6 +49,21 @@ body.home .lede { display: block; text-align: center; color: var(--muted); font-
 .tag.device { background: var(--dev); color: var(--muted); }
 .tag.indexes { background: var(--dev); color: var(--ink); }
 .more { font-size: .75rem; padding: 2px 4px; color: var(--muted); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; margin: 0 0 6px; font-size: .85rem; color: var(--muted); }
+.tools[hidden], .byengine[hidden], .results[hidden] { display: none; }
+.tools button { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: pointer; }
+.tools button[aria-pressed="true"] { background: var(--chip); color: var(--chip-ink); border-color: transparent; }
+.tools button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.saved { font-size: .75rem; padding: 2px 4px; color: var(--muted); }
+.byengine { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 6px; }
+.engine-col h2 { font-size: .95rem; margin: 6px 0; }
+.engine-col ol { list-style: none; margin: 0; padding: 0; }
+.engine-col li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .9rem; overflow-wrap: anywhere; }
+.engine-col li a { display: block; text-decoration: none; }
+.engine-col li a:hover { text-decoration: underline; }
+.engine-col .rank { color: var(--muted); font-size: .75rem; margin-right: 4px; }
+.engine-col .host, .engine-col .also { display: block; color: var(--muted); font-size: .75rem; }
+.engine-col li.shared { border-left: 3px solid var(--accent); padding-left: 8px; }
 .sitenote { margin: 0 0 6px; font-size: .85rem; color: var(--muted); }
 .sitenote[hidden] { display: none; }
 .options { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 4px 0; color: var(--muted); font-size: .85rem; }

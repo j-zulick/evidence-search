@@ -101,6 +101,8 @@ test('search options on the page (time, language, safe search) match what the AP
   for (const lang of values('lang')) assert.equal(siteSearchArgs(new URLSearchParams({ q: 'kettle', lang })).language, lang, lang);
   const js = await (await fetch(base + '/site.js')).text();
   for (const id of ['time', 'lang', 'safe']) assert.match(js, new RegExp(`${id}: \\[`), `site.js knows the ${id} values`);
+  for (const bit of ['id="view-list"', 'id="view-engines"', 'data-download="csv"', 'data-download="json"', 'id="byengine"']) assert.ok(html.includes(bit), bit);
+  assert.ok(js.includes("'https://web.archive.org/web/' + r.url") && js.includes("/^[=+\\-@\\t\\r]/"), 'saved-copy link and formula-safe CSV cells');
   const r = await fetch(`${base}/api/search?${new URLSearchParams({ q: 'gooseneck kettle', time: 'month', lang: 'de', safe: '2' })}`, { headers: { 'x-requested-with': 'serpvet' } });
   assert.equal(r.status, 200);
   assert.deepEqual(gateway.calls.at(-1).args, { query: 'gooseneck kettle', engines: ['searxng', 'yacy'], device: 'desktop', language: 'de', safe: 'strict', page: 1, num: 10, time_range: 'month' });
