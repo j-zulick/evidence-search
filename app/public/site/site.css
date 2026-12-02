@@ -47,6 +47,10 @@ body.home .lede { display: block; text-align: center; color: var(--muted); font-
 .tag { font-size: .75rem; padding: 2px 8px; border-radius: 10px; }
 .tag.engine { background: var(--chip); color: var(--chip-ink); }
 .tag.device { background: var(--dev); color: var(--muted); }
+.tag.indexes { background: var(--dev); color: var(--ink); }
+.more { font-size: .75rem; padding: 2px 4px; color: var(--muted); }
+.sitenote { margin: 0 0 6px; font-size: .85rem; color: var(--muted); }
+.sitenote[hidden] { display: none; }
 .options { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 4px 0; color: var(--muted); font-size: .85rem; }
 .options[hidden] { display: none; }
 .options select { margin-left: 4px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; }

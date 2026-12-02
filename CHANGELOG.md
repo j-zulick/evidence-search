@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Independent indexes on each public-site result.** A tag such as "2 independent indexes" says how many separate
+  search indexes found the page; engines that share an index (Bing and Yahoo, for example) count once. The gateway
+  already computed this (`independent_sources`); the site now shows it.
+- **"More from this site"** on each public-site result: the same search limited to that result's site (`site=`, a
+  bare domain checked by the app before anything reaches the gateway), with a "Search all sites" link back. The site
+  is kept in the address and in the cache key.
+
 ### Fixed
 
 - **A failed `JOB=site` sent no alert and exited 0.** A check that ran but found a fault (a page down, a limit not

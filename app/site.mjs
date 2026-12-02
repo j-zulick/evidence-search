@@ -41,7 +41,7 @@ export class ResponseCache {
   }
 }
 
-// /api/search?q=…&page=…&lang=…&safe=…&time=… -> arguments for the gateway's `search` tool, or null when invalid.
+// /api/search?q=…&page=…&lang=…&safe=…&time=…&site=… -> arguments for the gateway's `search` tool, or null when invalid.
 // Always the open engines and YaCy, desktop, signed out; never `sources`, Google, a session or a location.
 export function siteSearchArgs(params) {
   const q = String(params.get('q') || '').trim().replace(/\s+/g, ' ');
@@ -50,9 +50,16 @@ export function siteSearchArgs(params) {
   const language = /^[a-z]{2}$/.test(params.get('lang') || '') ? params.get('lang') : 'en';
   const safe = { 0: 'off', 1: 'moderate', 2: 'strict' }[params.get('safe')] || 'moderate';
   const time = ['day', 'week', 'month', 'year'].includes(params.get('time')) ? params.get('time') : null;
-  return { query: q, engines: [...SITE_ENGINES], device: 'desktop', language, safe, page, num: 10, ...(time ? { time_range: time } : {}) };
+  const site = siteDomain(params.get('site'));
+  if (params.get('site') && !site) return null;
+  return { query: q, engines: [...SITE_ENGINES], device: 'desktop', language, safe, page, num: 10, ...(time ? { time_range: time } : {}), ...(site ? { site } : {}) };
 }
-export const cacheKey = args => JSON.stringify([args.query.toLowerCase(), args.page, args.language, args.safe, args.time_range || null]);
+// A bare domain for "more from this site": letters, digits and dashes in dot-separated labels, no scheme, path or port.
+export function siteDomain(v) {
+  const d = String(v || '').trim().toLowerCase().replace(/^www\./, '');
+  return d.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(d) ? d : null;
+}
+export const cacheKey = args => JSON.stringify([args.query.toLowerCase(), args.page, args.language, args.safe, args.time_range || null, args.site || null]);
 
 const httpUrl = u => { try { const x = new URL(u); return ['http:', 'https:'].includes(x.protocol) ? x.href : null; } catch { return null; } };
 const text = (v, n) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : null;
@@ -68,7 +75,9 @@ export function siteView(r) {
     const ranks = x.ranks && typeof x.ranks === 'object' ? Object.fromEntries(Object.entries(x.ranks).filter(([e, n]) => /^[a-z0-9 _.-]{1,40}$/i.test(e) && Number.isInteger(n) && n > 0).slice(0, 12)) : {};
     const device = DEVICES.has(x.capture?.device) ? x.capture.device : 'desktop';
     results.push({ rank: Number.isInteger(x.fused_rank) ? x.fused_rank : results.length + 1, title: text(x.title, 300) || url, url, snippet: text(x.snippet, 600),
-      engines: Object.keys(ranks), ranks, device });
+      engines: Object.keys(ranks), ranks, device,
+      // how many separate indexes found it: engines that share an index (Bing and Yahoo, for example) count once
+      independent: Number.isInteger(x.independent_sources) && x.independent_sources > 0 ? Math.min(x.independent_sources, Object.keys(ranks).length || 1) : null });
   }
   const engines = {};
   for (const [name, e] of Object.entries(r.engines && typeof r.engines === 'object' ? r.engines : {})) {
