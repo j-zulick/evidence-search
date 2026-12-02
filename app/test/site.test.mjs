@@ -1,7 +1,7 @@
 // Public site mode (APP_MODE=public): what a visitor can reach, what reaches the gateway, the limits and the cache.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createApp, SECURITY_HEADERS, UserLimits } from '../server.mjs';
-import { RateLimiter, ResponseCache, siteSearchArgs, siteView, SITE_ENGINES } from '../site.mjs';
+import { RateLimiter, ResponseCache, siteSearchArgs, siteView, SITE_ENGINES, siteOrigin, openSearchXml } from '../site.mjs';
 
 const GATEWAY_ANSWER = {
   status: 'ok', query: 'gooseneck kettle', page: 1, fetched_at: '2026-12-02T03:00:00.000Z',
@@ -89,6 +89,36 @@ test('cache: a repeated search is answered from memory; failures are not cached 
   assert.equal((await down.search('kettle')).status, 502);
   assert.equal((await down.search('kettle')).status, 502, 'refunded: the daily count was not used up');
   assert.equal(down.gateway.calls.length, 2, 'failures are not cached');
+});
+
+test('search options on the page (time, language, safe search) match what the API accepts', async t => {
+  const { base, gateway } = await serve(t);
+  const html = await (await fetch(base + '/')).text();
+  const values = id => [...html.match(new RegExp(`<select id="${id}"[\\s\\S]*?</select>`))[0].matchAll(/value="([^"]*)"/g)].map(m => m[1]);
+  assert.deepEqual(values('time'), ['', 'day', 'week', 'month', 'year']);
+  assert.deepEqual(values('safe'), ['1', '2', '0']);
+  for (const lang of values('lang')) assert.equal(siteSearchArgs(new URLSearchParams({ q: 'kettle', lang })).language, lang, lang);
+  const js = await (await fetch(base + '/site.js')).text();
+  for (const id of ['time', 'lang', 'safe']) assert.match(js, new RegExp(`${id}: \\[`), `site.js knows the ${id} values`);
+  const r = await fetch(`${base}/api/search?${new URLSearchParams({ q: 'gooseneck kettle', time: 'month', lang: 'de', safe: '2' })}`, { headers: { 'x-requested-with': 'serpvet' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(gateway.calls.at(-1).args, { query: 'gooseneck kettle', engines: ['searxng', 'yacy'], device: 'desktop', language: 'de', safe: 'strict', page: 1, num: 10, time_range: 'month' });
+});
+
+test('robots.txt keeps crawlers off the API; opensearch.xml lets a browser add the site as a search engine', async t => {
+  const { base } = await serve(t);
+  const robots = await fetch(base + '/robots.txt');
+  assert.equal(robots.status, 200); assert.match(await robots.text(), /^Disallow: \/api\/$/m);
+  const os = await fetch(base + '/opensearch.xml', { headers: { 'x-forwarded-proto': 'https' } });
+  assert.equal(os.status, 200); assert.match(os.headers.get('content-type'), /opensearchdescription\+xml/);
+  assert.match(await os.text(), /template="https:\/\/127\.0\.0\.1:\d+\/\?q=\{searchTerms\}"/);
+  assert.match(await (await fetch(base + '/')).text(), /rel="search" type="application\/opensearchdescription\+xml"/);
+  const req = h => ({ headers: h, socket: {} });
+  assert.equal(siteOrigin(req({ host: 'serpvet.com', 'x-forwarded-proto': 'https' })), 'https://serpvet.com');
+  assert.equal(siteOrigin(req({ host: 'evil.example"><x' })), null, 'a strange Host header is refused');
+  assert.equal(siteOrigin(req({ host: 'anything' }), 'https://serpvet.com/path'), 'https://serpvet.com', 'APP_SITE_ORIGIN wins');
+  assert.equal(siteOrigin(req({}), 'javascript:alert(1)'), null);
+  assert.ok(!openSearchXml('https://a.example/"&').includes('"&'), 'the origin is escaped');
 });
 
 test('pure helpers', () => {

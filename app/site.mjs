@@ -78,3 +78,27 @@ export function siteView(r) {
   const status = results.length ? (r.status === 'partial' ? 'partial' : 'ok') : (r.status === 'failed' || r.status === 'no_engines' ? 'failed' : 'no_results');
   return { status, query: text(r.query, 300), page: Number.isInteger(r.page) ? r.page : 1, results, engines, fetched_at: typeof r.fetched_at === 'string' ? r.fetched_at.slice(0, 40) : null };
 }
+
+// Crawlers may index the pages, never the API. Browsers can add the site as a search engine (OpenSearch).
+export const ROBOTS_TXT = 'User-agent: *\nDisallow: /api/\nAllow: /\n';
+// The site's own address for the OpenSearch template: APP_SITE_ORIGIN when set, otherwise the request's Host header
+// (letters, digits, dots, dashes and an optional port only) with the scheme a proxy in front reports. null when neither is usable.
+export function siteOrigin(req, configured = null) {
+  if (configured) { try { const u = new URL(configured); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u.origin : null; } catch { return null; } }
+  const host = String(req.headers.host || '');
+  if (!/^[a-z0-9.-]{1,253}(:\d{1,5})?$/i.test(host)) return null;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || req.socket?.encrypted ? 'https' : 'http';
+  return `${proto}://${host.toLowerCase()}`;
+}
+const xml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export function openSearchXml(origin) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+  <ShortName>SerpVet</ShortName>
+  <Description>Search the open web with no tracking.</Description>
+  <InputEncoding>UTF-8</InputEncoding>
+  <Image width="16" height="16" type="image/svg+xml">${xml(origin)}/favicon.svg</Image>
+  <Url type="text/html" method="get" template="${xml(origin)}/?q={searchTerms}"/>
+</OpenSearchDescription>
+`;
+}
