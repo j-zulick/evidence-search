@@ -28,6 +28,10 @@ assistants call tools.
   against the page it points to: is the sentence it supports on that page? Answers and checks are saved, and a tracked
   set shows which engines cite or name a site over time. ChatGPT, Perplexity and Gemini go through OpenRouter (your
   key, a $2/day cap in code); Gemini searches with Exa, never Google grounding.
+- **Public search page (optional):** `APP_MODE=public` serves one search box for anyone, with no sign-in. It searches
+  the open engines and YaCy only, tags each result with the engines that found it and the device it was captured as,
+  and has rate limits, daily limits and a short cache. The gateway refuses the visitor client every route to Google,
+  the answer engines and paid models ([docs/DEPLOY.md](docs/DEPLOY.md#public-site-app_modepublic)).
 - **Research with proof:** ask a question; every claim quotes a saved, SHA-256-hashed WARC copy of its source, and
   `verify` re-checks the quote against the saved and live page, even weeks later.
 - **For other projects:** one token per project, nine tools over MCP or HTTP, and a Tavily-compatible `/search`
