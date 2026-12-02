@@ -57,6 +57,23 @@ else if (distinct.length > 1) bad(`version fields disagree: ${fields.map(x => `$
 const version = next || distinct[0];
 if (next && distinct.length === 1 && distinct[0] !== next) bad(`--next ${next} but the files say ${distinct[0]}; bump every field first`);
 
+// 1b. Every SerpVet image a Komodo stack deploys is pinned to the version itself, so no service (for example a
+// profile-gated one) is left on an older image that lacks the release's code.
+try {
+  const dir = join(root, 'deploy', 'komodo');
+  const stacks = existsSync(dir) ? readdirSync(dir).filter(n => /\.ya?ml$/.test(n)) : [];
+  const stale = [];
+  let pinned = 0;
+  for (const n of stacks) {
+    for (const m of readFileSync(join(dir, n), 'utf8').matchAll(/^\s*image:\s*\S*\/(serpvet-[a-z0-9-]+):([^\s"'#]+)/gm)) {
+      pinned += 1;
+      if (version && m[2] !== version) stale.push(`${n} ${m[1]}:${m[2]}`);
+    }
+  }
+  if (stale.length) bad(`stack images not on ${version}: ${stale.join(', ')}`);
+  else if (pinned) ok(`stack images pinned to ${version} (${pinned} in deploy/komodo)`);
+} catch (e) { bad(`deploy/komodo: cannot read (${e.message})`); }
+
 // 2. CHANGELOG top entry is "## [X.Y.Z] - YYYY-MM-DD" and matches the version.
 try {
   const top = readFileSync(join(root, 'CHANGELOG.md'), 'utf8').split('\n').find(l => l.startsWith('## ') && !/^## \[Unreleased\]/i.test(l));
