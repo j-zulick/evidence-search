@@ -159,6 +159,12 @@ services:
       APP_SITE_CACHE_SECONDS: ${APP_SITE_CACHE_SECONDS:-600}   # identical searches answered from memory
     volumes:
       - ${SERPVET_APP_SECRETS_DIR:-/srv/serpvet/app}:/run/secrets:ro
+    healthcheck:   # the image's own check asks port 8792; the public site listens on 8793
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8793/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     ports: ["127.0.0.1:8793:8793"]
     mem_limit: 192m
     depends_on: [gateway]
