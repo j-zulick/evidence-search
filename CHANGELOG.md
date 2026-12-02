@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A failed `JOB=site` sent no alert and exited 0.** A check that ran but found a fault (a page down, a limit not
+  holding, a closed route answering) now posts a `failing` alert naming the parts that failed and exits 1, the same as a
+  job that could not run, so a scheduled check reports it.
+
 ## [0.25.0] - 2026-12-02
 
 Public site, part 2. Measured live on the pre-release, on the public hostname, before release: see
