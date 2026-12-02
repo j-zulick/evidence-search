@@ -154,6 +154,7 @@ for (const scheme of ['light', 'dark']) {
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(siteBase); await axeRun(page, scheme + ' (public home)');
+  check('site home: "What is SerpVet" links About and the repo ' + scheme, await page.locator('.what').isVisible() && (await page.locator('.what a[href="about"]').count()) === 1 && (await page.locator('.what a[href="https://github.com/j-zulick/serpvet"]').count()) === 1);
   await page.screenshot({ path: OUT + `/site-home-${scheme}.png` });
   check('site: focus reaches the search box first ' + scheme, await (async () => { await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); return (await page.evaluate(() => document.activeElement?.id)) === 'q'; })());
   await page.fill('#q', 'gooseneck kettle'); await page.keyboard.press('Enter');
@@ -196,7 +197,23 @@ for (const scheme of ['light', 'dark']) {
   const cols = await page.evaluate(() => [...document.querySelectorAll('#byengine .engine-col')].map(c => ({ name: c.querySelector('h2').textContent, ranks: [...c.querySelectorAll('.rank')].map(r => r.textContent), shared: c.querySelectorAll('li.shared').length })));
   check('site: engines side by side ' + scheme, cols.length === 2 && cols[0].name === 'Brave' && cols[0].ranks.length === 10 && cols[0].ranks[0] === '#1' && cols[1].name === 'YaCy (own index)' && cols[1].ranks.length === 5 && cols[1].shared === 5 && !(await page.locator('#results').isVisible()), JSON.stringify(cols.map(c => [c.name, c.ranks.length, c.shared])));
   await axeRun(page, scheme + ' (public results, engines side by side)');
+  // how this was found: every engine and rank, the index count, the capture conditions and the copy's age
   await page.click('#view-list');
+  await page.locator('#results .how summary').first().click();
+  const how = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#results .how')[0].querySelectorAll('dt')].map(dt => [dt.textContent, dt.nextElementSibling.textContent])));
+  check('site: "How this was found" explains the result ' + scheme, how['Found by'] === 'Brave (rank 1), YaCy (own index) (rank 2)' && /^2 \(engines that share/.test(how['Independent indexes']) && how['Captured as'].startsWith('Desktop, signed out') && how['Fetched'] === '2026-12-02 03:00:00 UTC' && how['This copy'] === 'fresh', JSON.stringify(how));
+  await axeRun(page, scheme + ' (public results, how this was found open)');
+  // shareable link: the current address, options included, copied to the clipboard
+  await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
+  await page.click('#copylink');
+  await page.waitForFunction(() => document.getElementById('copied').textContent !== '');
+  const copied = await page.evaluate(() => [document.getElementById('copied').textContent, window.__copied, location.href]);
+  check('site: "Copy link" copies the search address ' + scheme, copied[0] === 'Link copied' && copied[1] === copied[2] && copied[1].includes('time=week'), JSON.stringify(copied));
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); });
+  await page.click('#copylink');
+  await page.waitForFunction(() => !document.getElementById('linkbox').hidden);
+  const box = await page.evaluate(() => [document.getElementById('linkbox').value, location.href, document.activeElement?.id]);
+  check('site: without clipboard access the link is shown to copy ' + scheme, box[0] === box[1] && box[2] === 'linkbox', JSON.stringify(box));
   check('site: back to the list ' + scheme, await page.locator('#results').isVisible() && !(await page.locator('#byengine').isVisible()) && !(await page.evaluate(() => location.search.includes('view='))));
   await page.screenshot({ path: OUT + `/site-results-${scheme}.png` });
   for (const p of ['about', 'privacy', 'terms']) { await page.goto(siteBase + p); await axeRun(page, `${scheme} (public ${p})`); }
