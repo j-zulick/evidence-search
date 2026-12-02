@@ -40,6 +40,11 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
                   real page; reports per engine status, citations, verdicts, cost and the day's spend against the $2 cap.
                   TARGET_DOMAIN and LOCATION are optional. JOB=import with IMP_SURFACE=ai_mode imports AI Mode pages.
 
+    JOB=site      the public site (APP_MODE=public) as a visitor sees it, measured from the server: the pages, one search for
+                  QUERY (twice: the second should come from the cache), the app routes a visitor must not reach (404), and,
+                  with the visitor client's own token (VISITOR_TOKEN_FILE), the gateway refusing every route to Google and
+                  the answer engines. SITE_URL defaults to http://app-public:8793. No Google call is made.
+
 QFILE may be relative to the repository root (docs/examples/...), so it works whatever REF is.
 
 Alerts: when ALERT_WEBHOOK is set (for example an n8n webhook), a JSON summary is POSTed to it when drift finds a change,
@@ -582,8 +587,64 @@ def job_answers(j):
     return out
 
 
+REFUSED = ("open_engines_only", "http_403")
+
+
+def job_site(j):
+    base, q = env("SITE_URL", "http://app-public:8793").rstrip("/"), env("QUERY", "python 3.14 free threading")
+
+    def get(path):
+        req = urllib.request.Request(base + path, headers={"x-requested-with": "serpvet"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                body = r.read()
+                return r.status, (json.loads(body) if "json" in (r.headers.get("content-type") or "") else None)
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, json.loads(e.read() or b"null")
+            except ValueError:
+                return e.code, None
+        except Exception as e:  # unreachable site: a result, not a crash
+            return 0, {"status": "transport_error", "detail": type(e).__name__}
+
+    pages = {p: get(p)[0] for p in ("/", "/about", "/privacy", "/terms")}
+    hc, health = get("/healthz")
+    path = "/api/search?" + urllib.parse.urlencode({"q": q})
+    c1, s1 = get(path)
+    c2, s2 = get(path)
+    s1 = s1 or {}
+    results = s1.get("results") or []
+    search = {"http": c1, "status": s1.get("status"), "results": len(results), "engines": s1.get("engines"),
+              "tags_sample": [{"engines": r.get("engines"), "device": r.get("device")} for r in results[:3]],
+              "repeat_http": c2, "repeat_cached": (s2 or {}).get("cached")}
+    blocked = {p: get(p)[0] for p in ("/api/grid?" + urllib.parse.urlencode({"q": q}), "/api/audits?" + urllib.parse.urlencode({"query": q}),
+                                      "/api/audits/status", "/api/jobs/rj_" + "0" * 24 + "/report")}
+    gateway = None
+    tf = env("VISITOR_TOKEN_FILE", "/appsecrets/app-public.token")
+    if os.path.exists(tf):
+        with open(tf) as f:
+            v = Job(j.name, j.gw, f.read().strip(), j.out, tf)
+        tries = {"serp answers": ("serp", {"query": q, "action": "answers"}),
+                 "serp answers (AI Mode)": ("serp", {"query": q, "action": "answers", "answer_engines": ["google_ai_mode"]}),
+                 "search sources both": ("search", {"query": q, "sources": "both"}),
+                 "search engines free": ("search", {"query": q, "engines": "free"}),
+                 "search engines google": ("search", {"query": q, "engines": ["google"]}),
+                 "google_search": ("google_search", {"query": q}),
+                 "research": ("research", {"question": q, "wait_seconds": 1})}
+        refusals = {k: v.call(t, a).get("status") for k, (t, a) in tries.items()}
+        allowed = v.call("search", {"query": q, "sources": "open"})
+        gateway = {"refusals": refusals, "all_refused": all(x in REFUSED for x in refusals.values()),
+                   "open_search": {"status": allowed.get("status"), "results": len(allowed.get("results") or [])}}
+    ok = (all(c == 200 for c in pages.values()) and hc == 200 and (health or {}).get("mode") == "public" and c1 == 200
+          and all(c == 404 for c in blocked.values()) and (gateway is None or gateway["all_refused"]))
+    out = {"status": "ok" if ok else "failed", "site": base, "pages": pages, "health": health, "search": search,
+           "blocked_routes": blocked, "gateway_as_visitor": gateway if gateway else "skipped: no VISITOR_TOKEN_FILE"}
+    j.save("site.json", out)
+    return out
+
+
 JOBS = {"answers": job_answers, "check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
-        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy, "planner": job_planner}
+        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy, "planner": job_planner, "site": job_site}
 
 
 def main():

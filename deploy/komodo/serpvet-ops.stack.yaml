@@ -8,6 +8,8 @@
 #   QUESTION= / QUERY= / FAIL_URL= / ...        that job's inputs (see bench/ops_jobs.py)
 #   SERPVET_SECRETS_DIR=/srv/serpvet/secrets    the gateway's secrets directory (make-bench-client writes here)
 #   SERPVET_BENCH_OUT_DIR=/srv/serpvet/bench-out  results: <job>-<UTC time>/ per run
+#   SERPVET_APP_SECRETS_DIR=/srv/serpvet/app    the web apps' tokens (make-public-client writes app-public.token here)
+#   PUBLIC_CLIENT=create                        once, to create the public site's visitor client (see make-public-client)
 #   LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY   only for JOB=lfpush (the keys as Komodo secret variables)
 #   ALERT_WEBHOOK=                              drift/engines findings and any job error are POSTed here (e.g. an n8n webhook)
 # Deploy runs the job; Komodo's container log shows its summary (never the token).
@@ -63,6 +65,53 @@ services:
         write(clients)
         print(f"{cid}: created; clients {len(json.load(open(cf)))}; tools {len(tools)}; backup {b}")
 
+  # Creates the public site's visitor client "public-site" when PUBLIC_CLIENT=create (otherwise does nothing): tools
+  # search and status only, per-day and per-minute limits, its SHA-256 added to clients.json (backed up first, replaced
+  # atomically) and a random token written only to SERPVET_APP_SECRETS_DIR/app-public.token (mode 600, owner 1000, the
+  # app's user). Never prints the token. Then list "public-site" in RESEARCH_OPEN_ONLY_CLIENTS on the serpvet stack and
+  # redeploy it (the gateway reads clients.json at start).
+  make-public-client:
+    image: python:3.12-alpine
+    network_mode: none
+    restart: "no"
+    volumes:
+      - ${SERPVET_SECRETS_DIR:-/srv/serpvet/secrets}:/secrets
+      - ${SERPVET_APP_SECRETS_DIR:-/srv/serpvet/app}:/appsecrets
+    environment:
+      PUBLIC_CLIENT: ${PUBLIC_CLIENT:-}
+      CLIENT_ID: public-site
+      CLIENT_TOOLS: search,status
+      PER_DAY: ${PUBLIC_CLIENT_PER_DAY:-5000}
+      PER_MINUTE: ${PUBLIC_CLIENT_PER_MINUTE:-60}
+    command:
+      - python
+      - -c
+      - |
+        import hashlib, json, os, secrets, shutil, sys, time
+        if os.environ.get("PUBLIC_CLIENT") != "create":
+            print("make-public-client: PUBLIC_CLIENT is not 'create'; nothing to do"); sys.exit(0)
+        cf = "/secrets/clients.json"; tf = "/appsecrets/app-public.token"; cid = os.environ["CLIENT_ID"]
+        clients = json.load(open(cf))
+        assert isinstance(clients, list), "clients.json is not a list"
+        if any(c.get("id") == cid for c in clients):
+            print(f"{cid}: already exists ({len(clients)} clients); token file {'present' if os.path.exists(tf) else 'MISSING'}; nothing changed")
+            sys.exit(0 if os.path.exists(tf) else 1)
+        if os.path.exists(tf):
+            print(f"{tf} exists without a client entry; stopping so nothing is overwritten"); sys.exit(1)
+        st = os.stat(cf)
+        b = f"{cf}.bak-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+        shutil.copy2(cf, b); os.chown(b, st.st_uid, st.st_gid)
+        token = secrets.token_hex(32)
+        fd = os.open(tf, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.write(fd, token.encode()); os.close(fd); os.chown(tf, 1000, 1000)
+        clients.append({"id": cid, "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "tools": os.environ["CLIENT_TOOLS"].split(","),
+                        "limits": {"per_day": int(os.environ["PER_DAY"]), "per_minute": int(os.environ["PER_MINUTE"])}})
+        tmp = cf + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(clients, f, indent=1)
+        os.chmod(tmp, st.st_mode & 0o777); os.chown(tmp, st.st_uid, st.st_gid); os.replace(tmp, cf)
+        print(f"{cid}: created; clients {len(json.load(open(cf)))}; tools search,status; backup {os.path.basename(b)}; restart the gateway to apply")
+
   # Runs JOB once against the gateway on the serpvet stack's private network, with the serpvet-bench token mounted
   # read-only.
   bench:
@@ -71,8 +120,10 @@ services:
     networks: [serpvet]
     depends_on:
       make-bench-client: { condition: service_completed_successfully }
+      make-public-client: { condition: service_completed_successfully }
     volumes:
       - ${SERPVET_SECRETS_DIR:-/srv/serpvet/secrets}/serpvet-bench.token:/run/token:ro
+      - ${SERPVET_APP_SECRETS_DIR:-/srv/serpvet/app}:/appsecrets:ro   # JOB=site reads the visitor token (app-public.token)
       - ${SERPVET_BENCH_OUT_DIR:-/srv/serpvet/bench-out}:/out
     environment:
       JOB: ${JOB:-check}
@@ -101,6 +152,7 @@ services:
       IMP_SURFACE: ${IMP_SURFACE:-}
       ANSWER_ENGINES: ${ANSWER_ENGINES:-}
       TARGET_DOMAIN: ${TARGET_DOMAIN:-}
+      SITE_URL: ${SITE_URL:-}
       ENGINES: ${ENGINES:-}
       YACY_URL: ${YACY_URL:-}
       YACY_USER: ${YACY_USER:-}

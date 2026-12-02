@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Ops: the public site's visitor client and its live check.** The ops stack's `make-public-client` creates the
+  `public-site` client (`search` and `status` only, per-day and per-minute limits) and writes `app-public.token` for
+  the public app, only when `PUBLIC_CLIENT=create`, never printing the token. `JOB=site` measures the public site from
+  the server: its pages, a search (and the cached repeat), the app routes a visitor must not reach, and, with the
+  visitor's own token, the gateway refusing every route to Google and the answer engines.
 - **Open-only clients.** Client ids in `RESEARCH_OPEN_ONLY_CLIENTS` (a public site's visitors) may search the open
   engines and YaCy and nothing else, on every route and whatever their grants: no Google (including the engine
   router's browser fallback), no answer engines, grounded answers, research jobs or other paid calls, no reads or
@@ -17,6 +22,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **CI runs the ops job tests** (`bench/tests/test_ops_jobs.py`, new `test_site_job.py`), which no workflow ran before.
 - **Ops jobs.** `JOB=engines` records `location_shown` (the place Google says it used) for engines that report a page
   shape, so the location reading needs no extra capture.
 
