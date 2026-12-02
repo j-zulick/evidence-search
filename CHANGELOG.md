@@ -26,6 +26,13 @@ All notable changes to this project are documented here. The format follows
 - **Saved copy** on each public-site result: a plain link to the Internet Archive's copy of the page. SerpVet makes no
   call to the Archive.
 
+### Fixed
+
+- **The daily public-site check ignored its tuning settings.** `JOB=site` reads `SITE_PER_MINUTE`, `SITE_LIMIT_PAUSE`,
+  `SITE_TEST_IP`, `SITE_FRESH_QUERY` and `APP_URL`, but `deploy/komodo/serpvet-ops.stack.yaml` didn't pass them to the
+  job's container, so setting them in the stack's environment did nothing. They are now passed through (empty means
+  the job's default), and a test fails if the job reads a setting the stack file doesn't pass.
+
 ## [0.26.0] - 2026-12-02
 
 Public site, part 3. Measured live on the pre-releases, on the public hostname, before release: see
