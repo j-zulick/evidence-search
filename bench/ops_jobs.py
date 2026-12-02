@@ -43,7 +43,9 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
     JOB=site      the public site (APP_MODE=public) as a visitor sees it, measured from the server: the pages, one search for
                   QUERY (twice: the second should come from the cache), the app routes a visitor must not reach (404), and,
                   with the visitor client's own token (VISITOR_TOKEN_FILE), the gateway refusing every route to Google and
-                  the answer engines. SITE_URL defaults to http://app-public:8793. No Google call is made.
+                  the answer engines. SITE_URL defaults to http://app-public:8793. On any other address (the public hostname behind
+                  nginx, which sets X-Real-IP itself) the limit checks wait SITE_LIMIT_PAUSE seconds (default 61) for a fresh
+                  minute, and a 429 that is not the app's own JSON is reported as refused_by=proxy. No Google call is made.
 
 QFILE may be relative to the repository root (docs/examples/...), so it works whatever REF is.
 
@@ -626,7 +628,14 @@ def job_site(j):
 
     # Limits, as one test visitor: a cached repeat costs no daily search, a fresh search costs one, and the per-minute
     # limit refuses the request after the allowance with 429 and Retry-After. Only one fresh search reaches the engines.
-    n = 0
+    # Behind a reverse proxy (the public hostname) the proxy sets X-Real-IP itself, so the test visitor is this host's own
+    # address and the requests above already count in the app's 60-second window. Start the limits on a fresh window.
+    host = urllib.parse.urlsplit(base).hostname or ""
+    internal = host in ("app-public", "localhost") or host.startswith("127.")
+    pause = int(env("SITE_LIMIT_PAUSE", "0" if internal else "61"))
+    if pause > 0:
+        time.sleep(pause)
+    n, refused_by = 0, None
     def tget(p):
         nonlocal n
         n += 1
@@ -641,18 +650,21 @@ def job_site(j):
     used = lambda u: ((u or {}).get("used") or {}).get("search")
     per_minute, burst_at, retry_after = int(env("SITE_PER_MINUTE", "30")), None, None
     while n <= per_minute + 2:
-        c, _, ra = tget("/api/usage")
+        c, body, ra = tget("/api/usage")
         if c == 429:
+            # the app answers JSON {"status":"rate_limited"}; anything else came from a proxy in front of it
             burst_at, retry_after = n, ra
+            refused_by = "app" if (body or {}).get("status") == "rate_limited" else "proxy"
             break
     limits = {"daily_limit": ((u0 or {}).get("limits") or {}).get("search"), "used_before": used(u0),
               "cached_repeat": {"http": cc, "cached": (cs or {}).get("cached"), "used_after": used(u1)},
               "fresh_search": {"http": fc, "cached": (fs or {}).get("cached"), "status": (fs or {}).get("status"), "used_after": used(u2)},
-              "per_minute": per_minute, "refused_at_request": burst_at, "retry_after_s": retry_after}
+              "per_minute": per_minute, "refused_at_request": burst_at, "retry_after_s": retry_after,
+              "refused_by": refused_by, "fresh_window_pause_s": pause}
     limits_ok = (cc == 200 and limits["cached_repeat"]["cached"] is True and used(u1) == used(u0)
                  and fc == 200 and limits["fresh_search"]["cached"] is False and used(u2) == (used(u0) or 0) + 1
                  and isinstance(limits["daily_limit"], int) and limits["daily_limit"] > 0
-                 and burst_at == per_minute + 1 and bool(retry_after))
+                 and burst_at == per_minute + 1 and bool(retry_after) and refused_by == "app")
 
     # The signed-in app and the gateway behind it stay healthy next to the public site.
     ah, ahb, _ = get("/healthz", url=env("APP_URL", "http://app:8792").rstrip("/"))
