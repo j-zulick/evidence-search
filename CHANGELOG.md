@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Page guard answers from older PageVet versions** no longer fail every call: the gateway accepts `removed` as
+  counts per channel (summed) and `max_severity: null`. The evidence guide says to use PageVet 0.5.0 or later.
+
 ## [0.27.0] - 2026-12-02
 
 Public site, part 4. Measured first as 0.27.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.27.0.md)).
