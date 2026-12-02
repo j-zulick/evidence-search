@@ -35,6 +35,11 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
     JOB=engines   one search per engine in ENGINES (default bing,brave,yahoo,duckduckgo,google) for QUERY; alerts on an engine
                   that fails or returns nothing. Sends LOCATION (default "none": no location, not even Google's default).
 
+    JOB=answers   QUESTION asked of ANSWER_ENGINES (default chatgpt,perplexity,gemini; add google_ai_mode for Google AI Mode
+                  from the server, inside the hourly Google cap) through serp action=answers, every citation checked against the
+                  real page; reports per engine status, citations, verdicts, cost and the day's spend against the $2 cap.
+                  TARGET_DOMAIN and LOCATION are optional. JOB=import with IMP_SURFACE=ai_mode imports AI Mode pages.
+
 QFILE may be relative to the repository root (docs/examples/...), so it works whatever REF is.
 
 Alerts: when ALERT_WEBHOOK is set (for example an n8n webhook), a JSON summary is POSTed to it when drift finds a change,
@@ -216,7 +221,14 @@ def job_import(j):
                 "capture_method": env("IMP_METHOD", "other"), "html_gz_b64": b.strip()}
         if env("IMP_ACCOUNT"):
             args["account"] = env("IMP_ACCOUNT")
-        r = j.call("serp", args)
+        if env("IMP_SURFACE") == "ai_mode":
+            args["surface"] = "ai_mode"
+        r = j.call("serp", args, timeout=300)
+        if args.get("surface") == "ai_mode":
+            rows.append({"query": q.strip(), "surface": "ai_mode", "status": r.get("status"), "reason": r.get("reason"), "answer_id": r.get("answer_id"),
+                         "answer_chars": len(r.get("answer") or ""), "citations": len(r.get("citations") or []), "citation_check": r.get("citation_check"),
+                         "verdicts": [((c.get("check") or {}).get("verdict")) for c in (r.get("citations") or [])]})
+            continue
         rows.append({"query": q.strip(), "status": r.get("status"), "reason": r.get("reason"), "search_id": r.get("search_id"), "label": r.get("label"),
                      "results": len(r.get("results") or []), "seen": (r.get("page") or {}).get("session_seen_on_page"), "ai_overview": r.get("ai_overview")})
     j.save("import.json", rows)
@@ -545,7 +557,30 @@ def job_planner(j):
     return out
 
 
-JOBS = {"check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
+def job_answers(j):
+    """QUESTION asked of ANSWER_ENGINES through serp action=answers; per engine: status, answer length, citations, the
+    citation-check verdicts, cost and the day's spend against the cap. Never prints the answers in full."""
+    q = env("QUESTION", "is free-threaded python officially supported in 3.14")
+    engines = [e.strip() for e in env("ANSWER_ENGINES", "chatgpt,perplexity,gemini").split(",") if e.strip()]
+    args = {"action": "answers", "query": q, "answer_engines": engines}
+    if env("TARGET_DOMAIN"):
+        args["target_domain"] = env("TARGET_DOMAIN")
+    if env("LOCATION"):
+        args["location"] = env("LOCATION")
+    t0 = time.time()
+    r = j.call("serp", args, timeout=600)
+    rows = []
+    for a in r.get("answers") or []:
+        rows.append({"engine": a.get("engine"), "status": a.get("status"), "reason": a.get("reason"), "http_status": a.get("http_status"), "model_used": a.get("model_used"),
+                     "answer_chars": len(a.get("answer") or ""), "citations": len(a.get("citations") or []), "citation_check": a.get("citation_check"),
+                     "verdicts": [((c.get("check") or {}).get("verdict")) for c in (a.get("citations") or [])], "cost_usd": a.get("cost_usd"),
+                     "cost_reported": a.get("cost_reported"), "location_shown": a.get("location_shown"), "visibility": a.get("visibility")})
+    out = {"status": r.get("status"), "question": q, "seconds": round(time.time() - t0, 1), "engines": rows, "summary": r.get("summary"), "budget": r.get("budget")}
+    j.save("answers.json", {"result": r, "summary": out})
+    return out
+
+
+JOBS = {"answers": job_answers, "check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
         "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy, "planner": job_planner}
 
 

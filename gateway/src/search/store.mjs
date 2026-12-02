@@ -49,6 +49,11 @@ export class SerpStore {
       CREATE TABLE IF NOT EXISTS keyword_lists (client TEXT NOT NULL, name TEXT NOT NULL, imported_at TEXT NOT NULL, rows TEXT NOT NULL, PRIMARY KEY (client, name));
       CREATE TABLE IF NOT EXISTS geo_runs (
         client TEXT NOT NULL, set_name TEXT NOT NULL, run_at TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY (client, set_name, run_at));
+      CREATE TABLE IF NOT EXISTS answers (
+        id INTEGER PRIMARY KEY, client TEXT NOT NULL, query TEXT NOT NULL, query_norm TEXT NOT NULL, engine TEXT NOT NULL, model TEXT,
+        device TEXT NOT NULL, location TEXT, language TEXT NOT NULL, session TEXT NOT NULL, captured_at TEXT NOT NULL, source TEXT NOT NULL,
+        status TEXT NOT NULL, answer TEXT, answer_sha256 TEXT, citations TEXT NOT NULL, checks TEXT, summary TEXT, cost_usd REAL);
+      CREATE INDEX IF NOT EXISTS answers_key ON answers (client, query_norm, engine, captured_at);
       CREATE TABLE IF NOT EXISTS domain_signals (domain TEXT PRIMARY KEY, tracker_hosts TEXT NOT NULL, tracker_count INTEGER NOT NULL, checked_at TEXT NOT NULL);
     `);
     this.db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)').run('schema_version', String(SCHEMA_VERSION));
@@ -56,7 +61,7 @@ export class SerpStore {
   close() { this.db.close(); }
   status() {
     const n = t => this.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
-    return { enabled: true, schema_version: SCHEMA_VERSION, searches: n('searches'), results: n('results'), geo_runs: n('geo_runs'), ai_overviews: n('ai_overviews'), ai_overview_evaluations: n('ai_overview_evaluations') };
+    return { enabled: true, schema_version: SCHEMA_VERSION, searches: n('searches'), results: n('results'), geo_runs: n('geo_runs'), ai_overviews: n('ai_overviews'), ai_overview_evaluations: n('ai_overview_evaluations'), answers: n('answers') };
   }
 
   // Save one registry search answer (SearchRegistry.search). Returns the new search id.
@@ -180,6 +185,30 @@ export class SerpStore {
       WHERE ${where.join(' AND ')} ORDER BY o.captured_at DESC, e.id DESC LIMIT ?`).all(...args)
       .map(r => ({ id: r.id, overview_id: r.overview_id, query: r.query, captured_at: r.captured_at, provider: r.provider, device: r.device, session: r.session,
         evaluated_at: r.evaluated_at, method: r.method, claims: parse(r.claims), summary: parse(r.summary) }));
+  }
+  // Answer-engine answers (ChatGPT, Perplexity, Gemini, Google AI Mode): the answer, its citations and their checks.
+  saveAnswer(client, a) {
+    if (!CLIENT.test(client)) throw bad('invalid_client');
+    const device = a.device || 'desktop', session = a.session || 'signed_out';
+    if (!DEVICES.includes(device) || !SESSIONS.includes(session) || !a.query || !/^[a-z_]{2,30}$/.test(a.engine || '')) throw bad('invalid_arguments');
+    const answer = a.answer ? String(a.answer).slice(0, 20000) : null;
+    const cites = (a.citations || []).slice(0, 50).map((c, i) => ({ index: i, url: String(c.url), title: c.title ?? null, inline: c.inline ?? null, claims: (c.claims || []).slice(0, 5) }));
+    const { lastInsertRowid } = this.db.prepare(`INSERT INTO answers (client, query, query_norm, engine, model, device, location, language, session, captured_at, source, status, answer, answer_sha256, citations, checks, summary, cost_usd)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(client, String(a.query).slice(0, 300), normQuery(a.query), a.engine, a.model ?? null, device, a.location ?? null,
+      a.language || 'en', session, a.captured_at || this.now().toISOString(), String(a.source || 'live').slice(0, 40), String(a.status || 'ok').slice(0, 40), answer,
+      answer ? createHash('sha256').update(answer).digest('hex') : null, JSON.stringify(cites), a.checks ? JSON.stringify(a.checks) : null, a.summary ? JSON.stringify(a.summary) : null,
+      Number.isFinite(a.cost_usd) ? a.cost_usd : null);
+    return Number(lastInsertRowid);
+  }
+  answers(client, { query = null, engine = null, limit = 20 } = {}) {
+    if (!CLIENT.test(client)) throw bad('invalid_client');
+    const where = ['client = ?'], args = [client];
+    if (query) { where.push('query_norm = ?'); args.push(normQuery(query)); }
+    if (engine) { where.push('engine = ?'); args.push(engine); }
+    args.push(Math.min(200, limit));
+    return this.db.prepare(`SELECT * FROM answers WHERE ${where.join(' AND ')} ORDER BY captured_at DESC, id DESC LIMIT ?`).all(...args).map(r => ({ id: r.id, query: r.query, engine: r.engine, model: r.model,
+      device: r.device, location: r.location, language: r.language, session: r.session, captured_at: r.captured_at, source: r.source, status: r.status, answer: r.answer, answer_sha256: r.answer_sha256,
+      citations: parse(r.citations) || [], checks: parse(r.checks), summary: parse(r.summary), cost_usd: r.cost_usd }));
   }
   // What an evaluator may see: AI Overview captures, read-only. It cannot change what it grades.
   readOnlyCaptures(client) { return Object.freeze({ get: id => this.aiOverview(client, id) }); }

@@ -1,0 +1,138 @@
+// Answer engines through OpenRouter: ChatGPT (OpenAI's own web search), Perplexity (search is built into its models)
+// and Gemini (Exa web search through OpenRouter, see below). One question in, the answer and its cited links out.
+//
+// Spend: a hard daily cap in US dollars, kept across restarts (RESEARCH_ANSWER_ENGINES_DAILY_USD, default 2, and it can
+// only be lowered: 2 is the ceiling in code). Before each call a reserve (RESEARCH_ANSWER_ENGINES_RESERVE_USD, default
+// 0.05) must fit under the cap; afterwards the call is charged what OpenRouter reports in usage.cost, or the whole
+// reserve when it reports nothing. A daily call limit (default 60) keeps volume low on top of that.
+//
+// Gemini: OpenRouter's native search for Google models is Google Search grounding, and the Gemini API terms for grounded
+// results forbid storing, crawling or analysing them (docs/SEARCH.md#google-grounded-answers). So Gemini runs here with
+// OpenRouter's Exa engine, whose results SerpVet may check and keep; the Google-grounded route stays display-only in the
+// grounded_answer tool. RESEARCH_ANSWER_GEMINI_SEARCH can't be set to native.
+import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { llmExtras } from '../llm-extras.mjs';
+
+export const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
+export const DAILY_USD_CEILING = 2;
+export const ENGINES = Object.freeze({
+  chatgpt: { label: 'ChatGPT', model_env: 'RESEARCH_ANSWER_MODEL_CHATGPT', model: 'openai/gpt-5-mini', search: 'native' },
+  perplexity: { label: 'Perplexity', model_env: 'RESEARCH_ANSWER_MODEL_PERPLEXITY', model: 'perplexity/sonar', search: 'built_in' },
+  gemini: { label: 'Gemini', model_env: 'RESEARCH_ANSWER_MODEL_GEMINI', model: 'google/gemini-3.5-flash', search: 'exa' },
+});
+const MODEL_ID = /^[a-z0-9][a-z0-9._-]{0,60}\/[a-z0-9][a-z0-9._:-]{0,80}$/i;
+
+export function answerEnginePolicy(env = {}) {
+  if (!env.OPENROUTER_API_KEY || env.RESEARCH_ANSWER_ENGINES_ENABLED === 'false') return null;
+  const num = (v, d, min, max) => { const n = v === undefined || v === '' ? d : Number(v); if (!Number.isFinite(n) || n < min || n > max) throw Error('invalid_answer_engines_configuration'); return n; };
+  const engines = {};
+  for (const [name, e] of Object.entries(ENGINES)) {
+    const model = env[e.model_env] || e.model;
+    if (!MODEL_ID.test(model)) throw Error('invalid_answer_engines_configuration');
+    engines[name] = { ...e, model };
+  }
+  if (env.RESEARCH_ANSWER_GEMINI_SEARCH && env.RESEARCH_ANSWER_GEMINI_SEARCH !== 'exa') throw Error('invalid_answer_engines_configuration');
+  return {
+    key: env.OPENROUTER_API_KEY, engines,
+    dailyUsd: num(env.RESEARCH_ANSWER_ENGINES_DAILY_USD, DAILY_USD_CEILING, 0, DAILY_USD_CEILING),
+    reserveUsd: num(env.RESEARCH_ANSWER_ENGINES_RESERVE_USD, 0.05, 0.001, 1),
+    dailyCalls: num(env.RESEARCH_ANSWER_ENGINES_DAILY_CALLS, 60, 0, 500),
+    maxTokens: num(env.RESEARCH_ANSWER_ENGINES_MAX_TOKENS, 700, 100, 4000),
+    maxResults: num(env.RESEARCH_ANSWER_ENGINES_MAX_RESULTS, 5, 1, 10),
+    timeoutMs: num(env.RESEARCH_ANSWER_ENGINES_TIMEOUT_MS, 90000, 5000, 180000),
+    env,
+  };
+}
+
+const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : null;
+const SENT_END = /[.!?](?=\s|$)/g;
+
+// The sentence(s) of the answer that a citation span covers: the span widened to sentence boundaries. Markdown link
+// syntax and bracketed reference numbers are left out, so the claim reads as plain text.
+export function claimFor(text, start, end) {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || start >= text.length) return null;
+  let s = start; while (s > 0 && !/[.!?\n]/.test(text[s - 1])) s--;
+  SENT_END.lastIndex = Math.max(end - 1, s); const m = SENT_END.exec(text);
+  let e = m ? m.index + 1 : text.length; const nl = text.indexOf('\n', end); if (nl >= 0 && nl < e) e = nl;
+  const c = text.slice(s, e).replace(/\[([^\]]{0,200})\]\((https?:[^)]{0,2000})\)/g, '$1').replace(/\[\d{1,3}\]/g, '').replace(/[*_#>`]/g, '').replace(/\s+/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim();
+  return c.length >= 12 ? c.slice(0, 600) : null;
+}
+
+// Pure: one chat completion -> answer text and citations (OpenRouter url_citation annotations; Perplexity's top-level
+// citations list as a fallback, without spans).
+export function parseCompletion(body) {
+  const msg = body?.choices?.[0]?.message || {};
+  const answer = typeof msg.content === 'string' ? msg.content.slice(0, 40000) : Array.isArray(msg.content) ? msg.content.map(p => typeof p?.text === 'string' ? p.text : '').join('').slice(0, 40000) : '';
+  const seen = new Map(), citations = [];
+  const add = (url, extra) => {
+    let u; try { u = new URL(url); } catch { return; }
+    if (!['http:', 'https:'].includes(u.protocol)) return;
+    const k = u.href;
+    let c = seen.get(k);
+    if (!c) { c = { index: citations.length, url: k, title: null, excerpt: null, spans: [], claims: [] }; seen.set(k, c); citations.push(c); }
+    if (extra.title && !c.title) c.title = extra.title;
+    if (extra.excerpt && !c.excerpt) c.excerpt = extra.excerpt;
+    if (Number.isInteger(extra.start) && Number.isInteger(extra.end)) {
+      c.spans.push([extra.start, extra.end]);
+      const claim = claimFor(answer, extra.start, extra.end);
+      if (claim && !c.claims.includes(claim) && c.claims.length < 5) c.claims.push(claim);
+    }
+  };
+  for (const a of (Array.isArray(msg.annotations) ? msg.annotations : []).slice(0, 100)) {
+    if (a?.type !== 'url_citation') continue;
+    const u = a.url_citation || a;
+    add(u.url, { title: str(u.title, 300), excerpt: str(u.content, 2000), start: u.start_index, end: u.end_index });
+  }
+  if (!citations.length) for (const url of (Array.isArray(body?.citations) ? body.citations : []).slice(0, 50)) if (typeof url === 'string') add(url, {});
+  const cost = Number(body?.usage?.cost);
+  return { answer, citations: citations.slice(0, 50), model_used: str(body?.model, 120), cost_usd: Number.isFinite(cost) && cost >= 0 ? cost : null,
+    web_search_requests: Number.isInteger(body?.usage?.server_tool_use_details?.web_search_requests) ? body.usage.server_tool_use_details.web_search_requests : null };
+}
+
+export class OpenRouterAnswerEngines {
+  constructor({ policy, fetchImpl = fetch, now = () => Date.now(), stateFile = null }) {
+    this.policy = policy; this.fetch = fetchImpl; this.now = now; this.stateFile = stateFile;
+    this.day = null; this.spent = 0; this.calls = 0; this.counters = { ok: 0, failed: 0, refused_budget: 0 };
+    if (stateFile) { try { const s = JSON.parse(readFileSync(stateFile, 'utf8')); if (typeof s.day === 'string' && Number.isFinite(s.spent) && Number.isInteger(s.calls)) { this.day = s.day; this.spent = s.spent; this.calls = s.calls; } } catch {} }
+  }
+  get names() { return Object.keys(this.policy.engines); }
+  #roll() { const d = new Date(this.now()).toISOString().slice(0, 10); if (d !== this.day) { this.day = d; this.spent = 0; this.calls = 0; } }
+  #persist() {
+    if (!this.stateFile) return;
+    try { mkdirSync(dirname(this.stateFile), { recursive: true }); const tmp = this.stateFile + '.tmp'; writeFileSync(tmp, JSON.stringify({ day: this.day, spent: this.spent, calls: this.calls })); renameSync(tmp, this.stateFile); } catch {}
+  }
+  budget() { this.#roll(); return { spent_usd_today: Math.round(this.spent * 10000) / 10000, daily_usd_cap: this.policy.dailyUsd, calls_today: this.calls, daily_call_limit: this.policy.dailyCalls }; }
+  status() { return { enabled: true, engines: Object.fromEntries(Object.entries(this.policy.engines).map(([k, e]) => [k, { model: e.model, search: e.search }])), ...this.budget(), counters: { ...this.counters } }; }
+
+  async ask({ engine, question }, { signal } = {}) {
+    const e = this.policy.engines[engine];
+    if (!e) return { status: 'unknown_engine', error: true, engine };
+    this.#roll();
+    if (this.calls >= this.policy.dailyCalls || this.spent + this.policy.reserveUsd > this.policy.dailyUsd) { this.counters.refused_budget++; return { status: 'answer_budget_exhausted', error: true, engine, budget: this.budget() }; }
+    // the reserve is charged up front (and kept on failure), so concurrent calls can't overrun the cap
+    this.calls++; this.spent += this.policy.reserveUsd; this.#persist();
+    const extras = llmExtras(OPENROUTER_CHAT_URL, this.policy.env, e.model);
+    const body = { model: e.model, messages: [{ role: 'user', content: String(question).slice(0, 2000) }], max_tokens: this.policy.maxTokens, usage: { include: true },
+      ...(e.search === 'built_in' ? {} : { tools: [{ type: 'openrouter:web_search', parameters: { engine: e.search, max_results: this.policy.maxResults } }] }) };
+    let res;
+    try {
+      res = await this.fetch(OPENROUTER_CHAT_URL, { method: 'POST', redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(this.policy.timeoutMs), ...(signal ? [signal] : [])]),
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.policy.key, ...extras.headers }, body: JSON.stringify(body) });
+    } catch (err) { this.counters.failed++; return { status: err?.name === 'TimeoutError' ? 'answer_timeout' : signal?.aborted ? 'cancelled' : 'answer_unavailable', error: true, engine, budget: this.budget() }; }
+    if (!res.ok) { this.counters.failed++; try { await res.body?.cancel?.(); } catch {} return { status: res.status === 429 ? 'answer_rate_limited' : res.status === 402 ? 'answer_credits_exhausted' : 'answer_failed', error: true, engine, http_status: res.status, budget: this.budget() }; }
+    let j; try { j = await res.json(); } catch { this.counters.failed++; return { status: 'answer_failed', error: true, engine, reason: 'invalid_json', budget: this.budget() }; }
+    const p = parseCompletion(j);
+    // charge what OpenRouter reports; without a report the whole reserve stays charged
+    if (p.cost_usd != null) { this.spent += p.cost_usd - this.policy.reserveUsd; if (this.spent < 0) this.spent = 0; }
+    this.#persist();
+    this.counters[p.answer ? 'ok' : 'failed']++;
+    return { status: p.answer ? 'ok' : 'empty_answer', engine, label: e.label, model: e.model, model_used: p.model_used, search: e.search, answer: p.answer, citations: p.citations,
+      cost_usd: p.cost_usd, cost_reported: p.cost_usd != null, web_search_requests: p.web_search_requests, asked_at: new Date(this.now()).toISOString(), budget: this.budget() };
+  }
+}
+
+export function createAnswerEngines(env, opts = {}) {
+  const p = answerEnginePolicy(env);
+  return p ? new OpenRouterAnswerEngines({ policy: p, stateFile: env.RESEARCH_STATE_DIR ? join(env.RESEARCH_STATE_DIR, 'answers', 'openrouter-budget.json') : null, ...opts }) : null;
+}

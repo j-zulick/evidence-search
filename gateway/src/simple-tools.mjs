@@ -15,6 +15,7 @@ import { geoSetShape } from './geo-tracker.mjs';
 import { lensShape, rulesShape } from './search/refine.mjs';
 import { parseKeywords } from './serp/keywords.mjs';
 import { importSerp } from './serp-import.mjs';
+import { ANSWER_ENGINES, DEFAULT_ANSWER_ENGINES } from './answers/answers.mjs';
 
 const host = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
 const domain = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/i;
@@ -58,7 +59,7 @@ export function simpleSchemas(z) {
     status: z.object({}).strict(),
     serp: z.object({
       query: z.string().trim().min(1).max(300).describe('The query, exactly as a person would type it.'),
-      action: z.enum(['capture', 'compare', 'history', 'features', 'audit', 'audit_report', 'import']).default('capture').describe('import = save a results page captured elsewhere (the html, under one device and session); capture = search now under each condition, save and compare; compare = compare the latest saved searches; history = saved searches for this query; features = AI Overview, People Also Ask and other SERP blocks; audit = capture the AI Overview now (or take overview_id) and grade every claim against its cited pages and independent sources; audit_report = audit results over time.'),
+      action: z.enum(['capture', 'compare', 'history', 'features', 'audit', 'audit_report', 'import', 'answers']).default('capture').describe('answers = ask answer engines (Google AI Mode, ChatGPT, Perplexity, Gemini) the query and check every citation against the real page; import = save a results page or an AI Mode page captured elsewhere (the html, under one device and session); capture = search now under each condition, save and compare; compare = compare the latest saved searches; history = saved searches for this query; features = AI Overview, People Also Ask and other SERP blocks; audit = capture the AI Overview now (or take overview_id) and grade every claim against its cited pages and independent sources; audit_report = audit results over time.'),
       overview_id: z.number().int().positive().optional().describe('audit only: grade a saved AI Overview instead of capturing a new one.'),
       independent: z.boolean().default(true).describe('audit only: also search each claim without Google and the cited sites.'),
       format: z.enum(['markdown', 'json']).default('markdown').describe('audit_report only.'),
@@ -79,6 +80,9 @@ export function simpleSchemas(z) {
       captured_at: z.string().datetime().optional().describe('import only: when the page was captured (default: now).'),
       capture_method: z.enum(['browser_pane', 'devtools_save', 'other']).default('other').describe('import only: how the page was captured.'),
       account: z.enum(['dedicated_test']).optional().describe('import only, required for a signed-in page: the page was captured signed in with the dedicated test account.'),
+      surface: z.enum(['results', 'ai_mode']).default('results').describe('import only: results = a results page; ai_mode = a Google AI Mode page (saved as an answer, its citations checked).'),
+      answer_engines: z.array(z.enum(ANSWER_ENGINES)).min(1).max(4).optional().describe('answers only: which engines (default chatgpt, perplexity, gemini). google_ai_mode searches Google AI Mode from the server under the first device and session and the location, inside the hourly Google cap.'),
+      check_citations: z.boolean().default(true).describe('answers and AI Mode import: read every cited page (up to 6 per engine) and check the claim it supports.'),
     }).strict(),
     export: z.object({
       job_id: z.string().regex(/^rj_[a-f0-9]{24}$/),
@@ -118,7 +122,7 @@ export const simpleDescriptions = {
   research: 'Answer a question with cited sources: searches, reads the best pages and returns findings where every claim quotes a saved page. Waits up to wait_seconds; if not finished, returns job_id - call research again with that job_id to collect the answer.',
   verify: 'Re-check one citation from a research answer: is the quote still in the saved copy and on the live page, and does it support the claim?',
   status: 'What is working right now: search engines, Google, reading and research, in one short summary.',
-  serp: 'Google results pages as data, by device (desktop, mobile, tablet) and session (signed out, signed in). capture searches now under every condition, saves each and returns them side by side; import saves a page captured elsewhere (a signed-in browser, DevTools device mode), checked against the session it claims; compare and history read saved searches; features returns the AI Overview, its cited sources, People Also Ask and other blocks; audit grades every AI Overview claim against the pages it cites and against independent sources found without Google.',
+  serp: 'Google results pages as data, by device (desktop, mobile, tablet) and session (signed out, signed in). capture searches now under every condition, saves each and returns them side by side; import saves a page captured elsewhere (a signed-in browser, DevTools device mode; surface ai_mode for a Google AI Mode page), checked against the session it claims; answers asks Google AI Mode, ChatGPT, Perplexity and Gemini and checks every citation against the real page; compare and history read saved searches; features returns the AI Overview, its cited sources, People Also Ask and other blocks; audit grades every AI Overview claim against the pages it cites and against independent sources found without Google.',
   export: 'Export a finished research answer as Markdown, JSON, Word or a signed evidence package that anyone can verify offline.',
   crawl: 'Crawl one public site and return page records, map its pages without reading them, or read its vehicle listings as normalised records.',
   track: 'Track search visibility over time: run a tracked set (target domain, competitors, queries, devices), report its trend, import a keyword list (TXT, CSV, TSV, Ahrefs or Semrush export) as its queries, or check whether a cited page changed since it was read.',
@@ -140,7 +144,7 @@ function keep(a) {   // post-filter: engines that ignore operators still honour 
 }
 const SAFE = { moderate: '1', strict: '2', off: '0' };
 
-export function createSimpleTools({ call, registry = null, store = () => null, audit = () => null, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, appUrl = null }) {
+export function createSimpleTools({ call, registry = null, store = () => null, audit = () => null, answers = null, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, appUrl = null }) {
   const withGrid = (r, a) => { const u = r && Array.isArray(r.conditions) && r.conditions.length >= 2 ? gridUrl(appUrl, a) : null; return u ? { ...r, grid_url: u } : r; };
   // Rebuild S1: engines / device / location / session switch search to the provider registry (one record per page).
   async function unified(id, a, signal) {
@@ -225,12 +229,19 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
       google: { providers, cached_queries: g.cache_entries ?? 0 },
       reading: { formats: s.page_formats, firecrawl: Boolean(s.firecrawl?.enabled), browser: Boolean(s.camoufox?.enabled) },
       research: { enabled: Boolean(s.research_jobs?.enabled), model: s.model_mode ?? s.model ?? null },
-      crawler: Boolean(s.crawler?.enabled) };
+      crawler: Boolean(s.crawler?.enabled),
+      answer_engines: s.answer_engines ? { engines: s.answer_engines.engines, ...(s.answer_engines.openrouter?.enabled ? { spent_usd_today: s.answer_engines.openrouter.spent_usd_today, daily_usd_cap: s.answer_engines.openrouter.daily_usd_cap } : {}) } : null };
   }
   // serp, export, crawl and track — one entry point each over the detailed tools and the SERP store.
   async function serp(id, a, signal) {
     if (a.action === 'features') return call(id, 'serp_features', { query: a.query, language: a.language, device: a.devices[0], samples: a.samples,
       ...(a.country ? { country: a.country } : {}), ...(a.target_domain ? { target_domain: a.target_domain } : {}) }, signal);
+    if (a.action === 'answers') {
+      if (!answers) return { status: 'answer_engines_disabled', error: true };
+      return answers.run(id, { query: a.query, engines: a.answer_engines || DEFAULT_ANSWER_ENGINES, device: a.devices[0], session: a.sessions[0], location: a.location ?? null,
+        language: a.language, check_citations: a.check_citations, target_domain: a.target_domain ?? null }, { signal });
+    }
+    if (a.action === 'import' && a.surface === 'ai_mode') return answers ? answers.importAiMode(id, a, { signal }) : { status: 'answer_engines_disabled', error: true };
     const st = store();
     if (!st) return { status: 'serp_store_disabled', error: true };
     if (a.action === 'audit' || a.action === 'audit_report') {

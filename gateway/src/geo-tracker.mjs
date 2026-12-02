@@ -6,6 +6,9 @@
 // key): AI Overview shown or not, whether the target and competitors are cited in it, featured snippet and People Also
 // Ask ownership. Runs are appended per client, so the report shows visibility, share of voice and AI Overview
 // citations over time.
+// With answer_engines set, each query is also asked of answer engines (Google AI Mode, ChatGPT, Perplexity, Gemini through
+// OpenRouter): whether the target and competitors are cited or named, which domains are cited, and how many citations
+// the cited pages actually support (answers/answers.mjs). Gemini there uses OpenRouter's Exa search, not Google grounding.
 // Gemini grounded results are never collected or analyzed here (the Gemini API terms forbid it; see docs/SEARCH.md#google-grounded-answers).
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,6 +35,10 @@ export const geoSetShape = z => z.object({
   devices: z.array(z.enum(['desktop', 'mobile', 'tablet'])).min(1).max(3).default(['desktop']),
   session: z.enum(['signed_out', 'signed_in', 'signed_in_unpersonalized']).default('signed_out'),
   location: z.string().trim().min(2).max(80).optional(),
+  // answer engines asked each query once (on the first device); brand names count as a mention of the target
+  answer_engines: z.array(z.enum(['google_ai_mode', 'chatgpt', 'perplexity', 'gemini'])).max(4).default([]),
+  check_citations: z.boolean().default(true),
+  brands: z.array(z.string().trim().min(3).max(60)).max(5).default([]),
 }).strict();
 
 const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
@@ -81,6 +88,36 @@ export function serpOf(r, set) {
     shopping_shown: Boolean(last.present.shopping || r.summary.feature_rates?.shopping > 0), raw_sha256: last.raw_sha256 };
 }
 
+// Pure: one answers() result -> what the tracker keeps per engine for a query (no answer text, just facts that trend).
+export function answersOf(r, set) {
+  const out = {};
+  for (const a of r?.answers || []) {
+    if (a.status !== 'ok') { out[a.engine] = { status: a.status }; continue; }
+    const v = a.visibility || {}, c = a.citation_check || null;
+    out[a.engine] = { status: 'ok', target_cited: Boolean(v.target?.cited), target_mentioned: Boolean(v.target?.mentioned),
+      competitors_cited: Object.fromEntries(set.competitors.map(d => [d, Boolean(v.competitors?.[d]?.cited)])),
+      cited_domains: (v.cited_domains || []).slice(0, 8), citations: (a.citations || []).length,
+      ...(c ? { checked: c.checked, supported: c.supported, partial: c.partial || 0, unsupported: c.unsupported, unreachable: (c.unreachable || 0) + (c.page_gone || 0) + (c.blocked || 0), citation_fidelity: c.citation_fidelity } : {}),
+      ...(a.answer_id ? { answer_id: a.answer_id } : {}) };
+  }
+  return out;
+}
+
+// Pure: answer-engine totals for one run, per engine.
+export function summarizeAnswers(queries, set) {
+  const engines = [...new Set(queries.flatMap(q => Object.keys(q.answers || {})))];
+  const rate = (a, b) => b ? round(a / b) : null;
+  return Object.fromEntries(engines.map(e => {
+    const ok = queries.map(q => q.answers?.[e]).filter(x => x?.status === 'ok');
+    const sup = ok.reduce((n, x) => n + (x.supported || 0), 0), judged = ok.reduce((n, x) => n + (x.supported || 0) + (x.partial || 0) + (x.unsupported || 0), 0);
+    return [e, { queries_answered: ok.length, queries_failed: queries.filter(q => q.answers?.[e] && q.answers[e].status !== 'ok').length,
+      target_cited_queries: ok.filter(x => x.target_cited).length, target_citation_share: rate(ok.filter(x => x.target_cited).length, ok.length),
+      target_mentioned_queries: ok.filter(x => x.target_mentioned).length, target_mention_share: rate(ok.filter(x => x.target_mentioned).length, ok.length),
+      competitors: Object.fromEntries(set.competitors.map(c => [c, { citation_share: rate(ok.filter(x => x.competitors_cited?.[c]).length, ok.length) }])),
+      citations: ok.reduce((n, x) => n + (x.citations || 0), 0), citations_supported: sup, citation_support_rate: rate(sup, judged) }];
+  }));
+}
+
 // Pure: AI Overview and SERP-feature totals for one run.
 export function summarizeSerp(queries, set) {
   const ok = queries.filter(q => q.serp?.status === 'ok');
@@ -122,7 +159,7 @@ export class GeoTracker {
     return this.store.geoRuns(clientID, name);
   }
 
-  async run(clientID, { set, name }, { search, read, features, signal } = {}) {
+  async run(clientID, { set, name }, { search, read, features, answers = null, signal } = {}) {
     let dir;
     if (!set) { dir = this.#dir(clientID, name); const f = join(dir, 'set.json'); if (!existsSync(f)) return { status: 'geo_set_not_found', error: true }; set = JSON.parse(readFileSync(f, 'utf8')); }
     else { dir = this.#dir(clientID, set.name); writeFileSync(join(dir, 'set.json'), JSON.stringify(set, null, 2)); }
@@ -143,7 +180,12 @@ export class GeoTracker {
         const engines = [...new Set(r?.results?.flatMap?.(x => x.engines || (x.engine ? [x.engine] : Object.keys(x.ranks || {}))) || [])];
         queries.push(ok ? { query: q.query, ...tag, status: 'ok', search_status: r.status, engines, ...scoreResults(r.results, set) } : { query: q.query, ...tag, status: r?.status || 'search_failed' });
       } catch (e) { queries.push({ query: q.query, ...tag, status: e?.code || 'search_failed' }); }
-      if (device !== devices[0]) continue;   // SERP features are looked up once per query (the API call is billed)
+      if (device !== devices[0]) continue;   // SERP features and answer engines are asked once per query (both are billed or capped)
+      if (set.answer_engines?.length && answers && !signal?.aborted) {
+        try { queries.at(-1).answers = answersOf(await answers({ query: q.query, engines: set.answer_engines, device, session, location, language: set.language || 'en',
+          check_citations: set.check_citations !== false, target_domain: set.target_domain, brands: set.brands || [], competitors: set.competitors }, signal), set); }
+        catch (e) { queries.at(-1).answers = Object.fromEntries(set.answer_engines.map(x => [x, { status: e?.code || 'answer_failed' }])); }
+      }
       if (set.serp_features && features && !signal?.aborted) {
         try { queries.at(-1).serp = serpOf(await features({ query: q.query, samples: set.serp_samples, target_domain: set.target_domain, language: set.language || 'en', ...(set.country ? { country: set.country } : {}) }, signal), set); }
         catch (e) { queries.at(-1).serp = { status: e?.code || 'serp_failed' }; }
@@ -160,6 +202,7 @@ export class GeoTracker {
     }
     const first = queries.filter(q => (q.device || 'desktop') === devices[0]);
     const summary = summarize(first, set); if (set.serp_features) summary.serp = summarizeSerp(first, set);
+    if (set.answer_engines?.length) summary.answers = summarizeAnswers(first, set);
     if (devices.length > 1) summary.by_device = Object.fromEntries(devices.map(d => [d, summarize(queries.filter(q => (q.device || 'desktop') === d), set)]));
     const record = { run_at: new Date(this.now()).toISOString(), set: set.name, target_domain: set.target_domain, ...(devices.length > 1 || devices[0] !== 'desktop' || session !== 'signed_out' || location ? { conditions: { devices, session, location } } : {}), summary, queries, pages };
     appendFileSync(join(dir, 'runs.jsonl'), JSON.stringify(record) + '\n');
@@ -187,10 +230,12 @@ export class GeoTracker {
     if (format === 'csv') {
       const serp = Boolean(set.serp_features);
       const dev = recent.some(r => r.queries.some(q => q.device));
-      const head = ['run_at', 'query', ...(dev ? ['device'] : []), 'target_rank', ...set.competitors.map(c => c + '_rank'), 'top_domains', ...(serp ? ['ai_overview_trigger_rate', 'ai_overview_segment', 'ai_overview_cited_domains', 'featured_snippet_owner', 'target_paa_answers', 'serp_features'] : [])];
+      const ae = [...new Set(recent.flatMap(r => r.queries.flatMap(q => Object.keys(q.answers || {}))))];
+      const head = ['run_at', 'query', ...(dev ? ['device'] : []), 'target_rank', ...set.competitors.map(c => c + '_rank'), 'top_domains', ...(serp ? ['ai_overview_trigger_rate', 'ai_overview_segment', 'ai_overview_cited_domains', 'featured_snippet_owner', 'target_paa_answers', 'serp_features'] : []), ...ae.flatMap(e => [e + '_status', e + '_target_cited', e + '_target_named', e + '_citations', e + '_supported'])];
       const esc = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
       const sv = q => !serp ? [] : q.serp?.status === 'ok' ? [q.serp.ai_overview_trigger_rate, q.serp.ai_overview_segment, q.serp.ai_overview_cited_domains.join(' '), q.serp.featured_snippet_owner, q.serp.target_paa_answers, q.serp.features.join(' ')] : [q.serp?.status ?? '', '', '', '', '', ''];
-      const rows = recent.flatMap(r => r.queries.map(q => [r.run_at, q.query, ...(dev ? [q.device || 'desktop'] : []), q.target?.rank, ...set.competitors.map(c => q.competitors?.[c]?.rank), (q.top_domains || []).join(' '), ...sv(q)].map(esc).join(',')));
+      const av = q => ae.flatMap(e => { const a = q.answers?.[e]; return !a ? ['', '', '', '', ''] : [a.status, a.status === 'ok' ? a.target_cited : '', a.status === 'ok' ? a.target_mentioned : '', a.citations ?? '', a.supported ?? '']; });
+      const rows = recent.flatMap(r => r.queries.map(q => [r.run_at, q.query, ...(dev ? [q.device || 'desktop'] : []), q.target?.rank, ...set.competitors.map(c => q.competitors?.[c]?.rank), (q.top_domains || []).join(' '), ...sv(q), ...av(q)].map(esc).join(',')));
       return { status: 'ok', format: 'csv', content: [head.join(','), ...rows].join('\n') + '\n', runs: recent.length };
     }
     const last = recent.at(-1);
@@ -218,6 +263,20 @@ export class GeoTracker {
         '', '| Query | Segment | AI Overview cites | Snippet | PAA answers owned | Features |', '|---|---|---|---|---|---|',
         ...last.queries.map(q => q.serp?.status !== 'ok' ? `| ${cell(q.query)} | ${q.serp?.status ?? '–'} | | | | |` :
           `| ${cell(q.query)} | ${SEG[q.serp.ai_overview_segment] || '–'}${q.serp.samples > 1 ? ` (${pct(q.serp.ai_overview_trigger_rate)} of ${q.serp.samples} looks)` : ''} | ${q.serp.ai_overview_cited_domains.slice(0, 4).join(', ') || '–'} | ${q.serp.featured_snippet_owner || '–'} | ${q.serp.target_paa_answers} | ${q.serp.features.join(', ') || 'organic only'} |`));
+    }
+    if (last.summary.answers && Object.keys(last.summary.answers).length) {
+      const sa = last.summary.answers, LABEL = { google_ai_mode: 'Google AI Mode', chatgpt: 'ChatGPT', perplexity: 'Perplexity', gemini: 'Gemini' };
+      const eng = Object.keys(sa);
+      lines.push('', '## Answer engines', '',
+        `Each query asked of ${eng.map(e => LABEL[e] || e).join(', ')}. Cited = ${set.target_domain} is one of the answer's links; named = the answer text names it${set.brands?.length ? ` (or ${set.brands.join(', ')})` : ''}. Supported = the cited page, read live, backs the sentence it is attached to.`, '',
+        `| Engine | Answered | ${set.target_domain} cited | Named |${set.competitors.map(c => ` ${c} cited |`).join('')} Citations | Supported by the page |`, `|---|---|---|---|${set.competitors.map(() => '---|').join('')}---|---|`,
+        ...eng.map(e => { const v = sa[e]; return `| ${LABEL[e] || e} | ${v.queries_answered} of ${v.queries_answered + v.queries_failed} | ${pct(v.target_citation_share)} | ${pct(v.target_mention_share)} |${set.competitors.map(c => ` ${pct(v.competitors[c]?.citation_share)} |`).join('')} ${v.citations} | ${pct(v.citation_support_rate)} |`; }));
+      const trend = recent.filter(r => r.summary.answers);
+      if (trend.length > 1) lines.push('', `| Run |${eng.map(e => ` ${LABEL[e] || e} cites target |`).join('')}`, `|---|${eng.map(() => '---|').join('')}`,
+        ...trend.map(r => `| ${r.run_at.slice(0, 16).replace('T', ' ')} |${eng.map(e => ` ${pct(r.summary.answers[e]?.target_citation_share)} |`).join('')}`));
+      lines.push('', `| Query |${eng.map(e => ` ${LABEL[e] || e} |`).join('')}`, `|---|${eng.map(() => '---|').join('')}`,
+        ...last.queries.filter(q => q.answers).map(q => `| ${cell(q.query)} |${eng.map(e => { const a = q.answers[e]; return ' ' + (!a ? '–' : a.status !== 'ok' ? a.status : `${a.target_cited ? 'cited' : a.target_mentioned ? 'named' : 'absent'}; ${a.citations} links${a.checked ? `, ${a.supported}/${(a.supported || 0) + (a.partial || 0) + (a.unsupported || 0)} supported` : ''}`) + ' |'; }).join('')}`),
+        '', '_ChatGPT, Perplexity and Gemini are asked through OpenRouter (Gemini with Exa web search, not Google grounding); their APIs have no device, location or signed-in state. Google AI Mode is captured in a browser under the set\'s first device, session and location. Answers vary between asks: compare several runs._');
     }
     // AI Overview audits (serp action audit) saved for the set's queries: latest per query, and how to open the full report.
     const audits = this.#audits(clientID, set);
