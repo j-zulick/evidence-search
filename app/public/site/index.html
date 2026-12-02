@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SerpVet search</title>
   <meta name="description" content="Search the open web with no tracking. Every result shows which engines found it and how it was captured.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SerpVet search">
+  <meta property="og:description" content="Search the open web with no tracking. Every result shows which engines found it and how it was captured.">
+  <link rel="search" type="application/opensearchdescription+xml" title="SerpVet" href="opensearch.xml">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
@@ -21,6 +25,21 @@
       <label class="sr" for="q">Search</label>
       <input id="q" name="q" type="search" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Search" required>
       <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </form>
+    <form id="options" class="options" aria-label="Search options" hidden>
+      <label>Time <select id="time" name="time">
+        <option value="">Any time</option><option value="day">Past day</option><option value="week">Past week</option>
+        <option value="month">Past month</option><option value="year">Past year</option>
+      </select></label>
+      <label>Language <select id="lang" name="lang">
+        <option value="en">English</option><option value="de">Deutsch</option><option value="es">Español</option>
+        <option value="fr">Français</option><option value="it">Italiano</option><option value="nl">Nederlands</option>
+        <option value="pl">Polski</option><option value="pt">Português</option><option value="sv">Svenska</option>
+        <option value="ja">日本語</option>
+      </select></label>
+      <label>Safe search <select id="safe" name="safe">
+        <option value="1">Moderate</option><option value="2">Strict</option><option value="0">Off</option>
+      </select></label>
     </form>
     <p class="lede">Independent engines and an open index. No account, no cookies, no ads. Each result shows the engines that found it and the device it was captured as.</p>
 

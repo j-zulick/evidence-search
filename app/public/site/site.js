@@ -1,7 +1,7 @@
 // SerpVet public search page. No framework, no cookies, no storage; everything rendered with textContent.
 (() => {
   const $ = id => document.getElementById(id);
-  const form = $('search'), input = $('q'), list = $('results'), status = $('status'), pager = $('pager'), engines = $('engines');
+  const form = $('search'), input = $('q'), options = $('options'), list = $('results'), status = $('status'), pager = $('pager'), engines = $('engines');
   const LABELS = { searxng: 'Open engines', yacy: 'YaCy (own index)' };
   const DEVICE = { desktop: 'Desktop', mobile: 'Mobile', tablet: 'Tablet' };
   let ctrl = null;
@@ -12,7 +12,17 @@
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
   const engineName = e => LABELS[e] || e.replace(/(^|[ _-])([a-z])/g, (_, s, c) => (s ? ' ' : '') + c.toUpperCase());
 
-  function pageLink(a, q, n) { const p = new URLSearchParams({ q }); if (n > 1) p.set('page', String(n)); a.href = '?' + p.toString(); }
+  // Search options (time, language, safe search) live in the address, so a link or a reload keeps them.
+  const OPTS = { time: ['', 'day', 'week', 'month', 'year'], lang: ['en', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'sv', 'ja'], safe: ['1', '2', '0'] };
+  const DEFAULT = { time: '', lang: 'en', safe: '1' };
+  const opts = p => Object.fromEntries(Object.keys(OPTS).map(k => [k, OPTS[k].includes(p.get(k) || '') ? (p.get(k) || '') : DEFAULT[k]]));
+  function query(q, o, n = 1) {
+    const p = new URLSearchParams({ q });
+    for (const k of Object.keys(OPTS)) if (o[k] !== DEFAULT[k]) p.set(k, o[k]);
+    if (n > 1) p.set('page', String(n));
+    return p;
+  }
+  function pageLink(a, q, n) { a.href = '?' + query(q, opts(params()), n).toString(); }
 
   function render(data, q, page) {
     list.replaceChildren();
@@ -42,14 +52,18 @@
     const p = params(), q = (p.get('q') || '').trim(), page = Math.min(10, Math.max(1, Number.parseInt(p.get('page') || '1', 10) || 1));
     document.body.classList.toggle('home', !q);
     document.title = q ? `${q} · SerpVet search` : 'SerpVet search';
+    const o = opts(p);
     input.value = q; list.replaceChildren(); pager.hidden = true; engines.hidden = true;
+    for (const k of Object.keys(OPTS)) $(k).value = o[k];
+    options.hidden = !q;
     if (!q) { say(''); return; }
     if (q.length < 2) { say('Type at least two characters.', 'warn'); return; }
     ctrl?.abort(); ctrl = new AbortController();
     say('Searching…');
     let res, data;
     try {
-      res = await fetch('api/search?' + new URLSearchParams({ q, page: String(page) }), { headers: { 'x-requested-with': 'serpvet' }, signal: ctrl.signal });
+      const api = query(q, o, page); if (!api.has('page')) api.set('page', '1');
+      res = await fetch('api/search?' + api, { headers: { 'x-requested-with': 'serpvet' }, signal: ctrl.signal });
       data = await res.json();
     } catch (e) { if (e.name !== 'AbortError') say('Search is unavailable right now. Try again in a moment.', 'bad'); return; }
     if (res.status === 429) { say(data.status === 'rate_limited' ? `Too many searches in a minute. Try again in ${data.retry_after_s || 60} seconds.` : 'Daily search limit reached for your connection. It resets at midnight UTC.', 'warn'); return; }
@@ -60,7 +74,12 @@
   form.addEventListener('submit', e => {
     e.preventDefault();
     const q = input.value.trim(); if (!q) return;
-    history.pushState(null, '', '?' + new URLSearchParams({ q }).toString());
+    history.pushState(null, '', '?' + query(q, opts(params())).toString());
+    run();
+  });
+  options.addEventListener('change', () => {
+    const q = (params().get('q') || '').trim(); if (!q) return;
+    history.pushState(null, '', '?' + query(q, { time: $('time').value, lang: $('lang').value, safe: $('safe').value }).toString());
     run();
   });
   pager.addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); run(); window.scrollTo(0, 0); });

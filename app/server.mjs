@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { gridArgs, gridView } from './grid.mjs';
-import { RateLimiter, ResponseCache, siteSearchArgs, siteView, cacheKey } from './site.mjs';
+import { RateLimiter, ResponseCache, siteSearchArgs, siteView, cacheKey, siteOrigin, openSearchXml, ROBOTS_TXT } from './site.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const JOB = /^rj_[a-f0-9]{24}$/;
@@ -200,6 +200,12 @@ export function createApp({ gateway, pollMs = 1500, pingMs = 10000, staticDir = 
   async function siteRequest(req, res, url, path) {
     if (req.method === 'GET' && files[path]) { const [b, t] = files[path]; res.writeHead(200, { 'content-type': t, 'cache-control': path.startsWith('/site.') || path.startsWith('/favicon') ? 'public, max-age=3600' : 'no-cache', ...SECURITY_HEADERS }); return res.end(b); }
     if (req.method === 'GET' && path === '/healthz') return send(res, 200, { status: 'alive', mode: 'public' });
+    if (req.method === 'GET' && path === '/robots.txt') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600', ...SECURITY_HEADERS }); return res.end(ROBOTS_TXT); }
+    if (req.method === 'GET' && path === '/opensearch.xml') {
+      const origin = siteOrigin(req, site.origin); if (!origin) return send(res, 404, { status: 'not_found' });
+      res.writeHead(200, { 'content-type': 'application/opensearchdescription+xml; charset=utf-8', 'cache-control': 'public, max-age=3600', ...SECURITY_HEADERS });
+      return res.end(openSearchXml(origin));
+    }
     if (!path.startsWith('/api/')) return send(res, 404, { status: 'not_found' });
     const wait = site.rate.take(limits.user(req));
     if (wait) return send(res, 429, { status: 'rate_limited', retry_after_s: wait }, { 'retry-after': String(wait) });
@@ -360,6 +366,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const publicSite = process.env.APP_MODE === 'public';   // the public site: one search box, open engines and YaCy only (site.mjs)
   if (process.env.APP_MODE && !['public', 'app'].includes(process.env.APP_MODE)) throw Error('invalid APP_MODE (app or public)');
   const limits = UserLimits.fromEnv(publicSite ? { ...process.env, APP_PUBLIC: 'true', APP_USER_HEADER: '', APP_DAILY_SEARCHES: process.env.APP_DAILY_SEARCHES || '200', APP_DAILY_JOBS: '0' } : process.env);
-  createApp({ gateway, limits, ...(publicSite ? { site: { rate: RateLimiter.fromEnv(), cache: ResponseCache.fromEnv() } } : {}) })
+  createApp({ gateway, limits, ...(publicSite ? { site: { rate: RateLimiter.fromEnv(), cache: ResponseCache.fromEnv(), origin: process.env.APP_SITE_ORIGIN || null } } : {}) })
     .listen(port, bind, () => process.stderr.write(`serpvet ${publicSite ? 'public site' : 'app'} on ${bind}:${port}; token not logged\n`));
 }
