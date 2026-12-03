@@ -746,7 +746,7 @@ def job_grounded(j):
     return {"question": q, "status": r.get("status"), "error": r.get("error"), "reason": r.get("reason"), "seconds": round(time.time() - t0, 1),
             "keys": keys, "answer_chars": n("answer"), "sources": n("sources"), "supports": n("supports"), "grounded": r.get("grounded"),
             "queries_used": r.get("queries_used"), "budget": r.get("budget"), "search_suggestions": bool(r.get("search_suggestions_html")),
-            "google_grounded": st.get("google_grounded")}
+            "google_grounded": st.get("google_grounded"), "pagevet": st.get("pagevet")}
 
 
 JOBS = {"answers": job_answers, "check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
