@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`JOB=gsc` on the ops stack:** the synthetic Search Console and Bing exports through `track`, checked against their
+  known totals; it fails when any check fails. The bench client gets `track`.
 - **Search Console exports through the gateway: `track action=search_console`.** The Performance report (two periods)
   split by funnel stage and by whether SerpVet saved an AI Overview for the query, as `scripts/gsc-report.mjs` did;
   and the Generative AI report (impressions in AI Overviews and AI Mode combined, by page, country, device or date),

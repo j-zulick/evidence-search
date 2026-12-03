@@ -99,7 +99,9 @@ How the pieces fit:
   and prints only its status and counts (set `BENCH_PAID_TOOLS=grounded_answer` on the ops stack once, so the bench
   client gets that paid tool; the gateway's daily grounding cap still applies). `JOB=aicited` writes the pages
   Google's AI Overview cites for each topic in `QUERIES` (one Google search a topic, no answer engine, no grounded
-  answer) as JSON files under `SERPVET_EXPORTS_DIR/EXPORT_NAME`, owned by `EXPORT_OWNER`, for another tool to read.
+  answer) as JSON files under `SERPVET_EXPORTS_DIR/EXPORT_NAME`, owned by `EXPORT_OWNER`, for another tool to read. `JOB=gsc` sends the synthetic
+  Search Console and Bing exports in `docs/examples/search-console-synthetic` through `track` and fails unless each
+  gives its known totals (no Google call, nothing stored; the bench client gets `track`).
 - **Scheduled checks with alerts.** A copy of the ops stack with a fixed Environment (`JOB=engines` daily,
   `JOB=drift` weekly) run by a scheduled Komodo Procedure. With `ALERT_WEBHOOK` set (an n8n webhook that emails you,
   for example), an engine that fails, a query whose results changed, or any job that stops with an error is POSTed

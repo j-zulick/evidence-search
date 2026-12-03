@@ -31,7 +31,7 @@ services:
       - ${SERPVET_SECRETS_DIR:-/srv/serpvet/secrets}:/secrets
     environment:
       CLIENT_ID: serpvet-bench
-      CLIENT_TOOLS: search,serp,read,research,export,verify,status,research_status,research_start,research_progress,research_report,research_export,crawl
+      CLIENT_TOOLS: search,serp,read,research,export,verify,status,research_status,research_start,research_progress,research_report,research_export,crawl,track
       BENCH_PAID_TOOLS: ${BENCH_PAID_TOOLS:-}   # e.g. grounded_answer for JOB=grounded; a paid tool, added only when set
     command:
       - python
