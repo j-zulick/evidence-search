@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Two ops jobs for live checks:** `JOB=guard` prints the page guard's status and the guard record of every page one
+  research job read (status, findings, input; never the page text); `JOB=grounded` makes one Google-grounded answer and
+  prints only its status, lengths and counts, never the answer, its sources or its Search Suggestions.
+
 ## [0.29.0-rc.1] - 2026-12-03
 
 First pre-release of 0.29.0, for live measurement: the PageVet page guard (required) and Google-grounded answers on the

@@ -701,8 +701,56 @@ def job_site(j):
     return out
 
 
+def job_guard(j):
+    """The page guard's status, then one research job (QUESTION, DEPTH default 1) and the guard records of the pages it
+    read: per source the guard status, findings and input, never the page text."""
+    st = j.call("status", {})
+    out = {"version": st.get("version"), "pagevet": st.get("pagevet"), "google_grounded": st.get("google_grounded"),
+           "answer_engines_budget": (st.get("answer_engines") or {}).get("budget")}
+    q, t0 = env("QUESTION", "is free-threaded python officially supported in 3.14"), time.time()
+    r = j.call("research", {"question": q, "depth": int(env("DEPTH", "1")), "wait_seconds": 240}, timeout=300)
+    jid = r.get("job_id")
+    while jid and not r.get("report_sha256") and r.get("status") not in ("completed", "failed", "cancelled", "error") \
+            and not r.get("error") and time.time() - t0 < 1200:
+        time.sleep(20)
+        r = j.call("research", {"question": q, "job_id": jid, "wait_seconds": 60})
+    js = j.call("export", {"job_id": jid, "format": "json"}) if jid else {}
+    j.save("research.json", r)
+    j.save("export-json.json", js)
+    rep = report_of(js) or {}
+    rows = [{"source_id": s.get("source_id") or s.get("id"), "url": s.get("url"), "guard": s.get("guard")} for s in rep.get("sources") or []]
+    failures = [f for f in (rep.get("failures") or r.get("failures") or []) if isinstance(f, dict) and str(f.get("status", f.get("failure", ""))).startswith("guard_")]
+    counts = {}
+    for row in rows:
+        k = (row["guard"] or {}).get("status", "none")
+        counts[k] = counts.get(k, 0) + 1
+    out.update({"question": q, "job_id": jid, "job_status": r.get("status"), "stop_reason": rep.get("stop_reason"), "wall_s": round(time.time() - t0, 1),
+                "sources": len(rows), "guard_counts": counts, "guarded_sources": rows[:12], "guard_failures": failures[:12],
+                "report_sha256": r.get("report_sha256")})
+    return out
+
+
+def job_grounded(j):
+    """One grounded_answer call (Google-grounded Gemini, display-only): the status, the answer's length and the number of
+    sources and links, never the answer text, its sources or its Search Suggestions (they are shown to a person or not
+    kept at all)."""
+    q = env("QUESTION", "is free-threaded python officially supported in 3.14")
+    t0 = time.time()
+    r = j.call("grounded_answer", {"question": q}, timeout=120)
+    keys = sorted(r.keys()) if isinstance(r, dict) else []
+    def n(k):
+        v = r.get(k) if isinstance(r, dict) else None
+        return len(v) if isinstance(v, (list, str)) else None
+    st = j.call("status", {})
+    return {"question": q, "status": r.get("status"), "error": r.get("error"), "reason": r.get("reason"), "seconds": round(time.time() - t0, 1),
+            "keys": keys, "answer_chars": n("answer"), "sources": n("sources"), "supports": n("supports"), "grounded": r.get("grounded"),
+            "queries_used": r.get("queries_used"), "budget": r.get("budget"), "search_suggestions": bool(r.get("search_suggestions_html")),
+            "google_grounded": st.get("google_grounded")}
+
+
 JOBS = {"answers": job_answers, "check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
-        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy, "planner": job_planner, "site": job_site}
+        "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy, "planner": job_planner, "site": job_site,
+        "guard": job_guard, "grounded": job_grounded}
 
 
 def main():

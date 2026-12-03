@@ -94,7 +94,9 @@ How the pieces fit:
 - **One-off jobs as a second stack.** [`deploy/komodo/serpvet-ops.stack.yaml`](../deploy/komodo/serpvet-ops.stack.yaml)
   runs one job per deploy (`JOB=check`, `auto`, `study`, `import`, `compare3`, … in
   [`bench/ops_jobs.py`](../bench/ops_jobs.py)) on the same Docker network (`serpvet_research`), with a client token
-  that has only the tools it needs. Its output goes to a mounted folder; Komodo keeps the log.
+  that has only the tools it needs. Its output goes to a mounted folder; Komodo keeps the log. `JOB=guard` prints the
+  page guard's status and the guard records of one research job's pages; `JOB=grounded` makes one grounded answer
+  and prints only its status and counts (the bench client needs `grounded_answer`, a paid tool).
 - **Scheduled checks with alerts.** A copy of the ops stack with a fixed Environment (`JOB=engines` daily,
   `JOB=drift` weekly) run by a scheduled Komodo Procedure. With `ALERT_WEBHOOK` set (an n8n webhook that emails you,
   for example), an engine that fails, a query whose results changed, or any job that stops with an error is POSTed
