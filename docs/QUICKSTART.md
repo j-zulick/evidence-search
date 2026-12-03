@@ -24,7 +24,7 @@ Add `--per-day N` for a daily limit. `GET /v1/usage` shows a client its own usag
 | `export` | Download a finished answer | `job_id`, `format` (`markdown`, `json`, `docx`, `package`) |
 | `verify` | Check a quote is still on the saved and live page, and supports the claim | `job_id`, `source_id`, `quote`, `claim` |
 | `crawl` | Crawl a site, map its pages, or read its listings | `url`, `action` (`site`, `map`, `listings`), `max_pages` |
-| `track` | Track search visibility over time, or check a cited page for changes | `action` (`run`, `report`, `page_changes`), `set` or `name` |
+| `track` | Track search visibility over time, import keyword lists (Ahrefs, Semrush, Bing grounding queries) and Search Console exports, or check a cited page for changes | `action` (`run`, `report`, `keywords`, `search_console`, `page_changes`), `set` or `name`, `content` |
 | `status` | See what's working: engines, Google budget, reading, research | none |
 
 Every search result says which engines found it (`ranks`), how many independent indexes agree

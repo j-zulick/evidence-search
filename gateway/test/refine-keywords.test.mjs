@@ -87,3 +87,15 @@ test('keyword import: Ahrefs and Semrush exports, plain lists, missing metrics s
   assert.equal(r.status, 'ok'); assert.deepEqual(r.set_queries, [{ query: 'gooseneck kettle' }, { query: 'best kettle 2026' }]);
   assert.equal(store.keywords('c1', 'kettles').rows.length, 3); assert.equal(store.keywords('c2', 'kettles'), null);
 });
+
+test('Bing AI Performance export: grounding queries become tracked-set queries, ordered by citations (synthetic)', async () => {
+  const bing = 'Page,Grounding query,Citations,Intent\nhttps://dealer.example/a,best crm for small teams,40,Commercial\nhttps://dealer.example/b,crm pricing compare,10,Commercial\nhttps://dealer.example/c,Best CRM for small teams,5,Commercial\n';
+  const k = parseKeywords(bing);
+  assert.equal(k.provider, 'bing_ai_performance'); assert.equal(k.rows.length, 3);
+  assert.deepEqual(k.queries, ['best crm for small teams', 'crm pricing compare']);
+  assert.equal(k.rows[0].citations, 40); assert.equal(k.rows[0].intent, 'Commercial');
+  const store = new SerpStore({ file: ':memory:' });
+  const tools = createSimpleTools({ call: async () => ({}), store: () => store });
+  const r = await tools.handle('c1', 'track', simpleSchemas(z).track.parse({ action: 'keywords', content: bing, list: 'bing-grounding' }));
+  assert.equal(r.status, 'ok'); assert.equal(r.provider, 'bing_ai_performance'); assert.equal(r.set_queries[0].query, 'best crm for small teams');
+});

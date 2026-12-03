@@ -19,6 +19,9 @@
 | [`gsc-export.csv`](gsc-export.csv) | 14 queries × 2 devices × 2 periods (previous: 1–28 Sep 2026; current: 27 Oct–23 Nov 2026), in Search Console's performance-report shape: query, page, device, clicks, impressions, CTR, position |
 | [`serp-looks.json`](serp-looks.json) | One SerpVet look per query and device, with the blocks seen on the page (`ai_overview`, `people_also_ask`, `ads`), in the shape `serp action=history` returns |
 | [`generate.py`](generate.py) | Makes both files (fixed seed, so the same files every run) |
+| [`gsc-generative-ai-pages.csv`](gsc-generative-ai-pages.csv) | The Generative AI report's Pages tab in its export shape (impressions only: AI Overviews and AI Mode combined; Google gives no clicks or queries here). Hand-written, synthetic |
+| [`gsc-performance-pages.csv`](gsc-performance-pages.csv) | The Performance report's Pages tab for the same period, to join with it by page. Hand-written, synthetic |
+| [`bing-ai-grounding.csv`](bing-ai-grounding.csv) | A Bing Webmaster Tools AI Performance export of grounding queries (the searches Copilot ran) with citations. Hand-written, synthetic; column names to confirm on a real export |
 
 One query, both devices (`what does lariat mean on a ford f-150`, an AI Overview on every look):
 
@@ -74,6 +77,28 @@ How to read it:
 - **AI Overview seen:** a query counts as "yes" when any SerpVet look at it showed an AI Overview. Queries SerpVet
   hasn't looked at are reported as "not looked at", never guessed.
 - **CTR and position:** CTR is clicks ÷ impressions per group, in points; position is impression-weighted.
+
+## Through the gateway (no script)
+
+`track action=search_console` takes the same exports as CSV text and returns the report as JSON plus markdown; nothing is stored.
+
+- **Performance report, two periods:** `content` (current) and `previous_content`, or one CSV with a `period` column.
+  The AI Overview column comes from overviews SerpVet saved for the same queries under that client (`serp
+  action=features` or `audit`); queries without one show as not looked at.
+- **Generative AI report:** `content` is one tab of its export (Pages, Countries, Devices or Dates). Add the
+  Performance export of the same tab as `content` and the AI tab as `ai_content` to put each page's (or day's) AI
+  impressions next to its Web impressions and clicks. `ai_report=discover` for the Discover tab.
+- **Bing grounding queries as tracked queries:** `track action=keywords` with a Bing AI Performance export returns its
+  grounding queries, ordered by citations, as `set_queries` for a tracked set, so SerpVet captures what those
+  searches show on Google.
+
+```json
+{"tool": "track", "arguments": {"action": "search_console", "content": "<gsc-performance-pages.csv>", "ai_content": "<gsc-generative-ai-pages.csv>"}}
+```
+
+On the files here the guides carry most AI impressions (original-paint: 3,120 AI against 5,213 Web impressions, a
+ratio of 0.6), while the certified-inventory page shows 90 against 2,310 (0.04). Google keeps the two counts
+differently, so the ratio is a direction, not a share of clicks lost.
 
 ## With real data
 
