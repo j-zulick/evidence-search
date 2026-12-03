@@ -12,6 +12,8 @@
 >   changed at once, so low overlap between them doesn't isolate a ranking or personalisation effect. Only the
 >   signed-in vs `pws=0` pair was captured under the same conditions.
 
+[Which F-150 was worth a trip from Sarasota?](strict-buyer-decision.md) applies the stricter 30,000-mile and 502A brief.
+
 **TL;DR.** A shopper in Sarasota, Florida wants a used 2021–2023 Ford F-150 Lariat FX4 that meets four conditions: no
 accidents, a CARFAX report included that shows it clean, under 50,000 miles, and all original paint. Searching from
 Florida, that shopper lands on dealer and marketplace listings, not on the maker's site. On 30 November 2026 the
