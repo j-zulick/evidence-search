@@ -29,6 +29,12 @@ class T(unittest.TestCase):
         self.assertEqual(m.split_claim("X rose to 5 and its profit doubled last year"), ["X rose to 5", "its profit doubled last year"])
         self.assertEqual(m.split_claim("salt and pepper"), ["salt and pepper"])  # parts < 3 words: not split
         self.assertEqual(len(m.split_claim("A b c; d e f")), 2)
+        # Whitespace runs are collapsed first, so newlines and repeated spaces split the same way, in linear time.
+        self.assertEqual(m.split_claim("X rose to 5\n   and   its profit doubled last year"), ["X rose to 5", "its profit doubled last year"])
+        self.assertEqual(m.sentences("One.\n\n  Two is here."), ["One.", "Two is here."])
+        import time
+        t0 = time.time(); m.split_claim("a" + " " * 50000 + "b"); m.sentences("a." + " " * 50000 + "B")
+        self.assertLess(time.time() - t0, 1.0)
 
     def test_verdicts(self):
         s = Fake()

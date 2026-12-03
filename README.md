@@ -10,7 +10,15 @@
 SerpVet is a self-hosted search and research service. It records what each search engine showed for a query, on each
 device and session, and it backs every research claim with a quote from a saved copy of the page.
 
-[Search it live at serpvet.com](https://serpvet.com) · [Replay a saved research job](#try-it-with-no-keys) · [Inspect an example](docs/examples/pep-779/) · [Read the limitations](#limitations)
+**Two ways in:**
+
+- **Compare engines on one search:** [open a saved search on serpvet.com](https://serpvet.com/?q=python+3.14+free+threading&view=engines).
+  No sign-in. Each result lists the engines that found it, its rank on each engine and how many independent indexes
+  agree; "How this was found" explains the count.
+- **Verify a saved citation offline:** [one command, no keys, no network](#one-finding-you-can-check) re-checks a quote
+  against a SHA-256-hashed WARC copy of its source, and rejects a quote that isn't there.
+
+[Replay a saved research job](#try-it-with-no-keys) · [Inspect an example](docs/examples/pep-779/) · [Read the limitations](#limitations)
 
 ## TL;DR
 
@@ -31,8 +39,9 @@ assistants call tools.
 - **Public search page (optional):** `APP_MODE=public` serves one search box for anyone, with no sign-in; it runs at
   [serpvet.com](https://serpvet.com). It searches the open engines and YaCy only, tags each result with the engines
   that found it and the device it was captured as, and has rate limits, daily limits and a short cache. Each result
-  says how many independent indexes found it. Visitors can narrow by time, language, safe search or one site, and add
-  it to their browser's search bar. The gateway refuses the visitor client every route to Google, the answer engines
+  says how many independent indexes found it and how it was found, with a link to the Internet Archive's saved copy.
+  Visitors can narrow by time, language, safe search or one site, see each engine's own list side by side, download a
+  page of results as CSV or JSON, copy a link to the search, and add it to their browser's search bar. The gateway refuses the visitor client every route to Google, the answer engines
   and paid models ([docs/DEPLOY.md](docs/DEPLOY.md#public-site-app_modepublic)).
 - **Research with proof:** ask a question; every claim quotes a saved, SHA-256-hashed WARC copy of its source, and
   `verify` re-checks the quote against the saved and live page, even weeks later.
@@ -99,10 +108,15 @@ with the same arguments.
 
 ```bash
 bash scripts/setup.sh me                                  # creates deploy/.env + deploy/clients.json, prints your token once
+read -rs TOKEN && export TOKEN                            # paste the printed token, press Enter (not echoed, not in history)
 docker compose -f deploy/compose.yaml up -d --build       # or pull the release images: docs/DEPLOY.md
-curl -s http://127.0.0.1:8788/v1/call -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+curl -fsS http://127.0.0.1:8788/v1/call -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"tool":"search","arguments":{"query":"python 3.14 free threading"}}'
 ```
+
+`setup.sh` prints the token once and stores only its SHA-256, so keep a copy in a password manager. In a new shell,
+run the `read -rs TOKEN` line again. `curl -fsS` makes an HTTP error (a wrong token gives 401) fail visibly instead of
+printing nothing.
 
 MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `http://127.0.0.1:8792/`.
 
@@ -110,7 +124,7 @@ MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `
 
 | Check | Kind | Result |
 |---|---|---|
-| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 655 / 655 |
+| Gateway test suite (unit + integration, incl. a route × client × tool authorization matrix and WARC / citation / signed-package cases) | Fixture tests | 656 / 656 |
 | SSRF suite against a live stack: 50 attack cases across the gateway, browser, clearance and Firecrawl routes | Live stack | 0 content leaks, 0 blind hits |
 | NLI support scorer on 48 hand-labeled claim/passage pairs | Labeled set | 97.9 % accuracy, 0 false "supported" |
 | The same scorer on harder, out-of-domain pairs (VitaminC) | Labeled set | 67 % |
@@ -152,9 +166,9 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
   runs shows the trend. Citation checks read each page as it is now, so a page that changed since the engine read it
   can show as unsupported. ChatGPT, Perplexity and Gemini need OpenRouter credit; Google AI Mode from the server counts
   against the same Google limits as every other Google search. Measured live for 0.23.0: ChatGPT, and Google AI Mode
-  through a browser capture; from the server, Google blocked AI Mode with a captcha at release time. Perplexity and
-  Gemini were not measured live because the OpenRouter account had no credit
-  ([release evidence](docs/release-evidence/0.23.0.md)).
+  through a browser capture; from the server, Google blocked AI Mode with a captcha at release time
+  ([release evidence](docs/release-evidence/0.23.0.md)). ChatGPT, Perplexity and Gemini were all measured live on
+  0.27.0 (Dec 3, 2026: one question, 18 citations, 14 checked, $0.035 in total).
 - **Support scores are a signal, not a verdict:** 97.9 % on the hand-labeled set, 67 % on harder out-of-domain pairs.
 - **Small local models write short reports;** a larger model gives fuller ones.
 - **Measured alone so far:** head-to-head benchmark runs against other research agents are not part of this release.

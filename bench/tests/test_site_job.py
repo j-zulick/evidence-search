@@ -319,6 +319,59 @@ class MakeOperatorClientTest(unittest.TestCase):
             self.assertEqual(q.returncode, 1, q.stdout); self.assertIn("nothing changed", q.stdout)
             self.assertEqual(json.load(open(os.path.join(root, "clients.json"))), []); self.assertFalse(os.path.exists(os.path.join(root, "app-one.token")))
 
+    def test_owner_mode_gives_an_existing_token_file_to_a_host_user(self):
+        self.assertEqual(self.run_it(self.root, **self.ok).returncode, 0)
+        tf = os.path.join(self.root, "app-one.token"); token = open(tf).read(); before = open(self.cf).read()
+        p = self.run_it(self.root, OPERATOR_CLIENT="owner", OPERATOR_CLIENT_ID="app-one", OPERATOR_CLIENT_OWNER="ops")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("OWNER (1000, 1000)", p.stdout); self.assertIn("now owned by ops (mode 600); token unchanged", p.stdout)
+        self.assertEqual(open(tf).read(), token); self.assertEqual(open(self.cf).read(), before); self.assertNotIn(token, p.stdout)
+        self.assertEqual(oct(os.stat(tf).st_mode & 0o777), "0o600")
+        for env, why in (({"OPERATOR_CLIENT_ID": "nobody", "OPERATOR_CLIENT_OWNER": "ops"}, "no client nobody"),
+                         ({"OPERATOR_CLIENT_ID": "app-one", "OPERATOR_CLIENT_OWNER": "nobody-here"}, "no user nobody-here"),
+                         ({"OPERATOR_CLIENT_ID": "serpvet-bench", "OPERATOR_CLIENT_OWNER": "ops"}, "managed by its own service")):
+            q = self.run_it(self.root, OPERATOR_CLIENT="owner", **env)
+            self.assertEqual(q.returncode, 1, q.stdout); self.assertIn(why, q.stdout); self.assertIn("nothing changed", q.stdout)
+
+    def test_update_changes_tools_and_limits_and_keeps_the_token(self):
+        self.assertEqual(self.run_it(self.root, **self.ok).returncode, 0)
+        tf = os.path.join(self.root, "app-one.token"); token = open(tf).read(); sha = json.load(open(self.cf))[-1]["token_sha256"]
+        up = {**self.ok, "OPERATOR_CLIENT": "update", "OPERATOR_CLIENT_TOOLS": "search,serp,read,status", "OPERATOR_CLIENT_TOOL_LIMITS": "search=200,serp=50"}
+        p = self.run_it(self.root, **up)
+        self.assertEqual(p.returncode, 1); self.assertIn("serp", p.stdout); self.assertIn("nothing changed", p.stdout)   # paid tools still need PAID=yes
+        p = self.run_it(self.root, **{**up, "OPERATOR_CLIENT_PAID": "yes"})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr); self.assertIn("app-one: updated", p.stdout); self.assertIn("token unchanged", p.stdout)
+        c = json.load(open(self.cf))[-1]
+        self.assertEqual((c["tools"], c["limits"], c["token_sha256"]), (["search", "serp", "read", "status"], {"per_day": 500, "tools": {"search": 200, "serp": 50}}, sha))
+        self.assertEqual(open(tf).read(), token); self.assertNotIn(token, p.stdout)
+        again = self.run_it(self.root, **{**up, "OPERATOR_CLIENT_PAID": "yes"})
+        self.assertEqual(again.returncode, 0); self.assertIn("nothing changed", again.stdout)
+        missing = self.run_it(self.root, **{**up, "OPERATOR_CLIENT_PAID": "yes", "OPERATOR_CLIENT_ID": "nobody"})
+        self.assertEqual(missing.returncode, 1); self.assertIn("no client nobody", missing.stdout)
+
+    def test_list_shows_tools_never_tokens(self):
+        self.assertEqual(self.run_it(self.root, **self.ok).returncode, 0)
+        token = open(os.path.join(self.root, "app-one.token")).read(); sha = json.load(open(self.cf))[-1]["token_sha256"]
+        p = self.run_it(self.root, OPERATOR_CLIENT="list")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("serpvet-bench: tools search", p.stdout); self.assertIn("app-one: tools search,read,research", p.stdout)
+        self.assertNotIn(token, p.stdout); self.assertNotIn(sha, p.stdout); self.assertNotIn("0" * 64, p.stdout)
+
+    def test_grant_adds_tools_and_keeps_limits_and_token(self):
+        self.assertEqual(self.run_it(self.root, **self.ok).returncode, 0)
+        before = json.load(open(self.cf))[-1]
+        g = {"OPERATOR_CLIENT": "grant", "OPERATOR_CLIENT_ID": "app-one", "OPERATOR_CLIENT_TOOLS": "grounded_answer"}
+        p = self.run_it(self.root, **g)
+        self.assertEqual(p.returncode, 1); self.assertIn("grounded_answer", p.stdout); self.assertIn("nothing changed", p.stdout)
+        p = self.run_it(self.root, **{**g, "OPERATOR_CLIENT_PAID": "yes"})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr); self.assertIn("app-one: granted grounded_answer", p.stdout)
+        after = json.load(open(self.cf))[-1]
+        self.assertEqual(after["tools"], before["tools"] + ["grounded_answer"])
+        self.assertEqual((after["limits"], after["token_sha256"]), (before["limits"], before["token_sha256"]))
+        again = self.run_it(self.root, **{**g, "OPERATOR_CLIENT_PAID": "yes"})
+        self.assertEqual(again.returncode, 0); self.assertIn("nothing changed", again.stdout)
+        self.assertEqual(self.run_it(self.root, **{**g, "OPERATOR_CLIENT_PAID": "yes", "OPERATOR_CLIENT_ID": "nobody"}).returncode, 1)
+
     def test_refuses_bad_input(self):
         for bad in ({"OPERATOR_CLIENT_ID": "Bad Id"}, {"OPERATOR_CLIENT_ID": "public-site"}, {"OPERATOR_CLIENT_PER_DAY": ""},
                     {"OPERATOR_CLIENT_TOOLS": ""}, {"OPERATOR_CLIENT_TOOL_LIMITS": "crawl=x"}, {"OPERATOR_CLIENT_TOOL_LIMITS": "google_search=5"},

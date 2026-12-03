@@ -62,8 +62,14 @@ test('response mapping: tolerant of finding shapes, strict on the core fields; a
   assert.deepEqual(ok.value.finding_refs, [{ id: 'R1', kind: 'css_hidden', severity: 'low' }, { id: 'R2', kind: null, severity: null }, { id: 'f3', kind: null, severity: 'critical' }]);
   assert.equal(ok.value.max_severity, 'critical'); assert.equal(ok.value.removed, 2); assert.equal(ok.value.findings, 3); assert.deepEqual(ok.value.receipt, { a: 1 });
   assert.equal(mapGuardResponse({ allowed: true, text: '', findings: [] }).value.removed, null);
+  // PageVet 0.5.0 leaves max_severity out on a clean page; older or other guards may send null, or removed per channel.
+  const older = mapGuardResponse({ allowed: true, text: 'clean', findings: [], removed: { css_hidden: 2, comment: 1 }, max_severity: null });
+  assert.equal(older.ok, true); assert.equal(older.value.removed, 3); assert.equal(older.value.max_severity, null);
+  assert.equal(mapGuardResponse({ allowed: true, text: 'x', findings: [], removed: null }).value.removed, null);
+  assert.equal(mapGuardResponse({ allowed: false, text: 'x', findings: [{ id: 'a', rule: 'hidden_text', severity: 'high' }], removed: 1, removed_by_channel: { css_hidden: 1 }, policy: 'high' }).value.max_severity, 'high');
   for (const bad of [null, [], 'text', {}, { allowed: 'yes', text: 'x', findings: [] }, { allowed: true, text: 1, findings: [] }, { allowed: true, text: 'x' }, { allowed: true, text: 'x', findings: [1] },
-    { allowed: true, text: 'x', findings: [], removed: -1 }, { allowed: true, text: 'x', findings: [], receipt: 'r' }])
+    { allowed: true, text: 'x', findings: [], removed: -1 }, { allowed: true, text: 'x', findings: [], receipt: 'r' },
+    { allowed: true, text: 'x', findings: [], removed: { css_hidden: -1 } }, { allowed: true, text: 'x', findings: [], removed: { css_hidden: 'two' } }])
     assert.deepEqual(mapGuardResponse(bad), { ok: false, reason: 'guard_response_invalid' }, JSON.stringify(bad));
 });
 

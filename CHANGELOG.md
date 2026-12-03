@@ -8,6 +8,62 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **An operator client's token file can belong to a host user** (`OPERATOR_CLIENT_OWNER` on the ops stack, looked
+  up in the host's `/etc/passwd`): at creation, or later with `OPERATOR_CLIENT=owner` for an existing file (mode 600
+  kept, token unchanged and never read or printed), so that user can collect it without sudo.
+- **Two ops jobs for live checks:** `JOB=guard` prints the page guard's status and the guard record of every page one
+  research job read (status, findings, input; never the page text); `JOB=grounded` makes one Google-grounded answer and
+  prints only its status, lengths and counts, never the answer, its sources or its Search Suggestions.
+
+## [0.29.0-rc.1] - 2026-12-03
+
+First pre-release of 0.29.0, for live measurement: the PageVet page guard (required) and Google-grounded answers on the
+live stack.
+
+### Added
+
+- **PageVet page guard in the Komodo stack, opt-in** (profile `pagevet`): PageVet 0.5.0 (pinned image), read-only,
+  no published port, on an internal network shared only with the gateway; the gateway env passes
+  `RESEARCH_PAGEVET_URL` (empty = off), `RESEARCH_PAGEVET_REQUIRED` and `RESEARCH_PAGEVET_POLICY` (default high).
+  Deployments without the profile and the URL are unchanged.
+
+### Changed
+
+- **With the guard on, it is required by default** (`RESEARCH_PAGEVET_REQUIRED` defaults to `true` in the stack file):
+  if PageVet is down or doesn't answer, a page is not sent to a model. Research jobs leave such pages out of the
+  write-up and list them as `guard_unavailable`, and page analysis refuses them with the same code, so while PageVet
+  is down research holds rather than reading unchecked pages. Set it to `false` to fail open (the reader's own text
+  goes through, with a guard record saying the guard was unavailable).
+
+## [0.28.0] - 2026-12-03
+
+Operator clients, spend controls and fixes. Measured first as 0.28.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.28.0.md)).
+
+### Added
+
+- **Change an operator client's tools and limits on the server** (`OPERATOR_CLIENT=update` on the ops stack): backs up
+  `clients.json`, keeps the client's token, and still refuses paid tools unless `OPERATOR_CLIENT_PAID=yes`.
+  `OPERATOR_CLIENT=grant` adds tools to a client without touching its limits; `OPERATOR_CLIENT=list` prints ids,
+  tools and limits only. `grounded_answer` counts as a paid tool.
+- **Google-grounded answers can be turned on in the Komodo stack:** the stack passes `GEMINI_API_KEY` to the gateway
+  (empty = off, as before) with a daily cap of 20 billed grounded searches (`RESEARCH_GROUNDING_DAILY_QUERY_CAP`). It also
+  passes `RESEARCH_ANSWER_ENGINES_DAILY_USD`, so the answer-engine spend cap can be lowered below $2 a day.
+
+### Fixed
+
+- **Escaped text in job listings and cleared pages is decoded once.** `&amp;lt;` now reads as `&lt;`, not `<`
+  (company job boards and the clearance reader decoded `&amp;` first, then the entity it produced).
+- **The claim checker splits text in linear time.** Whitespace is collapsed before sentences and clauses are split,
+  so a passage with very long runs of spaces can't slow it down.
+- **Page guard answers from older PageVet versions** no longer fail every call: the gateway accepts `removed` as
+  counts per channel (summed) and `max_severity: null`. The evidence guide says to use PageVet 0.5.0 or later.
+
+## [0.27.0] - 2026-12-02
+
+Public site, part 4. Measured first as 0.27.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.27.0.md)).
+
+### Added
+
 - **"How this was found"** on each public-site result: a panel listing every engine that found the page and its rank
   there, the independent-index count, the merged position, the capture conditions (device, signed out, no location),
   when the results were fetched and whether this copy came from the short cache.

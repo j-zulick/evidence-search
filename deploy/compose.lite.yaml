@@ -2,7 +2,7 @@
 # No browser container, so the free Google route is off; Google results come from a SERP API key if you add one
 # (RESEARCH_GOOGLE_SERPER_KEY_FILE, docs/SEARCH.md), otherwise searches use the open engines only.
 # Usage:  bash scripts/setup.sh me --lite      (creates deploy/.env from .env.lite.example, a five-tool client and the app token)
-#         docker compose -f deploy/compose.lite.yaml up -d            (SERPVET_VERSION=1.2.0 to use the released images)
+#         docker compose -f deploy/compose.lite.yaml up -d            (SERPVET_VERSION=X.Y.Z, a released version, uses the released images)
 name: serpvet-lite
 
 x-hardened: &hardened

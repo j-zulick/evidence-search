@@ -19,7 +19,8 @@ name: serpvet-ops
 services:
   # Creates the client "serpvet-bench" if it doesn't exist: a random token written only to
   # serpvet-bench.token (mode 600), its SHA-256 added to clients.json with the tools the jobs need. If the client
-  # exists, any tool in CLIENT_TOOLS it lacks is added (never removed). clients.json is backed up first and replaced
+  # exists, any tool in CLIENT_TOOLS it lacks is added (never removed). BENCH_PAID_TOOLS=grounded_answer adds the one
+  # paid tool JOB=grounded needs (capped by the gateway's daily grounding limit); nothing else is accepted there. clients.json is backed up first and replaced
   # atomically; the token is never printed. Restart the gateway afterwards (it reads clients.json at start).
   make-bench-client:
     image: python:3.12-alpine
@@ -29,7 +30,8 @@ services:
       - ${SERPVET_SECRETS_DIR:-/srv/serpvet/secrets}:/secrets
     environment:
       CLIENT_ID: serpvet-bench
-      CLIENT_TOOLS: search,serp,read,research,export,verify,status,research_start,research_progress,research_report,research_export,crawl
+      CLIENT_TOOLS: search,serp,read,research,export,verify,status,research_status,research_start,research_progress,research_report,research_export,crawl
+      BENCH_PAID_TOOLS: ${BENCH_PAID_TOOLS:-}   # e.g. grounded_answer for JOB=grounded; a paid tool, added only when set
     command:
       - python
       - -c
@@ -37,6 +39,7 @@ services:
         import hashlib, json, os, secrets, shutil, sys, time
         d = "/secrets"; cf = f"{d}/clients.json"; tf = f"{d}/{os.environ['CLIENT_ID']}.token"
         cid = os.environ["CLIENT_ID"]; tools = os.environ["CLIENT_TOOLS"].split(",")
+        tools += [t.strip() for t in os.environ.get("BENCH_PAID_TOOLS", "").split(",") if t.strip() in ("grounded_answer",)]
         clients = json.load(open(cf))
         assert isinstance(clients, list), "clients.json is not a list"
         st = os.stat(cf)
@@ -113,14 +116,16 @@ services:
         os.chmod(tmp, st.st_mode & 0o777); os.chown(tmp, st.st_uid, st.st_gid); os.replace(tmp, cf)
         print(f"{cid}: created; clients {len(json.load(open(cf)))}; tools search,status; backup {os.path.basename(b)}; restart the gateway to apply")
 
-  # Creates one client for another app (an operator client) when OPERATOR_CLIENT=create; otherwise does nothing.
+  # Creates one client for another app (an operator client) when OPERATOR_CLIENT=create, or changes an existing
+  # client's tools and limits (its token unchanged) when OPERATOR_CLIENT=update; otherwise does nothing.
   # OPERATOR_CLIENT_ID (a-z 0-9 _ -), OPERATOR_CLIENT_TOOLS (comma list), OPERATOR_CLIENT_PER_DAY (required),
   # OPERATOR_CLIENT_PER_MINUTE and OPERATOR_CLIENT_TOOL_LIMITS ("search=200,read=300") optional. Tools that can spend
   # money or the shared Google budget on the answer engines (serp, track, geo_track_run, all) are refused unless
   # OPERATOR_CLIENT_PAID=yes. clients.json is backed up first and replaced atomically; a random token is written only to
   # SERPVET_SECRETS_DIR/<id>.token (mode 600; owner root, or the host user named in OPERATOR_CLIENT_OWNER, looked up in
   # the host's /etc/passwd, so that user can collect it without sudo). Prints the token's length and the file's path,
-  # never the token. Then redeploy the serpvet stack (the gateway reads clients.json at start), and to keep the client off the
+  # never the token. OPERATOR_CLIENT=owner with OPERATOR_CLIENT_ID and OPERATOR_CLIENT_OWNER gives an existing client's
+  # token file to that host user (mode 600 kept, token unchanged). Then redeploy the serpvet stack (the gateway reads clients.json at start), and to keep the client off the
   # answer engines, list only the clients that may use them in RESEARCH_ANSWER_CLIENTS.
   make-operator-client:
     image: python:3.12-alpine
@@ -145,16 +150,35 @@ services:
       - |
         import hashlib, json, os, re, secrets, shutil, sys, time
         E = os.environ.get
-        if E("OPERATOR_CLIENT") != "create":
-            print("make-operator-client: OPERATOR_CLIENT is not 'create'; nothing to do"); sys.exit(0)
+        mode = E("OPERATOR_CLIENT")
+        if mode not in ("create", "update", "grant", "list", "owner"):
+            print("make-operator-client: OPERATOR_CLIENT is not create, update, grant, list or owner; nothing to do"); sys.exit(0)
         def stop(msg):
             print("make-operator-client: " + msg + "; nothing changed"); sys.exit(1)
+        if mode == "list":
+            # Client ids, tools and limits only; tokens and their hashes are never printed.
+            for c in json.load(open("/secrets/clients.json")):
+                print(f"{c.get('id')}: tools {','.join(c.get('tools') or [])}; limits {json.dumps(c.get('limits') or {})}")
+            sys.exit(0)
         cid = E("OPERATOR_CLIENT_ID", "")
         if not re.fullmatch(r"[a-z0-9_-]{1,60}", cid): stop("OPERATOR_CLIENT_ID must be 1-60 of a-z 0-9 _ -")
         if cid in ("serpvet-bench", "public-site"): stop(cid + " is managed by its own service")
+        if mode == "owner":
+            # Gives an existing client's token file to the host user in OPERATOR_CLIENT_OWNER (root to take it back), mode
+            # 600 kept; clients.json and the token are untouched and the token is never read or printed.
+            oname = E("OPERATOR_CLIENT_OWNER", "")
+            if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", oname): stop("OPERATOR_CLIENT_OWNER must be a user name")
+            ou = [(int(f[2]), int(f[3])) for f in (l.strip().split(":") for l in open("/host-passwd")) if len(f) >= 4 and f[0] == oname]
+            if not ou: stop("no user " + oname + " in the host's /etc/passwd")
+            if cid not in [c.get("id") for c in json.load(open("/secrets/clients.json"))]: stop("no client " + cid)
+            tf = f"/secrets/{cid}.token"
+            if not os.path.isfile(tf) or os.path.islink(tf): stop("no token file for " + cid)
+            owner = ou[0]; os.chown(tf, *owner); os.chmod(tf, 0o600)
+            print(f"{cid}: token file {E('SECRETS_HOST_DIR', '/secrets')}/{cid}.token now owned by {oname} (mode 600); token unchanged"); sys.exit(0)
         tools = [t.strip() for t in E("OPERATOR_CLIENT_TOOLS", "").split(",") if t.strip()]
+        if mode == "grant" and not E("OPERATOR_CLIENT_PER_DAY"): os.environ["OPERATOR_CLIENT_PER_DAY"] = "1"   # limits are kept in grant mode
         if not tools or any(not re.fullmatch(r"[a-z_]{1,40}", t) for t in tools): stop("OPERATOR_CLIENT_TOOLS must be a comma list of tool names")
-        paid = sorted(set(tools) & {"serp", "track", "geo_track_run", "all"})
+        paid = sorted(set(tools) & {"serp", "track", "geo_track_run", "all", "grounded_answer"})
         if paid and E("OPERATOR_CLIENT_PAID") != "yes": stop("tools " + ",".join(paid) + " can reach the paid answer engines; set OPERATOR_CLIENT_PAID=yes to allow them")
         try:
             limits = {"per_day": int(E("OPERATOR_CLIENT_PER_DAY", ""))}
@@ -177,6 +201,40 @@ services:
         cf = "/secrets/clients.json"; tf = f"/secrets/{cid}.token"
         clients = json.load(open(cf))
         assert isinstance(clients, list), "clients.json is not a list"
+        if mode == "grant":
+            # Add tools to an existing client; its other tools, its limits and its token stay as they are.
+            found = [c for c in clients if c.get("id") == cid]
+            if not found: stop(f"no client {cid} to grant tools to")
+            c = found[0]; have = list(c.get("tools") or []); add = [t for t in tools if t not in have]
+            if not add: print(f"{cid}: already has {','.join(tools)}; nothing changed"); sys.exit(0)
+            st = os.stat(cf)
+            b = f"{cf}.bak-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+            shutil.copy2(cf, b); os.chown(b, st.st_uid, st.st_gid)
+            c["tools"] = have + add
+            tmp = cf + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(clients, f, indent=1)
+            os.chmod(tmp, st.st_mode & 0o777); os.chown(tmp, st.st_uid, st.st_gid); os.replace(tmp, cf)
+            print(f"{cid}: granted {','.join(add)}; tools now {','.join(c['tools'])}; limits and token unchanged; backup {os.path.basename(b)}; restart the gateway to apply")
+            sys.exit(0)
+        if mode == "update":
+            # Change an existing client's tools and limits; its token (and token file) stay as they are.
+            found = [c for c in clients if c.get("id") == cid]
+            if not found: stop(f"no client {cid} to update")
+            c = found[0]
+            if c.get("tools") == tools and c.get("limits") == limits:
+                print(f"{cid}: already has these tools and limits; nothing changed"); sys.exit(0)
+            st = os.stat(cf)
+            b = f"{cf}.bak-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+            shutil.copy2(cf, b); os.chown(b, st.st_uid, st.st_gid)
+            before = (c.get("tools"), c.get("limits")); c["tools"] = tools; c["limits"] = limits
+            tmp = cf + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(clients, f, indent=1)
+            os.chmod(tmp, st.st_mode & 0o777); os.chown(tmp, st.st_uid, st.st_gid); os.replace(tmp, cf)
+            print(f"{cid}: updated; tools {','.join(before[0] or [])} -> {','.join(tools)}; limits {json.dumps(before[1])} -> {json.dumps(limits)}; "
+                  f"token unchanged; backup {os.path.basename(b)}; restart the gateway to apply")
+            sys.exit(0)
         if any(c.get("id") == cid for c in clients):
             print(f"{cid}: already exists ({len(clients)} clients); token file {'present' if os.path.exists(tf) else 'MISSING'}; nothing changed")
             sys.exit(0 if os.path.exists(tf) else 1)
