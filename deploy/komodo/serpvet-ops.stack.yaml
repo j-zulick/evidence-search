@@ -19,7 +19,8 @@ name: serpvet-ops
 services:
   # Creates the client "serpvet-bench" if it doesn't exist: a random token written only to
   # serpvet-bench.token (mode 600), its SHA-256 added to clients.json with the tools the jobs need. If the client
-  # exists, any tool in CLIENT_TOOLS it lacks is added (never removed). clients.json is backed up first and replaced
+  # exists, any tool in CLIENT_TOOLS it lacks is added (never removed). BENCH_PAID_TOOLS=grounded_answer adds the one
+  # paid tool JOB=grounded needs (capped by the gateway's daily grounding limit); nothing else is accepted there. clients.json is backed up first and replaced
   # atomically; the token is never printed. Restart the gateway afterwards (it reads clients.json at start).
   make-bench-client:
     image: python:3.12-alpine
@@ -29,7 +30,8 @@ services:
       - ${SERPVET_SECRETS_DIR:-/srv/serpvet/secrets}:/secrets
     environment:
       CLIENT_ID: serpvet-bench
-      CLIENT_TOOLS: search,serp,read,research,export,verify,status,research_start,research_progress,research_report,research_export,crawl
+      CLIENT_TOOLS: search,serp,read,research,export,verify,status,research_status,research_start,research_progress,research_report,research_export,crawl
+      BENCH_PAID_TOOLS: ${BENCH_PAID_TOOLS:-}   # e.g. grounded_answer for JOB=grounded; a paid tool, added only when set
     command:
       - python
       - -c
@@ -37,6 +39,7 @@ services:
         import hashlib, json, os, secrets, shutil, sys, time
         d = "/secrets"; cf = f"{d}/clients.json"; tf = f"{d}/{os.environ['CLIENT_ID']}.token"
         cid = os.environ["CLIENT_ID"]; tools = os.environ["CLIENT_TOOLS"].split(",")
+        tools += [t.strip() for t in os.environ.get("BENCH_PAID_TOOLS", "").split(",") if t.strip() in ("grounded_answer",)]
         clients = json.load(open(cf))
         assert isinstance(clients, list), "clients.json is not a list"
         st = os.stat(cf)
