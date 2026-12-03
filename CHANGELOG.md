@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **PageVet page guard in the Komodo stack, opt-in** (profile `pagevet`): PageVet 0.5.0 (pinned image), read-only,
+  no published port, on an internal network shared only with the gateway; the gateway env passes
+  `RESEARCH_PAGEVET_URL` (empty = off), `RESEARCH_PAGEVET_REQUIRED` (default false) and `RESEARCH_PAGEVET_POLICY`
+  (default high). Deployments without the profile are unchanged.
 - **Change an operator client's tools and limits on the server** (`OPERATOR_CLIENT=update` on the ops stack): backs up
   `clients.json`, keeps the client's token, and still refuses paid tools unless `OPERATOR_CLIENT_PAID=yes`.
   `OPERATOR_CLIENT=grant` adds tools to a client without touching its limits; `OPERATOR_CLIENT=list` prints ids,

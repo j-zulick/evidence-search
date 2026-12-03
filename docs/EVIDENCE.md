@@ -17,7 +17,9 @@ gateway sends each page to its `POST /guard` before any model reads it and hands
 text: the text a person sees, with hidden channels dropped and instruction-like paragraphs replaced by a marker.
 PageVet is deterministic (no model, no key). Off by default; with the variable unset nothing changes. Use
 PageVet 0.5.0 or later: earlier versions refuse a request that carries both `url` and `html`. The gateway also
-accepts the older answer shapes (`removed` as counts per channel, `max_severity: null`).
+accepts the older answer shapes (`removed` as counts per channel, `max_severity: null`). In the Komodo stack, add
+`pagevet` to `COMPOSE_PROFILES` and set `RESEARCH_PAGEVET_URL=http://pagevet:8790`: the `pagevet` service (PageVet 0.5.0,
+pinned) runs read-only with no published port, on an internal network the gateway shares and nothing else reaches.
 
 | Where page text reaches a model | What the model gets with the guard on |
 |---|---|
