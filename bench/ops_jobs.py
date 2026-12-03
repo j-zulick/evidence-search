@@ -704,9 +704,10 @@ def job_site(j):
 def job_guard(j):
     """The page guard's status, then one research job (QUESTION, DEPTH default 1) and the guard records of the pages it
     read: per source the guard status, findings and input, never the page text."""
-    st = j.call("status", {})
+    st = j.call("research_status", {})
+    ae = st.get("answer_engines") or {}
     out = {"version": st.get("version"), "pagevet": st.get("pagevet"), "google_grounded": st.get("google_grounded"),
-           "answer_engines_budget": (st.get("answer_engines") or {}).get("budget")}
+           "answer_engines_budget": (ae.get("openrouter") or {}).get("daily_usd_cap") if isinstance(ae.get("openrouter"), dict) else ae.get("budget")}
     q, t0 = env("QUESTION", "is free-threaded python officially supported in 3.14"), time.time()
     r = j.call("research", {"question": q, "depth": int(env("DEPTH", "1")), "wait_seconds": 240}, timeout=300)
     jid = r.get("job_id")
@@ -741,7 +742,7 @@ def job_grounded(j):
     def n(k):
         v = r.get(k) if isinstance(r, dict) else None
         return len(v) if isinstance(v, (list, str)) else None
-    st = j.call("status", {})
+    st = j.call("research_status", {})
     return {"question": q, "status": r.get("status"), "error": r.get("error"), "reason": r.get("reason"), "seconds": round(time.time() - t0, 1),
             "keys": keys, "answer_chars": n("answer"), "sources": n("sources"), "supports": n("supports"), "grounded": r.get("grounded"),
             "queries_used": r.get("queries_used"), "budget": r.get("budget"), "search_suggestions": bool(r.get("search_suggestions_html")),

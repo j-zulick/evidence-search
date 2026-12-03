@@ -96,7 +96,8 @@ How the pieces fit:
   [`bench/ops_jobs.py`](../bench/ops_jobs.py)) on the same Docker network (`serpvet_research`), with a client token
   that has only the tools it needs. Its output goes to a mounted folder; Komodo keeps the log. `JOB=guard` prints the
   page guard's status and the guard records of one research job's pages; `JOB=grounded` makes one grounded answer
-  and prints only its status and counts (the bench client needs `grounded_answer`, a paid tool).
+  and prints only its status and counts (set `BENCH_PAID_TOOLS=grounded_answer` on the ops stack once, so the bench
+  client gets that paid tool; the gateway's daily grounding cap still applies).
 - **Scheduled checks with alerts.** A copy of the ops stack with a fixed Environment (`JOB=engines` daily,
   `JOB=drift` weekly) run by a scheduled Komodo Procedure. With `ALERT_WEBHOOK` set (an n8n webhook that emails you,
   for example), an engine that fails, a query whose results changed, or any job that stops with an error is POSTed

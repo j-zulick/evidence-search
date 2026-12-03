@@ -10,7 +10,7 @@ sys.path.insert(0, HERE)
 import ops_jobs  # noqa: E402
 
 STATUS = {"status": "ok", "version": "9.9.9", "pagevet": {"enabled": True, "required": True, "policy": "high"},
-          "google_grounded": {"enabled": True, "daily_query_cap": 20, "queries_used_today": 0}, "answer_engines": {"budget": {"daily_usd_cap": 1}}}
+          "google_grounded": {"enabled": True, "daily_query_cap": 20, "queries_used_today": 0}, "answer_engines": {"openrouter": {"enabled": True, "daily_usd_cap": 1, "spent_usd_today": 0}}}
 REPORT = {"job_id": "j1", "stop_reason": "done", "findings": [],
           "sources": [{"source_id": "S1", "url": "https://a.example/", "guard": {"status": "ok", "allowed": True, "findings": 0}},
                       {"source_id": "S2", "url": "https://b.example/", "guard": {"status": "ok", "allowed": True, "findings": 2}},
@@ -23,7 +23,7 @@ class Stub:
 
     def call(self, tool, args, timeout=120):
         self.calls.append((tool, args))
-        if tool == "status":
+        if tool in ("status", "research_status"):
             return STATUS
         if tool == "research":
             return {"job_id": "j1", "status": "completed", "report_sha256": "x"}
@@ -47,8 +47,8 @@ class GuardJobs(unittest.TestCase):
             self.assertEqual(r["pagevet"], {"enabled": True, "required": True, "policy": "high"})
             self.assertEqual(r["sources"], 3)
             self.assertEqual(r["guard_counts"], {"ok": 2, "none": 1})
-            self.assertEqual(r["answer_engines_budget"], {"daily_usd_cap": 1})
-            self.assertEqual([c[0] for c in j.calls], ["status", "research", "export"])
+            self.assertEqual(r["answer_engines_budget"], 1)
+            self.assertEqual([c[0] for c in j.calls], ["research_status", "research", "export"])
 
     def test_grounded_reports_counts_never_the_answer(self):
         with tempfile.TemporaryDirectory() as d:
