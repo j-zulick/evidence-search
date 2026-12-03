@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.29.0-rc.1] - 2026-12-03
+
+First pre-release of 0.29.0, for live measurement: the PageVet page guard (required) and Google-grounded answers on the
+live stack.
+
 ### Added
 
 - **PageVet page guard in the Komodo stack, opt-in** (profile `pagevet`): PageVet 0.5.0 (pinned image), read-only,

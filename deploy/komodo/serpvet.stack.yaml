@@ -43,7 +43,7 @@ services:
 
   gateway:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-gateway:0.28.0
+    image: ghcr.io/j-zulick/serpvet-gateway:0.29.0-rc.1
     # provider.env holds optional provider keys (one NAME=value per line); it may be absent.
     command: ["node", "--env-file-if-exists=/run/secrets/provider.env", "src/server.mjs"]
     environment:
@@ -126,7 +126,7 @@ services:
 
   camoufox-reader:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.28.0
+    image: ghcr.io/j-zulick/serpvet-camoufox-reader:0.29.0-rc.1
     read_only: false            # the browser needs a writable profile directory
     environment:
       CAMOUFOX_UULE_PLUS: ${CAMOUFOX_UULE_PLUS:-literal}   # how uule's "+" is sent: literal (honoured by Google) or encoded (%2B, ignored)
@@ -135,7 +135,7 @@ services:
 
   app:
     <<: *hardened
-    image: ghcr.io/j-zulick/serpvet-app:0.28.0
+    image: ghcr.io/j-zulick/serpvet-app:0.29.0-rc.1
     environment:
       PORT: "8792"
       GATEWAY_URL: http://gateway:8788
@@ -153,7 +153,7 @@ services:
   app-public:
     <<: *hardened
     profiles: [public]
-    image: ghcr.io/j-zulick/serpvet-app:0.28.0
+    image: ghcr.io/j-zulick/serpvet-app:0.29.0-rc.1
     environment:
       APP_MODE: public
       PORT: "8793"
@@ -176,7 +176,7 @@ services:
     mem_limit: 192m
     depends_on: [gateway]
 
-  # PageVet page guard (https://github.com/j-zulick/pagevet, integrations/serpvet at v0.5.0): the gateway sends each page
+  # PageVet page guard (https://github.com/j-zulick/pagevet, integrations/serpvet, PageVet 0.5.0): the gateway sends each page
   # it already read to POST /guard before a model reads it. Opt-in: add "pagevet" to COMPOSE_PROFILES and set
   # RESEARCH_PAGEVET_URL=http://pagevet:8790 in the stack Environment. pagevet-serve has no authentication, so it has no
   # published port and sits only on the internal "pagevet" network (no route out); it never fetches. Image pinned.
