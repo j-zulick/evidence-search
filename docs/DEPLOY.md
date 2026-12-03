@@ -102,6 +102,8 @@ How the pieces fit:
   answer) as JSON files under `SERPVET_EXPORTS_DIR/EXPORT_NAME`, owned by `EXPORT_OWNER`, for another tool to read. The
   cited pages come only from a SERP API route (`RESEARCH_GOOGLE_SERPAPI_KEY` or `RESEARCH_GOOGLE_SERPER_KEY`); on the
   free browser route a file records whether an AI Overview showed and says the sources were `not_available_on_this_route`.
+  `JOB=gsc` sends the synthetic Search Console and Bing exports in `docs/examples/search-console-synthetic` through
+  `track` and fails unless each gives its known totals (no Google call, nothing stored; the bench client gets `track`).
 - **Scheduled checks with alerts.** A copy of the ops stack with a fixed Environment (`JOB=engines` daily,
   `JOB=drift` weekly) run by a scheduled Komodo Procedure. With `ALERT_WEBHOOK` set (an n8n webhook that emails you,
   for example), an engine that fails, a query whose results changed, or any job that stops with an error is POSTed

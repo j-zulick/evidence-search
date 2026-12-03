@@ -758,6 +758,37 @@ def job_grounded(j):
             "google_grounded": st.get("google_grounded"), "pagevet": st.get("pagevet")}
 
 
+GSC_DIR = "docs/examples/search-console-synthetic"
+
+
+def job_gsc(j):
+    """Search Console and Bing exports through track (no Google call, nothing stored): the repo's synthetic sample
+    files, each checked against the totals they must give. FAILS when any check fails."""
+    def read(name):
+        with open(repo_path(os.path.join(env("GSC_DIR", GSC_DIR), name))) as f:
+            return f.read()
+    ai, perf, bing, two = read("gsc-generative-ai-pages.csv"), read("gsc-performance-pages.csv"), read("bing-ai-grounding.csv"), read("gsc-export.csv")
+    a = j.call("track", {"action": "search_console", "content": ai})
+    jn = j.call("track", {"action": "search_console", "content": perf, "ai_content": ai})
+    p = j.call("track", {"action": "search_console", "content": two})
+    k = j.call("track", {"action": "keywords", "content": bing})
+    top = {x.get("page", "").rsplit("/", 1)[-1]: x for x in (jn.get("top") or [])}
+    checks = {
+        "ai_alone": a.get("status") == "ok" and a.get("impressions") == 11150 and a.get("rows") == 7 and "AI Overviews + AI Mode combined" in (a.get("measures") or ""),
+        "joined_by_page": jn.get("status") == "ok" and (top.get("original-paint") or {}).get("ai_to_web_impressions") == 0.599 and (top.get("certified") or {}).get("ai_to_web_impressions") == 0.039,
+        "performance_two_periods": p.get("status") == "ok" and p.get("export") == "performance" and len(p.get("queries") or []) == 14,
+        "bing_grounding_queries": k.get("status") == "ok" and k.get("provider") == "bing_ai_performance" and k.get("queries") == 4
+                                  and (k.get("set_queries") or [{}])[0].get("query") == "ford f-150 trim levels explained",
+    }
+    j.save("gsc.json", {"ai": a, "joined": jn, "performance": p, "keywords": k})
+    out = {"status": "ok" if all(checks.values()) else "fail", "checks": checks,
+           "statuses": {"ai": a.get("status"), "joined": jn.get("status"), "performance": p.get("status"), "keywords": k.get("status")},
+           "reasons": {n: r.get("reason") for n, r in (("ai", a), ("joined", jn), ("performance", p), ("keywords", k)) if r.get("error")}}
+    if out["status"] != "ok":
+        raise RuntimeError("gsc checks failed: " + json.dumps(out)[:280])
+    return out
+
+
 def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "topic"
 
@@ -845,7 +876,7 @@ def job_aicited(j):
 
 JOBS = {"answers": job_answers, "check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
         "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy, "planner": job_planner, "site": job_site,
-        "guard": job_guard, "grounded": job_grounded, "aicited": job_aicited}
+        "guard": job_guard, "grounded": job_grounded, "aicited": job_aicited, "gsc": job_gsc}
 
 
 def main():

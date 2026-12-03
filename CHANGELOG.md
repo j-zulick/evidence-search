@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`JOB=gsc` on the ops stack:** the synthetic Search Console and Bing exports through `track`, checked against their
+  known totals; it fails when any check fails. The bench client gets `track`.
+
 ## [0.31.0-rc.1] - 2026-12-03
 
 First pre-release of 0.31.0, for live measurement: Search Console exports and Bing grounding queries through `track`, and the AI-cited sources ops job.

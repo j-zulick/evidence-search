@@ -61,3 +61,35 @@ class GuardJobs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GscJob(unittest.TestCase):
+    def test_gsc_checks_the_sample_totals_and_fails_on_a_miss(self):
+        calls = []
+
+        class J:
+            out = tempfile.mkdtemp()
+
+            def call(self, tool, args, timeout=120):
+                calls.append((tool, args.get("action")))
+                if args.get("action") == "keywords":
+                    return {"status": "ok", "provider": "bing_ai_performance", "queries": 4, "set_queries": [{"query": "ford f-150 trim levels explained"}]}
+                if "ai_content" in args:
+                    return {"status": "ok", "top": [{"page": "https://dealer.example/guides/original-paint", "ai_to_web_impressions": 0.599},
+                                                    {"page": "https://dealer.example/inventory/f-150/certified", "ai_to_web_impressions": 0.039}]}
+                if args["content"].startswith("Top pages,Impressions"):
+                    return {"status": "ok", "impressions": 11150, "rows": 7, "measures": "impressions in AI Overviews + AI Mode combined (x)"}
+                return {"status": "ok", "export": "performance", "queries": [{}] * 14}
+
+            def save(self, fname, obj):
+                pass
+        r = ops_jobs.job_gsc(J())
+        self.assertEqual(r["status"], "ok")
+        self.assertTrue(all(r["checks"].values()))
+        self.assertEqual([c[1] for c in calls], ["search_console"] * 3 + ["keywords"])
+
+        class Miss(J):
+            def call(self, tool, args, timeout=120):
+                return {"status": "invalid_arguments", "error": True, "reason": "unknown action"}
+        with self.assertRaises(RuntimeError):
+            ops_jobs.job_gsc(Miss())
