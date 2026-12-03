@@ -305,6 +305,22 @@ class MakeOperatorClientTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertEqual(json.load(open(self.cf))[-1]["limits"], {"per_day": 500, "tools": {"serp": 20}})
 
+    def test_update_changes_tools_and_limits_and_keeps_the_token(self):
+        self.assertEqual(self.run_it(self.root, **self.ok).returncode, 0)
+        tf = os.path.join(self.root, "app-one.token"); token = open(tf).read(); sha = json.load(open(self.cf))[-1]["token_sha256"]
+        up = {**self.ok, "OPERATOR_CLIENT": "update", "OPERATOR_CLIENT_TOOLS": "search,serp,read,status", "OPERATOR_CLIENT_TOOL_LIMITS": "search=200,serp=50"}
+        p = self.run_it(self.root, **up)
+        self.assertEqual(p.returncode, 1); self.assertIn("serp", p.stdout); self.assertIn("nothing changed", p.stdout)   # paid tools still need PAID=yes
+        p = self.run_it(self.root, **{**up, "OPERATOR_CLIENT_PAID": "yes"})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr); self.assertIn("app-one: updated", p.stdout); self.assertIn("token unchanged", p.stdout)
+        c = json.load(open(self.cf))[-1]
+        self.assertEqual((c["tools"], c["limits"], c["token_sha256"]), (["search", "serp", "read", "status"], {"per_day": 500, "tools": {"search": 200, "serp": 50}}, sha))
+        self.assertEqual(open(tf).read(), token); self.assertNotIn(token, p.stdout)
+        again = self.run_it(self.root, **{**up, "OPERATOR_CLIENT_PAID": "yes"})
+        self.assertEqual(again.returncode, 0); self.assertIn("nothing changed", again.stdout)
+        missing = self.run_it(self.root, **{**up, "OPERATOR_CLIENT_PAID": "yes", "OPERATOR_CLIENT_ID": "nobody"})
+        self.assertEqual(missing.returncode, 1); self.assertIn("no client nobody", missing.stdout)
+
     def test_refuses_bad_input(self):
         for bad in ({"OPERATOR_CLIENT_ID": "Bad Id"}, {"OPERATOR_CLIENT_ID": "public-site"}, {"OPERATOR_CLIENT_PER_DAY": ""},
                     {"OPERATOR_CLIENT_TOOLS": ""}, {"OPERATOR_CLIENT_TOOL_LIMITS": "crawl=x"}, {"OPERATOR_CLIENT_TOOL_LIMITS": "google_search=5"},

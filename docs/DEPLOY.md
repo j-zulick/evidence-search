@@ -193,6 +193,8 @@ An API hostname for other projects (for example `api.your.host` in front of the 
 `make-operator-client` service backs up `clients.json`, adds the client and writes a random token only to
 `SERPVET_SECRETS_DIR/<id>.token` (mode 600, root); the log shows the token's length and the file's path, never the
 token. Then clear `OPERATOR_CLIENT` and redeploy the serpvet stack (the gateway reads `clients.json` at start).
+`OPERATOR_CLIENT=update` with the same inputs changes an existing client's tools and limits instead (backup first, token
+unchanged), with the same rule for paid tools.
 - **What the tools can spend:** `search` (default `sources: both`) puts Google next to the open engines, so it uses
   the shared Google budget but never money. `serp` and `track` can also ask the answer engines, which spend
   OpenRouter money and Google AI Mode calls; the service refuses them (and `geo_track_run`, `all`) unless

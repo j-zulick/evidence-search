@@ -113,7 +113,8 @@ services:
         os.chmod(tmp, st.st_mode & 0o777); os.chown(tmp, st.st_uid, st.st_gid); os.replace(tmp, cf)
         print(f"{cid}: created; clients {len(json.load(open(cf)))}; tools search,status; backup {os.path.basename(b)}; restart the gateway to apply")
 
-  # Creates one client for another app (an operator client) when OPERATOR_CLIENT=create; otherwise does nothing.
+  # Creates one client for another app (an operator client) when OPERATOR_CLIENT=create, or changes an existing
+  # client's tools and limits (its token unchanged) when OPERATOR_CLIENT=update; otherwise does nothing.
   # OPERATOR_CLIENT_ID (a-z 0-9 _ -), OPERATOR_CLIENT_TOOLS (comma list), OPERATOR_CLIENT_PER_DAY (required),
   # OPERATOR_CLIENT_PER_MINUTE and OPERATOR_CLIENT_TOOL_LIMITS ("search=200,read=300") optional. Tools that can spend
   # money or the shared Google budget on the answer engines (serp, track, geo_track_run, all) are refused unless
@@ -142,8 +143,9 @@ services:
       - |
         import hashlib, json, os, re, secrets, shutil, sys, time
         E = os.environ.get
-        if E("OPERATOR_CLIENT") != "create":
-            print("make-operator-client: OPERATOR_CLIENT is not 'create'; nothing to do"); sys.exit(0)
+        mode = E("OPERATOR_CLIENT")
+        if mode not in ("create", "update"):
+            print("make-operator-client: OPERATOR_CLIENT is not 'create' or 'update'; nothing to do"); sys.exit(0)
         def stop(msg):
             print("make-operator-client: " + msg + "; nothing changed"); sys.exit(1)
         cid = E("OPERATOR_CLIENT_ID", "")
@@ -168,6 +170,24 @@ services:
         cf = "/secrets/clients.json"; tf = f"/secrets/{cid}.token"
         clients = json.load(open(cf))
         assert isinstance(clients, list), "clients.json is not a list"
+        if mode == "update":
+            # Change an existing client's tools and limits; its token (and token file) stay as they are.
+            found = [c for c in clients if c.get("id") == cid]
+            if not found: stop(f"no client {cid} to update")
+            c = found[0]
+            if c.get("tools") == tools and c.get("limits") == limits:
+                print(f"{cid}: already has these tools and limits; nothing changed"); sys.exit(0)
+            st = os.stat(cf)
+            b = f"{cf}.bak-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+            shutil.copy2(cf, b); os.chown(b, st.st_uid, st.st_gid)
+            before = (c.get("tools"), c.get("limits")); c["tools"] = tools; c["limits"] = limits
+            tmp = cf + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(clients, f, indent=1)
+            os.chmod(tmp, st.st_mode & 0o777); os.chown(tmp, st.st_uid, st.st_gid); os.replace(tmp, cf)
+            print(f"{cid}: updated; tools {','.join(before[0] or [])} -> {','.join(tools)}; limits {json.dumps(before[1])} -> {json.dumps(limits)}; "
+                  f"token unchanged; backup {os.path.basename(b)}; restart the gateway to apply")
+            sys.exit(0)
         if any(c.get("id") == cid for c in clients):
             print(f"{cid}: already exists ({len(clients)} clients); token file {'present' if os.path.exists(tf) else 'MISSING'}; nothing changed")
             sys.exit(0 if os.path.exists(tf) else 1)
