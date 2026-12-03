@@ -6,9 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.28.0-rc.1] - 2026-12-03
+## [0.28.0] - 2026-12-03
 
-First pre-release of 0.28.0, for live measurement on the public hostname.
+Operator clients, spend controls and fixes. Measured first as 0.28.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.28.0.md)).
 
 ### Added
 
