@@ -263,7 +263,8 @@ class MakeOperatorClientTest(unittest.TestCase):
         stack = yaml.safe_load(open(os.path.join(ROOT, "deploy", "komodo", "serpvet-ops.stack.yaml")))
         code = stack["services"]["make-operator-client"]["command"][2]
         code = code.replace('"/secrets/clients.json"', repr(os.path.join(root, "clients.json"))).replace('f"/secrets/{cid}.token"', 'os.path.join(%r, cid + ".token")' % root)
-        code = code.replace("os.chown(tf, 0, 0)", "pass").replace("os.chown(b, st.st_uid, st.st_gid)", "pass").replace("os.chown(tmp, st.st_uid, st.st_gid)", "pass")
+        code = code.replace("os.chown(tf, *owner)", "print('OWNER', owner)").replace("os.chown(b, st.st_uid, st.st_gid)", "pass").replace("os.chown(tmp, st.st_uid, st.st_gid)", "pass")
+        code = code.replace('open("/host-passwd")', "open(%r)" % os.path.join(root, "passwd"))
         e = {k: v for k, v in os.environ.items() if not k.startswith("OPERATOR_CLIENT")}
         e.update({"SECRETS_HOST_DIR": "/srv/x/secrets", **env})
         return subprocess.run([sys.executable, "-c", code], env=e, capture_output=True, text=True)
@@ -274,6 +275,7 @@ class MakeOperatorClientTest(unittest.TestCase):
         except ImportError:
             self.skipTest("pyyaml not installed")
         self.root = tempfile.mkdtemp(); self.cf = os.path.join(self.root, "clients.json")
+        open(os.path.join(self.root, "passwd"), "w").write("root:x:0:0:root:/root:/bin/bash\nops:x:1000:1000::/home/ops:/bin/bash\n")
         json.dump([{"id": "serpvet-bench", "token_sha256": "0" * 64, "tools": ["search"]}], open(self.cf, "w"))
         self.ok = {"OPERATOR_CLIENT": "create", "OPERATOR_CLIENT_ID": "app-one", "OPERATOR_CLIENT_TOOLS": "search,read,research,export,verify,crawl,status",
                    "OPERATOR_CLIENT_PER_DAY": "500", "OPERATOR_CLIENT_TOOL_LIMITS": "search=200"}
@@ -288,7 +290,8 @@ class MakeOperatorClientTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         tf = os.path.join(self.root, "app-one.token"); token = open(tf).read()
         self.assertEqual(len(token), 64); self.assertNotIn(token, p.stdout + p.stderr)
-        self.assertIn("created, token 64 chars in /srv/x/secrets/app-one.token", p.stdout)
+        self.assertIn("created, token 64 chars in /srv/x/secrets/app-one.token (mode 600, owner root)", p.stdout)
+        self.assertIn("OWNER (0, 0)", p.stdout)
         self.assertEqual(oct(os.stat(tf).st_mode & 0o777), "0o600")
         c = json.load(open(self.cf))[-1]
         self.assertEqual((c["id"], c["tools"], c["limits"]), ("app-one", ["search", "read", "research", "export", "verify", "crawl", "status"], {"per_day": 500, "tools": {"search": 200}}))
@@ -304,6 +307,31 @@ class MakeOperatorClientTest(unittest.TestCase):
         p = self.run_it(self.root, **{**self.ok, "OPERATOR_CLIENT_TOOLS": "search,serp,status", "OPERATOR_CLIENT_TOOL_LIMITS": "serp=20", "OPERATOR_CLIENT_PAID": "yes"})
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertEqual(json.load(open(self.cf))[-1]["limits"], {"per_day": 500, "tools": {"serp": 20}})
+
+    def test_owner_from_host_passwd(self):
+        p = self.run_it(self.root, **{**self.ok, "OPERATOR_CLIENT_OWNER": "ops"})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("OWNER (1000, 1000)", p.stdout); self.assertIn("(mode 600, owner ops)", p.stdout)
+        for bad in ("nobody-here", "Bad Name"):
+            root = tempfile.mkdtemp(); open(os.path.join(root, "passwd"), "w").write(open(os.path.join(self.root, "passwd")).read())
+            json.dump([], open(os.path.join(root, "clients.json"), "w"))
+            q = self.run_it(root, **{**self.ok, "OPERATOR_CLIENT_OWNER": bad})
+            self.assertEqual(q.returncode, 1, q.stdout); self.assertIn("nothing changed", q.stdout)
+            self.assertEqual(json.load(open(os.path.join(root, "clients.json"))), []); self.assertFalse(os.path.exists(os.path.join(root, "app-one.token")))
+
+    def test_owner_mode_gives_an_existing_token_file_to_a_host_user(self):
+        self.assertEqual(self.run_it(self.root, **self.ok).returncode, 0)
+        tf = os.path.join(self.root, "app-one.token"); token = open(tf).read(); before = open(self.cf).read()
+        p = self.run_it(self.root, OPERATOR_CLIENT="owner", OPERATOR_CLIENT_ID="app-one", OPERATOR_CLIENT_OWNER="ops")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("OWNER (1000, 1000)", p.stdout); self.assertIn("now owned by ops (mode 600); token unchanged", p.stdout)
+        self.assertEqual(open(tf).read(), token); self.assertEqual(open(self.cf).read(), before); self.assertNotIn(token, p.stdout)
+        self.assertEqual(oct(os.stat(tf).st_mode & 0o777), "0o600")
+        for env, why in (({"OPERATOR_CLIENT_ID": "nobody", "OPERATOR_CLIENT_OWNER": "ops"}, "no client nobody"),
+                         ({"OPERATOR_CLIENT_ID": "app-one", "OPERATOR_CLIENT_OWNER": "nobody-here"}, "no user nobody-here"),
+                         ({"OPERATOR_CLIENT_ID": "serpvet-bench", "OPERATOR_CLIENT_OWNER": "ops"}, "managed by its own service")):
+            q = self.run_it(self.root, OPERATOR_CLIENT="owner", **env)
+            self.assertEqual(q.returncode, 1, q.stdout); self.assertIn(why, q.stdout); self.assertIn("nothing changed", q.stdout)
 
     def test_update_changes_tools_and_limits_and_keeps_the_token(self):
         self.assertEqual(self.run_it(self.root, **self.ok).returncode, 0)

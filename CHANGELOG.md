@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **An operator client's token file can belong to a host user** (`OPERATOR_CLIENT_OWNER` on the ops stack, looked
+  up in the host's `/etc/passwd`): at creation, or later with `OPERATOR_CLIENT=owner` for an existing file (mode 600
+  kept, token unchanged and never read or printed), so that user can collect it without sudo.
+
 ## [0.29.0] - 2026-12-03
 
 The PageVet page guard and Google-grounded answers, live. Measured first as 0.29.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.29.0.md)).
