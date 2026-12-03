@@ -75,8 +75,9 @@ What a dealer's SEO reads in this:
 - **A rank tracker on a server reports a different page.** Datacenter captures shared no page with the residential
   browser on any query. Check rankings from where buyers search, or say where the check ran.
 
-Data: [`study.md`](study.md) (the first pass) and the runs above. Pages are reported by domain only, so listing
-titles, prices, VINs and vehicle details are not republished here.
+Data: [`study.md`](study.md) (the first pass) and the runs above. In this search study, pages are reported by domain
+only, so listing titles, prices, VINs and vehicle details are not republished here. The separate
+[buyer decision](strict-buyer-decision.md) checks specific trucks, so it links their listings and history reports.
 
 ## Update, 1 December: what the overnight runs changed
 
