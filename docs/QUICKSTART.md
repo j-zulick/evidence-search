@@ -41,7 +41,7 @@ The detailed tools from earlier releases (`research_search`, `read_page`, `googl
 **HTTP** (any language, n8n's HTTP Request node, Windmill):
 
 ```bash
-curl -s https://YOUR_HOST/v1/call -H "Authorization: Bearer $SERPVET_TOKEN" -H 'Content-Type: application/json' \
+curl -fsS https://YOUR_HOST/v1/call -H "Authorization: Bearer $SERPVET_TOKEN" -H 'Content-Type: application/json' \
   -d '{"tool":"serp","arguments":{"query":"gooseneck kettle","devices":["desktop","mobile"]}}'
 ```
 

@@ -13,7 +13,7 @@ SerpVet can be used as a plain search engine as well as for research. You get li
 None of them calls a model.
 
 ```bash
-curl -s http://127.0.0.1:8788/v1/call -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+curl -fsS http://127.0.0.1:8788/v1/call -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"tool":"compare_search","arguments":{"query":"python 3.14 free threading","time_range":"month"}}'
 ```
 
