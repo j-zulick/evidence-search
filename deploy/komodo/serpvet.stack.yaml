@@ -84,7 +84,7 @@ services:
       RESEARCH_WORKER_SOCKET: ${RESEARCH_WORKER_SOCKET:-}
       RESEARCH_BROKER_SOCKET: ${RESEARCH_BROKER_SOCKET:-}
       RESEARCH_PAGEVET_URL: ${RESEARCH_PAGEVET_URL:-}             # PageVet page guard (service "pagevet", profile "pagevet"); empty = off
-      RESEARCH_PAGEVET_REQUIRED: ${RESEARCH_PAGEVET_REQUIRED:-false}   # false = fail-open while the guard records are watched
+      RESEARCH_PAGEVET_REQUIRED: ${RESEARCH_PAGEVET_REQUIRED:-true}    # true = a page PageVet can't check never reaches a model; false = fail-open
       RESEARCH_PAGEVET_POLICY: ${RESEARCH_PAGEVET_POLICY:-high}
     volumes:
       - ${SERPVET_SECRETS_DIR:-/srv/serpvet/secrets}:/run/secrets:ro

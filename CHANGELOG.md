@@ -6,16 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **PageVet page guard in the Komodo stack, opt-in** (profile `pagevet`): PageVet 0.5.0 (pinned image), read-only,
+  no published port, on an internal network shared only with the gateway; the gateway env passes
+  `RESEARCH_PAGEVET_URL` (empty = off), `RESEARCH_PAGEVET_REQUIRED` and `RESEARCH_PAGEVET_POLICY` (default high).
+  Deployments without the profile and the URL are unchanged.
+
+### Changed
+
+- **With the guard on, it is required by default** (`RESEARCH_PAGEVET_REQUIRED` defaults to `true` in the stack file):
+  if PageVet is down or doesn't answer, a page is not sent to a model. Research jobs leave such pages out of the
+  write-up and list them as `guard_unavailable`, and page analysis refuses them with the same code, so while PageVet
+  is down research holds rather than reading unchecked pages. Set it to `false` to fail open (the reader's own text
+  goes through, with a guard record saying the guard was unavailable).
+
 ## [0.28.0] - 2026-12-03
 
 Operator clients, spend controls and fixes. Measured first as 0.28.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.28.0.md)).
 
 ### Added
 
-- **PageVet page guard in the Komodo stack, opt-in** (profile `pagevet`): PageVet 0.5.0 (pinned image), read-only,
-  no published port, on an internal network shared only with the gateway; the gateway env passes
-  `RESEARCH_PAGEVET_URL` (empty = off), `RESEARCH_PAGEVET_REQUIRED` (default false) and `RESEARCH_PAGEVET_POLICY`
-  (default high). Deployments without the profile are unchanged.
 - **Change an operator client's tools and limits on the server** (`OPERATOR_CLIENT=update` on the ops stack): backs up
   `clients.json`, keeps the client's token, and still refuses paid tools unless `OPERATOR_CLIENT_PAID=yes`.
   `OPERATOR_CLIENT=grant` adds tools to a client without touching its limits; `OPERATOR_CLIENT=list` prints ids,
