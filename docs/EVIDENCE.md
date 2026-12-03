@@ -17,7 +17,10 @@ gateway sends each page to its `POST /guard` before any model reads it and hands
 text: the text a person sees, with hidden channels dropped and instruction-like paragraphs replaced by a marker.
 PageVet is deterministic (no model, no key). Off by default; with the variable unset nothing changes. Use
 PageVet 0.5.0 or later: earlier versions refuse a request that carries both `url` and `html`. The gateway also
-accepts the older answer shapes (`removed` as counts per channel, `max_severity: null`).
+accepts the older answer shapes (`removed` as counts per channel, `max_severity: null`). In the Komodo stack, add
+`pagevet` to `COMPOSE_PROFILES` and set `RESEARCH_PAGEVET_URL=http://pagevet:8790`: the `pagevet` service (PageVet 0.5.0,
+pinned) runs read-only with no published port, on an internal network the gateway shares and nothing else reaches. In the stack file the guard is required by default (`RESEARCH_PAGEVET_REQUIRED=true`): a page PageVet can't check is
+kept out of model context and listed as `guard_unavailable`; set it to `false` to fail open.
 
 | Where page text reaches a model | What the model gets with the guard on |
 |---|---|
@@ -40,7 +43,7 @@ Decisions:
   `stage: guard`, `status: guard_blocked` and the finding kinds and ids; `analyze_page` answers `guard_blocked` with
   the same list in `guard_findings`.
 - Guard down, timed out, or an answer that fails the schema (`guard_response_invalid`; never trusted):
-  with `RESEARCH_PAGEVET_REQUIRED=false` (default) the page goes through as read, marked `guard.status: unavailable`
+  with `RESEARCH_PAGEVET_REQUIRED=false` (the gateway's default when the variable is unset; the Komodo stack file sets `true`) the page goes through as read, marked `guard.status: unavailable`
   with the reason; with `true` it is kept out (`guard_unavailable`).
 
 Stored with each research evidence record when the guard ran (`guard`, schema `serpvet.guard/1`):
