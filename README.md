@@ -10,7 +10,15 @@
 SerpVet is a self-hosted search and research service. It records what each search engine showed for a query, on each
 device and session, and it backs every research claim with a quote from a saved copy of the page.
 
-[Search it live at serpvet.com](https://serpvet.com) · [Replay a saved research job](#try-it-with-no-keys) · [Inspect an example](docs/examples/pep-779/) · [Read the limitations](#limitations)
+**Two ways in:**
+
+- **Compare engines on one search:** [open a saved search on serpvet.com](https://serpvet.com/?q=python+3.14+free+threading&view=engines).
+  No sign-in. Each result lists the engines that found it, its rank on each engine and how many independent indexes
+  agree; "How this was found" explains the count.
+- **Verify a saved citation offline:** [one command, no keys, no network](#one-finding-you-can-check) re-checks a quote
+  against a SHA-256-hashed WARC copy of its source, and rejects a quote that isn't there.
+
+[Replay a saved research job](#try-it-with-no-keys) · [Inspect an example](docs/examples/pep-779/) · [Read the limitations](#limitations)
 
 ## TL;DR
 
@@ -100,10 +108,15 @@ with the same arguments.
 
 ```bash
 bash scripts/setup.sh me                                  # creates deploy/.env + deploy/clients.json, prints your token once
+read -rs TOKEN && export TOKEN                            # paste the printed token, press Enter (not echoed, not in history)
 docker compose -f deploy/compose.yaml up -d --build       # or pull the release images: docs/DEPLOY.md
-curl -s http://127.0.0.1:8788/v1/call -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+curl -fsS http://127.0.0.1:8788/v1/call -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"tool":"search","arguments":{"query":"python 3.14 free threading"}}'
 ```
+
+`setup.sh` prints the token once and stores only its SHA-256, so keep a copy in a password manager. In a new shell,
+run the `read -rs TOKEN` line again. `curl -fsS` makes an HTTP error (a wrong token gives 401) fail visibly instead of
+printing nothing.
 
 MCP endpoint: `http://127.0.0.1:8788/mcp` with the same bearer token. Web app: `http://127.0.0.1:8792/`.
 

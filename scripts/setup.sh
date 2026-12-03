@@ -39,6 +39,7 @@ echo
 echo "Bearer token for '$CLIENT' (shown once; keep it in a password manager):"
 echo "$TOKEN"
 echo
+echo "Load it in your shell: read -rs TOKEN && export TOKEN   (paste it, press Enter; not echoed)"
 COMPOSE=deploy/compose.yaml; [ "$MODE" = "--lite" ] && COMPOSE=deploy/compose.lite.yaml
 echo "Start:         docker compose -f $COMPOSE up -d --build"
 echo "Web app:       http://127.0.0.1:8792/   (put deploy/app/nginx-location.conf in front of it to expose it)"

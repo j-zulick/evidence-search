@@ -1,5 +1,17 @@
 # Example: a Sarasota shopper's searches for a used F-150
 
+> **Read this first: two limits on the counts below.**
+>
+> - **Parser correction, 1 December.** The server's short lists (3–6 results on desktop, 1–2 on mobile and tablet)
+>   came from SerpVet's parser and from links it couldn't resolve, not from Google. The parser was fixed in 0.12.2,
+>   and unresolved links have been kept since 0.17.0. The server's result counts and overlaps from 30 November are a
+>   historical record of that parser. They don't measure Google. See
+>   [Update, 1 December](#update-1-december-what-the-overnight-runs-changed).
+> - **Conditions differ, so effects can't be separated.** The signed-in lists came from a residential browser and the
+>   signed-out lists from a datacenter server that sent no fixed location. Location, network, session and device all
+>   changed at once, so low overlap between them doesn't isolate a ranking or personalisation effect. Only the
+>   signed-in vs `pws=0` pair was captured under the same conditions.
+
 **TL;DR.** A shopper in Sarasota, Florida wants a used 2021–2023 Ford F-150 Lariat FX4 that meets four conditions: no
 accidents, a CARFAX report included that shows it clean, under 50,000 miles, and all original paint. Searching from
 Florida, that shopper lands on dealer and marketplace listings, not on the maker's site. On 30 November 2026 the
