@@ -40,7 +40,9 @@ test('static files carry a strict CSP and no inline script is needed', async t =
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-security-policy'), SECURITY_HEADERS['Content-Security-Policy']);
   assert.match(r.headers.get('content-security-policy'), /script-src 'self'/);
-  const html = await r.text(); assert.ok(!/<script>[^<]/.test(html)); assert.ok(!/ on[a-z]+=/.test(html));
+  const html = await r.text(); const lower = html.toLowerCase();
+  for (const part of lower.split('<script').slice(1)) assert.match(part, /^[^>]*\ssrc=/, 'every script tag loads a file; no inline script');
+  assert.ok(!/ on[a-z]+=/.test(html));
   assert.equal((await fetch(base + '/app.js')).headers.get('content-type'), 'text/javascript; charset=utf-8');
   assert.equal((await fetch(base + '/../server.mjs')).status, 404);
 });
