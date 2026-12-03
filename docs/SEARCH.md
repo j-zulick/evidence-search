@@ -351,7 +351,7 @@ page and `gateway/src/gemini-grounding.mjs` are the two places to update.
 |---|---|---|
 | `GEMINI_API_KEY` | (unset = off) | Gemini API key. Sent only in the `x-goog-api-key` header |
 | `GEMINI_GROUNDING_MODEL` | `gemini-3.5-flash` | Any Gemini model that supports Grounding with Google Search |
-| `RESEARCH_GROUNDING_DAILY_QUERY_CAP` | `500` | Billed Google searches per UTC day; requests stop with `grounding_budget_exhausted` once reached |
+| `RESEARCH_GROUNDING_DAILY_QUERY_CAP` | `500` (`20` in the Komodo stack) | Billed Google searches per UTC day; requests stop with `grounding_budget_exhausted` once reached |
 | `RESEARCH_GROUNDING_MAX_QUERIES_PER_REQUEST` | `10` | Above this, the answer is flagged `queries_over_per_request_limit` |
 | `RESEARCH_GROUNDING_TIMEOUT_MS` | `60000` | Request timeout |
 | `RESEARCH_GROUNDING_ENABLED` | `true` | Set `false` to switch it off while keeping the key |

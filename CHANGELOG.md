@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Google-grounded answers can be turned on in the Komodo stack:** the stack passes `GEMINI_API_KEY` to the gateway
+  (empty = off, as before) with a daily cap of 20 billed grounded searches (`RESEARCH_GROUNDING_DAILY_QUERY_CAP`).
+
 ### Fixed
 
 - **Escaped text in job listings and cleared pages is decoded once.** `&amp;lt;` now reads as `&lt;`, not `<`

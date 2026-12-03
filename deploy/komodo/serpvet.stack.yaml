@@ -65,6 +65,8 @@ services:
       RESEARCH_GOOGLE_DIRECT_DEVICES: desktop,mobile,tablet
       RESEARCH_ANSWER_CLIENTS: ${RESEARCH_ANSWER_CLIENTS:-}   # client ids that may ask the answer engines (OpenRouter money, Google AI Mode); unset = any client granted serp or geo_track_run
       RESEARCH_OPEN_ONLY_CLIENTS: ${RESEARCH_OPEN_ONLY_CLIENTS:-}   # client ids limited to the open engines and YaCy (the public site's visitors): never Google, never paid calls
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}                       # Google-grounded answers (grounded_answer, display-only); empty = off
+      RESEARCH_GROUNDING_DAILY_QUERY_CAP: ${RESEARCH_GROUNDING_DAILY_QUERY_CAP:-20}   # billed grounded Google searches per UTC day
       RESEARCH_APP_URL: ${RESEARCH_APP_URL:-}               # the web app's public https address; compare answers then link to its /grid page
       RESEARCH_YACY_URL: ${YACY_URL:-}                     # your own YaCy index, asked by the gateway itself (Digest login); empty = off
       RESEARCH_YACY_USER: ${YACY_USER:-admin}
