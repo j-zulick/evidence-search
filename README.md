@@ -35,7 +35,9 @@ assistants call tools.
 - **Answer engines:** ask Google AI Mode, ChatGPT, Perplexity and Gemini the same question and check every citation
   against the page it points to: is the sentence it supports on that page? Answers and checks are saved, and a tracked
   set shows which engines cite or name a site over time. ChatGPT, Perplexity and Gemini go through OpenRouter (your
-  key, a $2/day cap in code); Gemini searches with Exa, never Google grounding.
+  key, a $2/day cap in code); Gemini searches with Exa, never Google grounding. Separately, the web app can show a
+  Google-grounded Gemini answer (`grounded_answer`, your Gemini key, 20 grounded searches a day by default),
+  displayed as Google returns it and never stored or reused.
 - **Public search page (optional):** `APP_MODE=public` serves one search box for anyone, with no sign-in; it runs at
   [serpvet.com](https://serpvet.com). It searches the open engines and YaCy only, tags each result with the engines
   that found it and the device it was captured as, and has rate limits, daily limits and a short cache. Each result
@@ -44,7 +46,10 @@ assistants call tools.
   page of results as CSV or JSON, copy a link to the search, and add it to their browser's search bar. The gateway refuses the visitor client every route to Google, the answer engines
   and paid models ([docs/DEPLOY.md](docs/DEPLOY.md#public-site-app_modepublic)).
 - **Research with proof:** ask a question; every claim quotes a saved, SHA-256-hashed WARC copy of its source, and
-  `verify` re-checks the quote against the saved and live page, even weeks later.
+  `verify` re-checks the quote against the saved and live page, even weeks later. With the optional
+  [PageVet](https://github.com/j-zulick/pagevet) page guard on, a model reads only pages PageVet has checked for hidden
+  instructions ([docs/EVIDENCE.md](docs/EVIDENCE.md); measured live in
+  [0.29.0](docs/release-evidence/0.29.0.md)).
 - **For other projects:** one token per project, nine tools over MCP or HTTP, and a Tavily-compatible `/search`
   ([docs/QUICKSTART.md](docs/QUICKSTART.md)).
 - **Free by default:** SearXNG, a private browser route for Google, a local model, and optionally your own

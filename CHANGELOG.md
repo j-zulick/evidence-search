@@ -6,16 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Added
+## [0.29.0] - 2026-12-03
 
-- **Two ops jobs for live checks:** `JOB=guard` prints the page guard's status and the guard record of every page one
-  research job read (status, findings, input; never the page text); `JOB=grounded` makes one Google-grounded answer and
-  prints only its status, lengths and counts, never the answer, its sources or its Search Suggestions.
-
-## [0.29.0-rc.1] - 2026-12-03
-
-First pre-release of 0.29.0, for live measurement: the PageVet page guard (required) and Google-grounded answers on the
-live stack.
+The PageVet page guard and Google-grounded answers, live. Measured first as 0.29.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.29.0.md)).
 
 ### Added
 
@@ -23,6 +16,12 @@ live stack.
   no published port, on an internal network shared only with the gateway; the gateway env passes
   `RESEARCH_PAGEVET_URL` (empty = off), `RESEARCH_PAGEVET_REQUIRED` and `RESEARCH_PAGEVET_POLICY` (default high).
   Deployments without the profile and the URL are unchanged.
+- **Two ops jobs for live checks:** `JOB=guard` prints the page guard's status and the guard record of every page one
+  research job read (status, findings, input; never the page text); `JOB=grounded` makes one Google-grounded answer and
+  prints only its status, lengths and counts, never the answer, its sources or its Search Suggestions. The bench client
+  also gets `research_status`, and `grounded_answer` only with `BENCH_PAID_TOOLS=grounded_answer` on the ops stack.
+- **Sarasota example: a strict buyer decision** (`docs/examples/f150-sarasota/strict-buyer-decision.md`): no truck
+  reviewed through December 2 met the brief, with the reasons per listing.
 
 ### Changed
 
@@ -31,6 +30,8 @@ live stack.
   write-up and list them as `guard_unavailable`, and page analysis refuses them with the same code, so while PageVet
   is down research holds rather than reading unchecked pages. Set it to `false` to fail open (the reader's own text
   goes through, with a guard record saying the guard was unavailable).
+- The Sarasota search study's "no VINs" line covers the search study only; the 0.28.0 evidence names the operator
+  client generically.
 
 ## [0.28.0] - 2026-12-03
 
