@@ -51,7 +51,8 @@ assistants call tools.
   instructions ([docs/EVIDENCE.md](docs/EVIDENCE.md); measured live in
   [0.29.0](docs/release-evidence/0.29.0.md)).
 - **For other projects:** one token per project, nine tools over MCP or HTTP, and a Tavily-compatible `/search`
-  ([docs/QUICKSTART.md](docs/QUICKSTART.md)).
+  ([docs/QUICKSTART.md](docs/QUICKSTART.md), with a worked example of a
+  [source-monitoring app](docs/QUICKSTART.md#5-example-a-source-monitoring-app)).
 - **Free by default:** SearXNG, a private browser route for Google, a local model, and optionally your own
   [YaCy](docs/SEARCH.md#your-own-index-yacy) index (a search engine you run yourself, with its own crawler, not a
   front end for Google or Bing). SERP API keys and paid models are

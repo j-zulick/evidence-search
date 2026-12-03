@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Quickstart: a source-monitoring app as a worked example** of another project using SerpVet (watch, compare,
+  read safely, keep proof, Tavily-compatible `/search`), linked from the README.
+
 ## [0.30.0] - 2026-12-03
 
 The page guard on PageVet 1.0.0, and token files a host user can collect. Measured first as 0.30.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.30.0.md)).
