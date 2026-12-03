@@ -6,9 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.30.0-rc.1] - 2026-12-03
+## [0.30.0] - 2026-12-03
 
-First pre-release of 0.30.0, for live measurement: the page guard on PageVet 1.0.0, and token files a host user can collect.
+The page guard on PageVet 1.0.0, and token files a host user can collect. Measured first as 0.30.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.30.0.md)).
 
 ### Changed
 
