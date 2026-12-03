@@ -194,7 +194,9 @@ An API hostname for other projects (for example `api.your.host` in front of the 
 `SERPVET_SECRETS_DIR/<id>.token` (mode 600, root); the log shows the token's length and the file's path, never the
 token. Then clear `OPERATOR_CLIENT` and redeploy the serpvet stack (the gateway reads `clients.json` at start).
 `OPERATOR_CLIENT=update` with the same inputs changes an existing client's tools and limits instead (backup first, token
-unchanged), with the same rule for paid tools.
+unchanged), with the same rule for paid tools. `OPERATOR_CLIENT=grant` adds the listed tools to an existing client and
+keeps its other tools, limits and token (`grounded_answer` also counts as paid). `OPERATOR_CLIENT=list` prints each
+client's id, tools and limits, never a token.
 - **What the tools can spend:** `search` (default `sources: both`) puts Google next to the open engines, so it uses
   the shared Google budget but never money. `serp` and `track` can also ask the answer engines, which spend
   OpenRouter money and Google AI Mode calls; the service refuses them (and `geo_track_run`, `all`) unless

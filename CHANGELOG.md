@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - **Change an operator client's tools and limits on the server** (`OPERATOR_CLIENT=update` on the ops stack): backs up
   `clients.json`, keeps the client's token, and still refuses paid tools unless `OPERATOR_CLIENT_PAID=yes`.
+  `OPERATOR_CLIENT=grant` adds tools to a client without touching its limits; `OPERATOR_CLIENT=list` prints ids,
+  tools and limits only. `grounded_answer` counts as a paid tool.
 
 ### Fixed
 
