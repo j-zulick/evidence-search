@@ -85,7 +85,27 @@ client.search("python 3.14 free threading", max_results=5)
 - **Mobile and signed-in are conditions, not facts about a page.** Compare like with like, and record the conditions
   with any finding.
 
-## 5. The lite stack
+## 5. Example: a source-monitoring app
+
+An app that watches which sources a topic's searches surface, and whether they change, can lean on SerpVet for the
+searching, reading and proof, and keep only its own records:
+
+- **Watch what searchers see.** `search` (or `research_search`) per tracked query, with `device`, `location` and
+  `language` set, returns each result's rank on each engine and the conditions it was captured under; `track` keeps
+  a site's visibility over time, and the drift check flags a set of results that changed.
+- **Compare engines and conditions.** `compare_search` gives one row per page with Google's rank, the other engines'
+  ranks and where they agree; capture the same query on desktop and mobile, or signed in and out, and compare like
+  with like.
+- **Read sources safely.** `read` fetches a page as clean text, with the page guard checking it for hidden
+  instructions first when it is on; failed reads come back with the source's HTTP status.
+- **Keep proof.** `research` and `export` save each source as a SHA-256-hashed WARC copy; `verify` re-checks a quote
+  against the saved and the live page, so a change in a watched source can be shown, not just reported.
+- **Plug in without new code.** The Tavily-compatible `/search` works for apps that already speak Tavily.
+
+Give the app its own token with only the tools it needs (for example `research_search`, `compare_search` and
+`research_status`), with per-day limits, as in [DEPLOY.md](DEPLOY.md); paid tools stay off unless you allow them.
+
+## 6. The lite stack
 
 `deploy/compose.lite.yaml` runs the gateway, SearXNG and the web app in about 1 GB of RAM:
 
