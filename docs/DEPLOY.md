@@ -18,8 +18,9 @@ gets a GitHub artifact attestation (`gh attestation verify oci://… --owner j-z
 
 ```bash
 git clone https://github.com/j-zulick/serpvet && cd serpvet
+V=$(git describe --tags --abbrev=0 --exclude '*-rc.*') && git checkout -q "$V"   # the latest release tag
 bash scripts/setup.sh you                        # .env, clients.json, app and crawl tokens
-echo "SERPVET_VERSION=1.0.0" >> deploy/.env     # use released images
+echo "SERPVET_VERSION=${V#v}" >> deploy/.env     # use the released images for that tag
 docker login ghcr.io                             # only while the packages are private (token with read:packages)
 cd deploy && docker compose pull && docker compose up -d --no-build
 ```
@@ -35,9 +36,10 @@ Optional profiles can be added to both commands:
 ## Upgrade and rollback
 
 ```bash
-sed -i 's/^SERPVET_VERSION=.*/SERPVET_VERSION=1.1.0/' deploy/.env
+NEW=X.Y.Z; OLD=$(sed -n 's/^SERPVET_VERSION=//p' deploy/.env)   # X.Y.Z: the release to move to
+sed -i "s/^SERPVET_VERSION=.*/SERPVET_VERSION=$NEW/" deploy/.env
 cd deploy && docker compose pull && docker compose up -d --no-build      # upgrade
-sed -i 's/^SERPVET_VERSION=.*/SERPVET_VERSION=1.0.0/' deploy/.env && docker compose up -d --no-build   # roll back
+sed -i "s/^SERPVET_VERSION=.*/SERPVET_VERSION=$OLD/" .env && docker compose up -d --no-build          # roll back (still in deploy/)
 ```
 
 State lives in the `gateway-state` volume: jobs.db, evidence and WARC files. It is untouched by image changes.
@@ -193,6 +195,10 @@ An API hostname for other projects (for example `api.your.host` in front of the 
 `make-operator-client` service backs up `clients.json`, adds the client and writes a random token only to
 `SERPVET_SECRETS_DIR/<id>.token` (mode 600, root); the log shows the token's length and the file's path, never the
 token. Then clear `OPERATOR_CLIENT` and redeploy the serpvet stack (the gateway reads `clients.json` at start).
+`OPERATOR_CLIENT=update` with the same inputs changes an existing client's tools and limits instead (backup first, token
+unchanged), with the same rule for paid tools. `OPERATOR_CLIENT=grant` adds the listed tools to an existing client and
+keeps its other tools, limits and token (`grounded_answer` also counts as paid). `OPERATOR_CLIENT=list` prints each
+client's id, tools and limits, never a token.
 - **What the tools can spend:** `search` (default `sources: both`) puts Google next to the open engines, so it uses
   the shared Google budget but never money. `serp` and `track` can also ask the answer engines, which spend
   OpenRouter money and Google AI Mode calls; the service refuses them (and `geo_track_run`, `all`) unless
@@ -272,12 +278,12 @@ Hosted deployments can let people create their own gateway token. Off by default
 node gateway/bin/clients.mjs invite --preset research --per-day 200 --uses 5 --days 14
 
 # a user signs up
-curl -s https://research.example.com/v1/signup -H 'content-type: application/json' \
+curl -fsS https://research.example.com/v1/signup -H 'content-type: application/json' \
   -d '{"name":"alice","invite":"<code>"}'
 # → 201 {"client_id":"u-alice","token":"…","tools":[…],"limits":{"per_day":200}}   (token shown once)
 
 # the user can delete their own client
-curl -s -X POST https://research.example.com/v1/signup/revoke -H "authorization: Bearer $TOKEN" \
+curl -fsS -X POST https://research.example.com/v1/signup/revoke -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{}'
 ```
 
