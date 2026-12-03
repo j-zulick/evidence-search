@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The page guard in the Komodo stack runs PageVet 1.0.0** (was 0.5.0; `required` and policy `high` unchanged). PageVet 1.0.0
+  answers `removed` as a total and `removed_by_channel` per channel; the gateway reads the total.
+
 ### Added
 
 - **An operator client's token file can belong to a host user** (`OPERATOR_CLIENT_OWNER` on the ops stack, looked
