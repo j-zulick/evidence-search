@@ -196,7 +196,7 @@ class OpsJobsTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         out = json.loads(p.stdout[p.stdout.index("{"):])
         self.assertEqual((out["status"], out["topics"], out["captured"], out["ai_overview_shown"], out["citations_listed"]), ("partial", 3, 2, 1, 1))
-        self.assertEqual((out["references"], out["unique_urls"], out["unique_domains"], out["google_calls"]), (2, 2, 2, 3))
+        self.assertEqual((out["references"], out["unique_urls"], out["unique_domains"], out["google_calls"], out["attempts"]), (2, 2, 2, 2, 3))
         dest = os.path.join(exp, "study-cited")
         self.assertEqual(sorted(os.listdir(dest)), ["01-brake-rotors.json", "02-home-solar-cost.json", "03-blocked-query.json", "index.json"])
         doc = json.load(open(os.path.join(dest, "01-brake-rotors.json")))

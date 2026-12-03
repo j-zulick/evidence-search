@@ -798,13 +798,15 @@ def job_aicited(j):
         return out
     dest = os.path.join(env("EXPORT_DIR"), slug(env("EXPORT_NAME", os.path.basename(j.out)))) if env("EXPORT_DIR") else j.out
     os.makedirs(dest, exist_ok=True)
-    gap, rows, urls, domains, calls = float(env("GAP", "20")), [], set(), set(), 0
+    gap, rows, urls, domains, calls, tried = float(env("GAP", "20")), [], set(), set(), 0, 0
     for i, (topic, query) in enumerate(topics):
         if i:
             time.sleep(gap)
         r = j.call("serp", {"action": "features", "query": query, "devices": ["desktop"], "samples": 1}, timeout=300)
         attempts = r.get("attempts") or []
-        calls += len(attempts)
+        done = sum(1 for a in attempts if a.get("status") in ("ok", "no_results"))   # looks that returned a results page
+        calls += done
+        tried += len(attempts)
         snap = (r.get("snapshots") or [{}])[-1] if r.get("status") == "ok" else {}
         aio = snap.get("ai_overview") or {}
         refs = [{"index": x.get("index", n), "title": x.get("title"), "url": x.get("url"), "domain": x.get("domain")}
@@ -822,13 +824,13 @@ def job_aicited(j):
             json.dump(doc, f, indent=1, sort_keys=True)
         urls.update(x["url"] for x in refs)
         domains.update(doc["ai_overview"]["cited_domains"])
-        rows.append({"topic": topic, "query": query, "file": fname, "status": r.get("status"), "provider": r.get("provider"), "google_calls": len(attempts),
+        rows.append({"topic": topic, "query": query, "file": fname, "status": r.get("status"), "provider": r.get("provider"), "google_calls": done, "attempts": len(attempts),
                      "ai_overview_shown": shown, "citations": aio.get("citations"), "references": len(refs), "cited_domains": len(doc["ai_overview"]["cited_domains"])})
     ok = [x for x in rows if x["status"] == "ok"]
     out = {"status": "ok" if len(ok) == len(rows) else "partial" if ok else "no_capture", "schema": "serpvet.ai_cited_sources/v1", "export_dir": dest,
            "topics": len(rows), "captured": len(ok), "ai_overview_shown": sum(1 for x in rows if x["ai_overview_shown"]),
            "citations_listed": sum(1 for x in rows if x["citations"] == "listed"), "references": sum(x["references"] for x in rows),
-           "unique_urls": len(urls), "unique_domains": len(domains), "google_calls": calls, "answer_engine_calls": 0, "grounded_answer_calls": 0, "rows": rows}
+           "unique_urls": len(urls), "unique_domains": len(domains), "google_calls": calls, "attempts": tried, "answer_engine_calls": 0, "grounded_answer_calls": 0, "rows": rows}
     with open(os.path.join(dest, "index.json"), "w") as f:
         json.dump(out, f, indent=1, sort_keys=True)
     if env("EXPORT_OWNER"):
