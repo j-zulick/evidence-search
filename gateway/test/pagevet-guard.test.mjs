@@ -67,6 +67,11 @@ test('response mapping: tolerant of finding shapes, strict on the core fields; a
   assert.equal(older.ok, true); assert.equal(older.value.removed, 3); assert.equal(older.value.max_severity, null);
   assert.equal(mapGuardResponse({ allowed: true, text: 'x', findings: [], removed: null }).value.removed, null);
   assert.equal(mapGuardResponse({ allowed: false, text: 'x', findings: [{ id: 'a', rule: 'hidden_text', severity: 'high' }], removed: 1, removed_by_channel: { css_hidden: 1 }, policy: 'high' }).value.max_severity, 'high');
+  // PageVet 1.0.0: removed is the total, removed_by_channel the per-channel counts (ignored here).
+  const v1 = mapGuardResponse({ allowed: true, text: 'clean', findings: [], removed: 0, removed_by_channel: {}, policy: 'high', receipt: { v: 1 } });
+  assert.equal(v1.ok, true); assert.equal(v1.value.removed, 0); assert.equal(v1.value.max_severity, null); assert.deepEqual(v1.value.receipt, { v: 1 });
+  const v1b = mapGuardResponse({ allowed: false, text: '', findings: [{ id: 'h1', rule: 'hidden_text', severity: 'high' }], removed: 2, removed_by_channel: { css_hidden: 1, comment: 1 }, max_severity: 'high', policy: 'high' });
+  assert.equal(v1b.ok, true); assert.equal(v1b.value.allowed, false); assert.equal(v1b.value.removed, 2); assert.equal(v1b.value.max_severity, 'high');
   for (const bad of [null, [], 'text', {}, { allowed: 'yes', text: 'x', findings: [] }, { allowed: true, text: 1, findings: [] }, { allowed: true, text: 'x' }, { allowed: true, text: 'x', findings: [1] },
     { allowed: true, text: 'x', findings: [], removed: -1 }, { allowed: true, text: 'x', findings: [], receipt: 'r' },
     { allowed: true, text: 'x', findings: [], removed: { css_hidden: -1 } }, { allowed: true, text: 'x', findings: [], removed: { css_hidden: 'two' } }])
