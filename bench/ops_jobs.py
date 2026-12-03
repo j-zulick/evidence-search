@@ -40,6 +40,15 @@ summary. The client token is read from TOKEN_FILE and never printed. Standard li
                   real page; reports per engine status, citations, verdicts, cost and the day's spend against the $2 cap.
                   TARGET_DOMAIN and LOCATION are optional. JOB=import with IMP_SURFACE=ai_mode imports AI Mode pages.
 
+    JOB=aicited   the sources Google's AI Overview cites, one Google search per topic: for each item in QUERIES
+                  (";;;"-separated; "topic|query" names the topic) one serp action=features look (desktop, one sample),
+                  then one JSON file per topic plus index.json in EXPORT_DIR/EXPORT_NAME (default: the run directory),
+                  owned by EXPORT_OWNER ("uid:gid") when set. Each file lists the references (title, url, domain), the
+                  cited domains and the route used; the overview's text is kept only as a length and a SHA-256. Asks no
+                  answer engine and no grounded answer. Stops before any Google call when a billed SERP API is configured
+                  (that route can cost two calls a topic) unless AICITED_ALLOW_SERP_API=yes, and when there are more
+                  topics than AICITED_MAX (default 6, the hourly Google budget). Waits GAP seconds (default 20) between topics.
+
     JOB=site      the public site (APP_MODE=public) as a visitor sees it, measured from the server: the pages, one search for
                   QUERY (twice: the second should come from the cache), the app routes a visitor must not reach (404), and,
                   with the visitor client's own token (VISITOR_TOKEN_FILE), the gateway refusing every route to Google and
@@ -749,9 +758,92 @@ def job_grounded(j):
             "google_grounded": st.get("google_grounded"), "pagevet": st.get("pagevet")}
 
 
+def slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "topic"
+
+
+def topics_from_env():
+    """QUERIES items as (topic, query): "topic|query", or the query alone (it is then its own topic)."""
+    out = []
+    for item in queries_from_items():
+        topic, _, query = item.rpartition("|")
+        out.append(((topic or query).strip(), query.strip()))
+    return out
+
+
+def queries_from_items():
+    items = split_items(env("QUERIES"))
+    if not items and env("QFILE"):
+        with open(repo_path(env("QFILE"))) as f:
+            items = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    return items
+
+
+def job_aicited(j):
+    """One serp action=features look per topic; the AI Overview's references written as JSON for another tool to read."""
+    import hashlib
+    topics = topics_from_env()
+    cap = int(env("AICITED_MAX", "6"))
+    if not topics:
+        raise RuntimeError("aicited needs QUERIES (or QFILE): one query per topic")
+    if len(topics) > cap:
+        raise RuntimeError("aicited: %d topics is over AICITED_MAX=%d (one Google search each, inside the hourly budget)" % (len(topics), cap))
+    st = j.call("research_status", {})
+    providers = ((st.get("google") or {}).get("providers")) or {}
+    billed = sorted(p for p in ("serpapi", "serper") if (providers.get(p) or {}).get("configured"))
+    if billed and env("AICITED_ALLOW_SERP_API") != "yes":
+        out = {"status": "refused", "reason": "billed_serp_api_configured", "providers": billed, "google_calls": 0,
+               "hint": "the features look would use a billed SERP API (up to two calls a topic); set AICITED_ALLOW_SERP_API=yes to allow it"}
+        j.save("aicited.json", out)
+        return out
+    dest = os.path.join(env("EXPORT_DIR"), slug(env("EXPORT_NAME", os.path.basename(j.out)))) if env("EXPORT_DIR") else j.out
+    os.makedirs(dest, exist_ok=True)
+    gap, rows, urls, domains, calls = float(env("GAP", "20")), [], set(), set(), 0
+    for i, (topic, query) in enumerate(topics):
+        if i:
+            time.sleep(gap)
+        r = j.call("serp", {"action": "features", "query": query, "devices": ["desktop"], "samples": 1}, timeout=300)
+        attempts = r.get("attempts") or []
+        calls += len(attempts)
+        snap = (r.get("snapshots") or [{}])[-1] if r.get("status") == "ok" else {}
+        aio = snap.get("ai_overview") or {}
+        refs = [{"index": x.get("index", n), "title": x.get("title"), "url": x.get("url"), "domain": x.get("domain")}
+                for n, x in enumerate(aio.get("references") or []) if isinstance(x, dict) and x.get("url")]
+        text = aio.get("text") or ""
+        shown = bool((snap.get("present") or {}).get("ai_overview") or aio)
+        doc = {"schema": "serpvet.ai_cited_sources/v1", "topic": topic, "query": query, "status": r.get("status"), "reason": r.get("reason") or r.get("hint"),
+               "captured_at": snap.get("captured_at"), "device": r.get("device"), "language": r.get("language"), "country": r.get("country"),
+               "provider": r.get("provider"), "coverage": r.get("coverage"), "attempts": attempts, "raw_sha256": snap.get("raw_sha256"),
+               "ai_overview": {"shown": shown, "citations": aio.get("citations"), "text_chars": len(text),
+                               "text_sha256": hashlib.sha256(text.encode()).hexdigest() if text else None,
+                               "references": refs, "cited_domains": sorted({x["domain"] for x in refs if x["domain"]})}}
+        fname = "%02d-%s.json" % (i + 1, slug(topic))
+        with open(os.path.join(dest, fname), "w") as f:
+            json.dump(doc, f, indent=1, sort_keys=True)
+        urls.update(x["url"] for x in refs)
+        domains.update(doc["ai_overview"]["cited_domains"])
+        rows.append({"topic": topic, "query": query, "file": fname, "status": r.get("status"), "provider": r.get("provider"), "google_calls": len(attempts),
+                     "ai_overview_shown": shown, "citations": aio.get("citations"), "references": len(refs), "cited_domains": len(doc["ai_overview"]["cited_domains"])})
+    ok = [x for x in rows if x["status"] == "ok"]
+    out = {"status": "ok" if len(ok) == len(rows) else "partial" if ok else "no_capture", "schema": "serpvet.ai_cited_sources/v1", "export_dir": dest,
+           "topics": len(rows), "captured": len(ok), "ai_overview_shown": sum(1 for x in rows if x["ai_overview_shown"]),
+           "citations_listed": sum(1 for x in rows if x["citations"] == "listed"), "references": sum(x["references"] for x in rows),
+           "unique_urls": len(urls), "unique_domains": len(domains), "google_calls": calls, "answer_engine_calls": 0, "grounded_answer_calls": 0, "rows": rows}
+    with open(os.path.join(dest, "index.json"), "w") as f:
+        json.dump(out, f, indent=1, sort_keys=True)
+    if env("EXPORT_OWNER"):
+        uid, gid = (int(x) for x in env("EXPORT_OWNER").split(":"))
+        for name in [""] + os.listdir(dest):
+            os.chown(os.path.join(dest, name), uid, gid)
+    j.save("aicited.json", out)
+    if not ok:
+        raise RuntimeError("aicited: no topic was captured (%s)" % ", ".join(sorted({str(x["status"]) for x in rows})))
+    return out
+
+
 JOBS = {"answers": job_answers, "check": job_check, "auto": job_auto, "report": job_report, "events": job_events, "compare": job_compare, "study": job_study,
         "run1": job_run1, "lfpush": job_lfpush, "import": job_import, "compare3": job_compare3, "peek": job_peek, "drift": job_drift, "engines": job_engines, "mcp": job_mcp, "crawl": job_crawl, "yacy": job_yacy, "planner": job_planner, "site": job_site,
-        "guard": job_guard, "grounded": job_grounded}
+        "guard": job_guard, "grounded": job_grounded, "aicited": job_aicited}
 
 
 def main():

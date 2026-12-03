@@ -10,6 +10,12 @@ All notable changes to this project are documented here. The format follows
 
 - **Quickstart: a source-monitoring app as a worked example** of another project using SerpVet (watch, compare,
   read safely, keep proof, Tavily-compatible `/search`), linked from the README.
+- **`JOB=aicited` on the ops stack: the sources Google's AI Overview cites, as files.** One Google search per topic
+  (`QUERIES`, `topic|query`), one JSON file per topic plus `index.json` in a mounted exports folder
+  (`SERPVET_EXPORTS_DIR`, `EXPORT_NAME`, `EXPORT_OWNER`). Each file lists the cited pages and domains and the route
+  used; the overview's text is kept only as a length and a SHA-256. It asks no answer engine and no grounded answer,
+  stops before any Google call when a billed SERP API is configured (unless `AICITED_ALLOW_SERP_API=yes`), and
+  refuses more topics than `AICITED_MAX` (default 6).
 
 ## [0.30.0] - 2026-12-03
 

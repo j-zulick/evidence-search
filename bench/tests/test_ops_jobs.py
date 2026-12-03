@@ -19,6 +19,7 @@ PAGES = [{"url_key": "a.example/1", "ranks": [1, 1, None]}, {"url_key": "b.examp
 class Fake(BaseHTTPRequestHandler):
     calls = []
     hooks = []
+    billed = False
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
@@ -53,6 +54,17 @@ class Fake(BaseHTTPRequestHandler):
             out = {"status": "ok", "condition": "desktop/signed_out", "left_out": {"bing": "not_asked"},
                    "engines": {"google": {"status": "ok", "blocks": {"ad": 0, "local_pack": 1, "sponsored_listings": 1, "knowledge_panel": 0},
                                           "extraction": "parser", "page_shape": {"layout": "rso", "title_links": 7, "headings": ["Places"]}}}}
+        elif body["tool"] == "research_status":
+            out = {"status": "ok", "google": {"providers": {"serpapi": {"configured": Fake.billed}, "browser": {"configured": True}}}}
+        elif body["tool"] == "serp" and a.get("action") == "features":
+            shown = "solar" not in a["query"]
+            refs = [{"index": 0, "title": "Guide", "url": "https://a.example/guide", "domain": "a.example"},
+                    {"index": 1, "title": "Shop", "url": "https://b.example/shop", "domain": "b.example"}]
+            out = ({"status": "engine_unavailable", "error": True, "attempts": [{"provider": "browser", "status": "captcha"}]} if "blocked" in a["query"] else
+                   {"status": "ok", "query": a["query"], "device": "desktop", "language": "en", "provider": "browser", "coverage": "browser_parsed" if shown else "presence_only",
+                    "attempts": [{"provider": "browser", "status": "ok"}],
+                    "snapshots": [{"captured_at": "2026-01-01T00:00:00.000Z", "present": {"ai_overview": shown},
+                                   **({"ai_overview": {"references": refs, "cited_domains": ["a.example", "b.example"], "text": "Synthetic overview text.", "citations": "listed"}} if shown else {})}]})
         elif body["tool"] == "serp" and a.get("action") == "answers":
             out = {"status": "partial", "summary": {"engines_answered": 1}, "budget": {"spent_usd_today": 0.01, "daily_usd_cap": 2},
                    "answers": [{"engine": "chatgpt", "status": "ok", "answer": "A long synthetic answer.", "cost_usd": 0.01, "cost_reported": True,
@@ -176,6 +188,41 @@ class OpsJobsTest(unittest.TestCase):
         rows = json.loads(p.stdout[p.stdout.index("{"):])["rows"]
         self.assertEqual(rows[0]["location_shown"], {"place": "Pittsburgh, PA", "basis": "footer"})
         self.assertNotIn("location_shown", rows[1], "engines without a page shape get no location_shown key")
+
+    def test_aicited_writes_one_file_per_topic_with_one_google_search_each_and_no_answer_engine(self):
+        exp = os.path.join(self.d, "exports")
+        p = self.run_job(JOB="aicited", QUERIES="Brake rotors|best front brake rotors;;;home solar cost;;;blocked query", GAP="0",
+                         EXPORT_DIR=exp, EXPORT_NAME="study-cited", EXPORT_OWNER="%d:%d" % (os.getuid(), os.getgid()))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        out = json.loads(p.stdout[p.stdout.index("{"):])
+        self.assertEqual((out["status"], out["topics"], out["captured"], out["ai_overview_shown"], out["citations_listed"]), ("partial", 3, 2, 1, 1))
+        self.assertEqual((out["references"], out["unique_urls"], out["unique_domains"], out["google_calls"]), (2, 2, 2, 3))
+        dest = os.path.join(exp, "study-cited")
+        self.assertEqual(sorted(os.listdir(dest)), ["01-brake-rotors.json", "02-home-solar-cost.json", "03-blocked-query.json", "index.json"])
+        doc = json.load(open(os.path.join(dest, "01-brake-rotors.json")))
+        self.assertEqual((doc["schema"], doc["topic"], doc["query"]), ("serpvet.ai_cited_sources/v1", "Brake rotors", "best front brake rotors"))
+        self.assertEqual([r["url"] for r in doc["ai_overview"]["references"]], ["https://a.example/guide", "https://b.example/shop"])
+        self.assertNotIn("Synthetic overview text.", json.dumps(doc))          # the overview text is kept as a length and a hash only
+        self.assertEqual(doc["ai_overview"]["text_chars"], 24)
+        self.assertFalse(json.load(open(os.path.join(dest, "02-home-solar-cost.json")))["ai_overview"]["shown"])
+        tools = [(c.get("tool"), (c.get("arguments") or {}).get("action")) for c in Fake.calls]
+        self.assertEqual(tools, [("research_status", None)] + [("serp", "features")] * 3)   # one look per topic; nothing else is asked
+        self.assertTrue(all(c["arguments"].get("samples") == 1 for c in Fake.calls[1:]))
+
+    def test_aicited_stops_before_google_when_a_billed_serp_api_is_configured_or_the_list_is_too_long(self):
+        Fake.billed = True
+        try:
+            p = self.run_job(JOB="aicited", QUERIES="best front brake rotors", GAP="0")
+            out = json.loads(p.stdout[p.stdout.index("{"):])
+            self.assertEqual((out["status"], out["reason"], out["google_calls"]), ("refused", "billed_serp_api_configured", 0))
+            self.assertEqual([c.get("tool") for c in Fake.calls], ["research_status"])
+        finally:
+            Fake.billed = False
+        Fake.calls = []
+        p = self.run_job(JOB="aicited", QUERIES=";;;".join("q%d" % i for i in range(7)), GAP="0")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("AICITED_MAX", p.stdout)
+        self.assertEqual(Fake.calls, [])
 
     def test_mcp_checks_both_protocol_eras(self):
         p = self.run_job(JOB="mcp")

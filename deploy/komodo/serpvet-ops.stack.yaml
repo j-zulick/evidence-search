@@ -8,6 +8,7 @@
 #   QUESTION= / QUERY= / FAIL_URL= / ...        that job's inputs (see bench/ops_jobs.py)
 #   SERPVET_SECRETS_DIR=/srv/serpvet/secrets    the gateway's secrets directory (make-bench-client writes here)
 #   SERPVET_BENCH_OUT_DIR=/srv/serpvet/bench-out  results: <job>-<UTC time>/ per run
+#   SERPVET_EXPORTS_DIR=/srv/serpvet/exports    JOB=aicited writes EXPORT_NAME/ here, owned by EXPORT_OWNER (uid:gid)
 #   SERPVET_APP_SECRETS_DIR=/srv/serpvet/app    the web apps' tokens (make-public-client writes app-public.token here)
 #   PUBLIC_CLIENT=create                        once, to create the public site's visitor client (see make-public-client)
 #   OPERATOR_CLIENT=create + OPERATOR_CLIENT_*  once, to create a client for another app (see make-operator-client)
@@ -267,6 +268,7 @@ services:
       - ${SERPVET_SECRETS_DIR:-/srv/serpvet/secrets}/serpvet-bench.token:/run/token:ro
       - ${SERPVET_APP_SECRETS_DIR:-/srv/serpvet/app}:/appsecrets:ro   # JOB=site reads the visitor token (app-public.token)
       - ${SERPVET_BENCH_OUT_DIR:-/srv/serpvet/bench-out}:/out
+      - ${SERPVET_EXPORTS_DIR:-/srv/serpvet/exports}:/exports   # JOB=aicited: files another tool on the host reads
     environment:
       JOB: ${JOB:-check}
       REF: ${REF:-main}
@@ -293,6 +295,11 @@ services:
       IMP_ACCOUNT: ${IMP_ACCOUNT:-}
       IMP_SURFACE: ${IMP_SURFACE:-}
       ANSWER_ENGINES: ${ANSWER_ENGINES:-}
+      EXPORT_DIR: /exports
+      EXPORT_NAME: ${EXPORT_NAME:-}            # JOB=aicited: the folder under SERPVET_EXPORTS_DIR (default: the run's name)
+      EXPORT_OWNER: ${EXPORT_OWNER:-}          # JOB=aicited: "uid:gid" of the host user who reads the files
+      AICITED_MAX: ${AICITED_MAX:-}
+      AICITED_ALLOW_SERP_API: ${AICITED_ALLOW_SERP_API:-}
       TARGET_DOMAIN: ${TARGET_DOMAIN:-}
       SITE_URL: ${SITE_URL:-}
       SITE_PER_MINUTE: ${SITE_PER_MINUTE:-}    # JOB=site: the per-minute limit it expects (default 30)
