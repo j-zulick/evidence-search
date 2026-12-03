@@ -99,7 +99,9 @@ How the pieces fit:
   and prints only its status and counts (set `BENCH_PAID_TOOLS=grounded_answer` on the ops stack once, so the bench
   client gets that paid tool; the gateway's daily grounding cap still applies). `JOB=aicited` writes the pages
   Google's AI Overview cites for each topic in `QUERIES` (one Google search a topic, no answer engine, no grounded
-  answer) as JSON files under `SERPVET_EXPORTS_DIR/EXPORT_NAME`, owned by `EXPORT_OWNER`, for another tool to read.
+  answer) as JSON files under `SERPVET_EXPORTS_DIR/EXPORT_NAME`, owned by `EXPORT_OWNER`, for another tool to read. The
+  cited pages come only from a SERP API route (`RESEARCH_GOOGLE_SERPAPI_KEY` or `RESEARCH_GOOGLE_SERPER_KEY`); on the
+  free browser route a file records whether an AI Overview showed and says the sources were `not_available_on_this_route`.
 - **Scheduled checks with alerts.** A copy of the ops stack with a fixed Environment (`JOB=engines` daily,
   `JOB=drift` weekly) run by a scheduled Komodo Procedure. With `ALERT_WEBHOOK` set (an n8n webhook that emails you,
   for example), an engine that fails, a query whose results changed, or any job that stops with an error is POSTed
