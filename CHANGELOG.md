@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.31.0-rc.1] - 2026-12-03
+
+First pre-release of 0.31.0, for live measurement: Search Console exports and Bing grounding queries through `track`, and the AI-cited sources ops job.
+
 ### Added
 
 - **Search Console exports through the gateway: `track action=search_console`.** The Performance report (two periods)
@@ -23,7 +27,9 @@ All notable changes to this project are documented here. The format follows
   (`SERPVET_EXPORTS_DIR`, `EXPORT_NAME`, `EXPORT_OWNER`). Each file lists the cited pages and domains and the route
   used; the overview's text is kept only as a length and a SHA-256. It asks no answer engine and no grounded answer,
   stops before any Google call when a billed SERP API is configured (unless `AICITED_ALLOW_SERP_API=yes`), and
-  refuses more topics than `AICITED_MAX` (default 6).
+  refuses more topics than `AICITED_MAX` (default 6). The cited pages come only from a SERP API route; on the free
+  browser route a file records whether an AI Overview showed, with sources `not_available_on_this_route` (measured
+  Dec 3: no sources listed on that route).
 
 ## [0.30.0] - 2026-12-03
 
