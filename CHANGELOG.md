@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.28.0-rc.1] - 2026-12-03
+
+First pre-release of 0.28.0, for live measurement on the public hostname.
+
 ### Added
 
 - **Change an operator client's tools and limits on the server** (`OPERATOR_CLIENT=update` on the ops stack): backs up
