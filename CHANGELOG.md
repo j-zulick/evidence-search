@@ -6,17 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-03
+
+Search Console exports and Bing grounding queries through `track`, and the AI-cited sources ops job. Measured first as 0.31.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.31.0.md)).
+
 ### Added
 
 - **`JOB=gsc` on the ops stack:** the synthetic Search Console and Bing exports through `track`, checked against their
   known totals; it fails when any check fails. The bench client gets `track`.
-
-## [0.31.0-rc.1] - 2026-12-03
-
-First pre-release of 0.31.0, for live measurement: Search Console exports and Bing grounding queries through `track`, and the AI-cited sources ops job.
-
-### Added
-
 - **Search Console exports through the gateway: `track action=search_console`.** The Performance report (two periods)
   split by funnel stage and by whether SerpVet saved an AI Overview for the query, as `scripts/gsc-report.mjs` did;
   and the Generative AI report (impressions in AI Overviews and AI Mode combined, by page, country, device or date),
