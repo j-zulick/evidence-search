@@ -1,6 +1,7 @@
 // Joins a Search Console performance export (two periods) with SerpVet's looks at the same queries, and splits the
 // change in impressions, clicks and CTR by funnel stage and by whether Google showed an AI Overview.
-// Used by scripts/gsc-report.mjs; the example in docs/examples/search-console-synthetic runs it on synthetic data.
+// Also reads Search Console's Generative AI report export (impressions in AI Overviews and AI Mode, or Discover AI features).
+// Used by scripts/gsc-report.mjs and track action=search_console; the example in docs/examples/search-console-synthetic runs it on synthetic data.
 
 // Funnel stage from the query's wording. A row's own `stage` column wins over these rules.
 const BOTTOM = /\b(for sale|price|prices|pricing|cost|buy|near me|financ\w*|lease|leasing|quote|deal|deals|discount|coupon|order|in stock|dealer|dealers)\b/i;
@@ -95,5 +96,59 @@ export function reportMarkdown(r) {
   for (const t of r.long_tail) lines.push(`| ${t.stage} | ${t.long_tail ? 'long-tail (5+ words)' : 'shorter'} | ${t.queries} | ${sp(t.change.impressions_pct)}% | ${sp(t.change.clicks_pct)}% | ${sp(t.change.ctr_pts)} pts |`);
   lines.push('', `All queries: impressions ${sp(r.all.change.impressions_pct)}%, clicks ${sp(r.all.change.clicks_pct)}%, CTR ${sp(r.all.change.ctr_pts)} pts.`);
   if (r.unmatched.length) lines.push(`Not looked at by SerpVet (AI Overview unknown): ${r.unmatched.join('; ')}.`);
+  return lines.join('\n');
+}
+
+// Which Search Console export a CSV is: the Performance report (has clicks) or the Generative AI report (impressions
+// only, by one of page, country, device or date). Headers as parseCsv returns them (lowercased).
+const AI_DIMS = { page: ['top pages', 'page', 'pages', 'url'], country: ['country', 'countries'], device: ['device', 'devices'], date: ['date', 'dates'] };
+export function detectExport(rows) {
+  const h = new Set(Object.keys(rows[0] || {}));
+  if (h.has('clicks')) return 'performance';
+  if (!h.has('impressions')) return null;
+  return Object.values(AI_DIMS).some(names => names.some(n => h.has(n))) ? 'generative_ai' : null;
+}
+const normPage = u => { const t = String(u || '').trim(); try { const x = new URL(t); return (x.host.toLowerCase().replace(/^www\./, '') + x.pathname.replace(/\/+$/, '') + x.search).toLowerCase(); } catch { return t.toLowerCase(); } };
+const num = v => { const n = Number(String(v ?? '').replace(/[,\s%]/g, '')); return String(v ?? '').trim() === '' || !Number.isFinite(n) ? null : n; };
+
+// The Generative AI report: Google counts impressions only (no clicks, no queries), so this totals them and lists the
+// pages (or countries, devices, days) that carry them. Rows with no number are counted as skipped, not as zero.
+// performance: the Performance report's rows for the same dimension (its Pages or Dates tab, with clicks): each AI row
+// then shows the Web impressions and clicks Google counted for the same page or day. The two counts are kept
+// differently, so their ratio is a direction, not a share of clicks lost.
+export const AI_SURFACES = { search: 'AI Overviews + AI Mode combined (Search Console does not split them)', discover: 'Discover AI features' };
+export function generativeAiReport(rows, { top = 20, performance = null, surface = 'search' } = {}) {
+  const h = Object.keys(rows[0] || {});
+  const [dimension, col] = Object.entries(AI_DIMS).map(([d, names]) => [d, names.find(n => h.includes(n))]).find(([, c]) => c) || [];
+  if (!dimension) return { status: 'unknown_export', error: true, reason: `no page, country, device or date column in: ${h.join(', ')}` };
+  const by = new Map(); let skipped = 0;
+  for (const r of rows) {
+    const v = num(r.impressions), k = String(r[col] || '').trim();
+    if (v === null || !k) { skipped++; continue; }
+    by.set(k, (by.get(k) || 0) + v);
+  }
+  const total = [...by.values()].reduce((a, b) => a + b, 0);
+  const key = (k) => dimension === 'page' ? normPage(k) : dimension === 'date' ? String(k).slice(0, 10) : String(k).trim().toLowerCase();
+  let web = null;
+  if (performance?.length) {
+    const pcol = AI_DIMS[dimension].find(n => n in performance[0]);
+    if (pcol) { web = new Map(); for (const r of performance) { const k = key(r[pcol]), w = web.get(k) || { impressions: 0, clicks: 0 }; w.impressions += num(r.impressions) || 0; w.clicks += num(r.clicks) || 0; web.set(k, w); } }
+  }
+  const items = [...by].map(([k, impressions]) => { const w = web?.get(key(k));
+    return { [dimension]: k, impressions, share: total ? Math.round(impressions / total * 1000) / 10 : null,
+      ...(web ? { web_impressions: w?.impressions ?? null, web_clicks: w?.clicks ?? null, ai_to_web_impressions: w?.impressions ? Math.round(impressions / w.impressions * 1000) / 1000 : null } : {}) }; });
+  if (dimension !== 'date') items.sort((a, b) => b.impressions - a.impressions); else items.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return { status: 'ok', export: 'generative_ai', surface, measures: `impressions in ${AI_SURFACES[surface] || surface}; no clicks or queries in this report`, dimension,
+    impressions: total, rows: by.size, skipped_rows: skipped, top: dimension === 'date' ? items : items.slice(0, top),
+    ...(performance ? { joined: web ? `Performance report by ${dimension}` : `not joined: the Performance export has no ${dimension} column`,
+      unmatched: web ? items.filter(x => x.web_impressions == null).length : null } : {}) };
+}
+export function generativeAiMarkdown(r) {
+  const j = r.top.some(x => 'web_impressions' in x);
+  const lines = [`Search Console impressions in ${AI_SURFACES[r.surface] || r.surface}, by ${r.dimension}: ${f(r.impressions)} across ${r.rows} ${r.dimension === 'country' ? 'countries' : r.dimension + 's'}.`, '',
+    `| ${r.dimension} | AI impressions | Share |${j ? ' Web impressions | Web clicks | AI ÷ Web impressions |' : ''}`, `|---|---:|---:|${j ? '---:|---:|---:|' : ''}`];
+  for (const x of r.top) lines.push(`| ${x[r.dimension]} | ${f(x.impressions)} | ${x.share ?? '–'}% |${j ? ` ${f(x.web_impressions)} | ${f(x.web_clicks)} | ${x.ai_to_web_impressions ?? '–'} |` : ''}`);
+  if (j) lines.push('', 'The two counts are kept differently; read the ratio as a direction, not a share of clicks.');
+  if (r.skipped_rows) lines.push('', `${r.skipped_rows} row(s) had no number and were left out.`);
   return lines.join('\n');
 }

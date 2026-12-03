@@ -14,6 +14,7 @@ import { gridUrl } from './device-grid.mjs';
 import { geoSetShape } from './geo-tracker.mjs';
 import { lensShape, rulesShape } from './search/refine.mjs';
 import { parseKeywords } from './serp/keywords.mjs';
+import { parseCsv, normalizeRows, gscReport, reportMarkdown, detectExport, generativeAiReport, generativeAiMarkdown } from './gsc-report.mjs';
 import { importSerp } from './serp-import.mjs';
 import { ANSWER_ENGINES, DEFAULT_ANSWER_ENGINES } from './answers/answers.mjs';
 
@@ -103,8 +104,11 @@ export function simpleSchemas(z) {
       device: z.enum(['desktop', 'mobile', 'tablet']).optional().describe('render=browser only: render as this device (default desktop).'),
     }).strict(),
     track: z.object({
-      action: z.enum(['run', 'report', 'page_changes', 'keywords']).default('run').describe('run = run a tracked set now; report = trend report; page_changes = has a cited page changed since it was read?; keywords = import a keyword list (TXT, CSV, TSV, Ahrefs or Semrush export) and get queries for a set.'),
-      content: z.string().max(2_000_000).optional().describe('keywords: the file content.'),
+      action: z.enum(['run', 'report', 'page_changes', 'keywords', 'search_console']).default('run').describe('run = run a tracked set now; report = trend report; page_changes = has a cited page changed since it was read?; keywords = import a keyword list (TXT, CSV, TSV, Ahrefs or Semrush export) and get queries for a set; search_console = report on a Search Console export: the Performance report (two periods) split by funnel stage and by whether SerpVet saw an AI Overview, or the Generative AI report (AI-feature impressions by page, country, device or date).'),
+      content: z.string().max(2_000_000).optional().describe('keywords: the file content. search_console: the export as CSV (the current period when previous_content is given).'),
+      previous_content: z.string().max(2_000_000).optional().describe('search_console only: the earlier period\'s Performance export as CSV.'),
+      ai_content: z.string().max(2_000_000).optional().describe('search_console only: a Generative AI report export (one tab, as CSV) to join with content, a Performance export by the same page or date.'),
+      ai_report: z.enum(['search', 'discover']).default('search').describe('search_console only: which Generative AI report the export is from (search = AI Overviews and AI Mode combined).'),
       list: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/).optional().describe('keywords: save the list under this name.'),
       set: geoSetShape(z).optional().describe('run: create or update a tracked set (target domain, competitors, queries, devices).'),
       name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/).optional().describe('run or report: a saved set.'),
@@ -125,7 +129,7 @@ export const simpleDescriptions = {
   serp: 'Google results pages as data, by device (desktop, mobile, tablet) and session (signed out, signed in). capture searches now under every condition, saves each and returns them side by side; import saves a page captured elsewhere (a signed-in browser, DevTools device mode; surface ai_mode for a Google AI Mode page), checked against the session it claims; answers asks Google AI Mode, ChatGPT, Perplexity and Gemini and checks every citation against the real page; compare and history read saved searches; features returns the AI Overview, its cited sources, People Also Ask and other blocks; audit grades every AI Overview claim against the pages it cites and against independent sources found without Google.',
   export: 'Export a finished research answer as Markdown, JSON, Word or a signed evidence package that anyone can verify offline.',
   crawl: 'Crawl one public site and return page records, map its pages without reading them, or read its vehicle listings as normalised records.',
-  track: 'Track search visibility over time: run a tracked set (target domain, competitors, queries, devices), report its trend, import a keyword list (TXT, CSV, TSV, Ahrefs or Semrush export) as its queries, or check whether a cited page changed since it was read.',
+  track: 'Track search visibility over time: run a tracked set (target domain, competitors, queries, devices), report its trend, import a keyword list (TXT, CSV, TSV, Ahrefs or Semrush export) as its queries, report on a Search Console export (Performance by funnel stage and AI Overview, or the Generative AI report), or check whether a cited page changed since it was read.',
 };
 
 export const CORE_TOOLS = Object.freeze(['search', 'serp', 'read', 'research', 'export', 'verify', 'crawl', 'track', 'status']);
@@ -293,6 +297,26 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
       ...(a.render === 'browser' ? { render: 'browser' } : {}), ...(a.device ? { device: a.device } : {}) };
     return call(id, a.action === 'listings' ? 'crawl_inventory' : 'crawl_site', shared, signal);
   }
+  // A Search Console export: nothing is stored; the AI Overview column comes from overviews SerpVet saved for the same queries.
+  function searchConsole(id, a) {
+    if (!a.content) return { status: 'invalid_arguments', error: true, reason: 'search_console needs content (a Search Console export as CSV)' };
+    const cur = parseCsv(a.content), kind = detectExport(cur);
+    const unknown = { status: 'unknown_export', error: true, reason: 'expected a Search Console Performance export (query, clicks, impressions) or a Generative AI report export (page, country, device or date, impressions)' };
+    if (!kind) return unknown;
+    if (a.ai_content) {
+      const ai = parseCsv(a.ai_content);
+      if (detectExport(ai) !== 'generative_ai' || kind !== 'performance') return { ...unknown, reason: 'ai_content must be a Generative AI report export and content a Performance export by the same page or date' };
+      const r = generativeAiReport(ai, { performance: cur, surface: a.ai_report }); return r.error ? r : { ...r, markdown: generativeAiMarkdown(r) };
+    }
+    if (kind === 'generative_ai') { const r = generativeAiReport(cur, { surface: a.ai_report }); return r.error ? r : { ...r, markdown: generativeAiMarkdown(r) }; }
+    const rows = a.previous_content ? [...normalizeRows(parseCsv(a.previous_content), 'previous'), ...normalizeRows(cur, 'current')] : normalizeRows(cur);
+    if (!rows.length) return { status: 'no_usable_rows', error: true, reason: 'need query, clicks and impressions for two periods: a period column (previous, current) or previous_content plus content' };
+    const st = store(), looks = [];
+    if (st) for (const q of [...new Set(rows.map(r => r.query))].slice(0, 500)) for (const o of st.aiOverviews(id, { query: q, limit: 20 })) looks.push({ query: q, device: o.device, blocks: { ai_overview: 1 } });
+    const report = gscReport(rows, looks);
+    return { status: 'ok', export: 'performance', ai_overview_source: st ? 'AI Overviews SerpVet saved for these queries (serp features, audit); other queries show as not looked at' : 'serp store disabled: AI Overview not known',
+      ...report, markdown: reportMarkdown(report) };
+  }
   async function track(id, a, signal) {
     if (a.action === 'keywords') {
       if (!a.content) return { status: 'invalid_arguments', error: true, reason: 'keywords needs content' };
@@ -303,6 +327,7 @@ export function createSimpleTools({ call, registry = null, store = () => null, a
         set_queries: k.queries.slice(0, 50).map(query => ({ query })), sample: k.rows.slice(0, 10),
         next: 'pass set_queries as the queries of a tracked set: track { set: { name, target_domain, queries } }' };
     }
+    if (a.action === 'search_console') return searchConsole(id, a);
     if (a.action === 'page_changes') return a.job_id && a.source_id ? call(id, 'page_changes', { job_id: a.job_id, source_id: a.source_id }, signal) : { status: 'invalid_arguments', error: true, reason: 'page_changes needs job_id and source_id' };
     if (a.action === 'report') return a.name ? call(id, 'geo_report', { name: a.name, format: a.format, runs: a.runs }, signal) : { status: 'invalid_arguments', error: true, reason: 'report needs name' };
     if (Boolean(a.set) === Boolean(a.name)) return { status: 'invalid_arguments', error: true, reason: 'run needs exactly one of set or name' };

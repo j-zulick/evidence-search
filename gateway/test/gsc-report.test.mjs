@@ -57,3 +57,64 @@ test('the synthetic example in docs reproduces its README table', () => {
   const md = reportMarkdown(gscReport(normalizeRows(parseCsv(csv)), looks));
   for (const line of md.split('\n').filter(l => l.startsWith('| top') || l.startsWith('| bottom'))) assert.ok(readme.includes(line), `README is missing: ${line}`);
 });
+
+test('Generative AI report export: detected, totalled by its dimension, blank rows skipped (synthetic)', async () => {
+  const { detectExport, generativeAiReport, generativeAiMarkdown } = await import('../src/gsc-report.mjs');
+  const pages = parseCsv('Top pages,Impressions\nhttps://dealer.example/guides/original-paint,"1,200"\nhttps://dealer.example/inventory,300\nhttps://dealer.example/blank,\n');
+  assert.equal(detectExport(pages), 'generative_ai');
+  assert.equal(detectExport(parseCsv('Query,Clicks,Impressions\na,1,2\n')), 'performance');
+  assert.equal(detectExport(parseCsv('Foo,Bar\n1,2\n')), null);
+  const r = generativeAiReport(pages);
+  assert.equal(r.dimension, 'page'); assert.equal(r.impressions, 1500); assert.equal(r.skipped_rows, 1);
+  assert.deepEqual(r.top[0], { page: 'https://dealer.example/guides/original-paint', impressions: 1200, share: 80 });
+  assert.match(generativeAiMarkdown(r), /1,500 across 2 pages/);
+  const days = generativeAiReport(parseCsv('Date,Impressions\n2026-11-02,55\n2026-11-01,40\n'));
+  assert.deepEqual(days.top.map(d => d.date), ['2026-11-01', '2026-11-02']);
+  assert.equal(generativeAiReport(parseCsv('Impressions\n5\n')).status, 'unknown_export');
+});
+
+test('track action=search_console: both exports through the tool, AI Overview column from saved overviews (synthetic)', async () => {
+  const { z } = await import('zod');
+  const { SerpStore } = await import('../src/search/store.mjs');
+  const { simpleSchemas, createSimpleTools } = await import('../src/simple-tools.mjs');
+  const store = new SerpStore({ file: ':memory:' });
+  store.saveAiOverview('c1', { query: 'what does lariat mean on a ford f-150', device: 'desktop', provider: 'synthetic', text: 'Lariat is a trim level.', references: [] });
+  const tools = createSimpleTools({ call: async () => ({}), store: () => store });
+  const run = args => tools.handle('c1', 'track', simpleSchemas(z).track.parse({ action: 'search_console', ...args }));
+  const prev = 'Query,Clicks,Impressions,Position\nwhat does lariat mean on a ford f-150,204,2562,3.6\nused f-150 lariat fx4 for sale,50,900,5\n';
+  const cur = 'Query,Clicks,Impressions,Position\nwhat does lariat mean on a ford f-150,145,3206,3.5\nused f-150 lariat fx4 for sale,70,950,4.8\n';
+  const p = await run({ content: cur, previous_content: prev });
+  assert.equal(p.status, 'ok'); assert.equal(p.export, 'performance');
+  const q = Object.fromEntries(p.queries.map(x => [x.query, x]));
+  assert.equal(q['what does lariat mean on a ford f-150'].ai_overview, true);
+  assert.equal(q['used f-150 lariat fx4 for sale'].ai_overview, null, 'no saved overview: not looked at, never "no"');
+  assert.equal(p.all.current.clicks, 215); assert.match(p.markdown, /Funnel stage/);
+  const other = await createSimpleTools({ call: async () => ({}), store: () => store }).handle('c2', 'track', simpleSchemas(z).track.parse({ action: 'search_console', content: cur, previous_content: prev }));
+  assert.equal(other.queries.every(x => x.ai_overview === null), true, 'another client never sees c1\'s overviews');
+  const g = await run({ content: 'Country,Impressions\nUnited States,900\nCanada,100\n' });
+  assert.equal(g.export, 'generative_ai'); assert.equal(g.dimension, 'country'); assert.equal(g.impressions, 1000);
+  assert.equal((await run({ content: 'Foo,Bar\n1,2\n' })).status, 'unknown_export');
+  assert.equal((await run({ content: cur })).status, 'no_usable_rows');
+  assert.equal((await run({})).status, 'invalid_arguments');
+});
+
+test('Generative AI export joined with the Performance export by page and by date; labelled combined (synthetic)', async () => {
+  const { z } = await import('zod');
+  const { simpleSchemas, createSimpleTools } = await import('../src/simple-tools.mjs');
+  const tools = createSimpleTools({ call: async () => ({}), store: () => null });
+  const run = args => tools.handle('c1', 'track', simpleSchemas(z).track.parse({ action: 'search_console', ...args }));
+  const ai = 'Top pages,Impressions\nhttps://www.dealer.example/guides/original-paint/,1200\nhttps://dealer.example/new-page,50\n';
+  const perf = 'Top pages,Clicks,Impressions,CTR,Position\nhttps://dealer.example/guides/original-paint,120,4800,2.5%,3.9\nhttps://dealer.example/inventory,90,2000,4.5%,6.1\n';
+  const r = await run({ content: perf, ai_content: ai });
+  assert.equal(r.status, 'ok'); assert.equal(r.surface, 'search'); assert.match(r.measures, /AI Overviews \+ AI Mode combined/);
+  assert.deepEqual(r.top[0], { page: 'https://www.dealer.example/guides/original-paint/', impressions: 1200, share: 96, web_impressions: 4800, web_clicks: 120, ai_to_web_impressions: 0.25 });
+  assert.equal(r.top[1].web_impressions, null); assert.equal(r.unmatched, 1);
+  assert.match(r.markdown, /AI ÷ Web impressions/);
+  const d = await run({ content: 'Date,Clicks,Impressions\n2026-11-01,10,400\n', ai_content: 'Date,Impressions\n2026-11-01,40\n' });
+  assert.equal(d.top[0].ai_to_web_impressions, 0.1);
+  const x = await run({ content: 'Query,Clicks,Impressions\na,1,2\n', ai_content: ai });
+  assert.match(x.joined, /no page column/);
+  assert.equal((await run({ content: ai, ai_content: ai })).status, 'unknown_export');
+  const disc = await run({ content: ai, ai_report: 'discover' });
+  assert.match(disc.measures, /Discover/);
+});

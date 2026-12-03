@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Search Console exports through the gateway: `track action=search_console`.** The Performance report (two periods)
+  split by funnel stage and by whether SerpVet saved an AI Overview for the query, as `scripts/gsc-report.mjs` did;
+  and the Generative AI report (impressions in AI Overviews and AI Mode combined, by page, country, device or date),
+  alone or joined by page or date with the Performance export's Web impressions and clicks (`ai_content`;
+  `ai_report=discover` for the Discover tab). Nothing is stored. Synthetic sample exports in
+  `docs/examples/search-console-synthetic`.
+- **Bing grounding queries as tracked queries.** `track action=keywords` reads a Bing Webmaster Tools AI Performance
+  export and returns its grounding queries, ordered by citations, as queries for a tracked set.
 - **Quickstart: a source-monitoring app as a worked example** of another project using SerpVet (watch, compare,
   read safely, keep proof, Tavily-compatible `/search`), linked from the README.
 - **`JOB=aicited` on the ops stack: the sources Google's AI Overview cites, as files.** One Google search per topic
