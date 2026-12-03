@@ -166,9 +166,9 @@ More results, including the losses, are in [docs/EVALS.md](docs/EVALS.md).
   runs shows the trend. Citation checks read each page as it is now, so a page that changed since the engine read it
   can show as unsupported. ChatGPT, Perplexity and Gemini need OpenRouter credit; Google AI Mode from the server counts
   against the same Google limits as every other Google search. Measured live for 0.23.0: ChatGPT, and Google AI Mode
-  through a browser capture; from the server, Google blocked AI Mode with a captcha at release time. Perplexity and
-  Gemini were not measured live because the OpenRouter account had no credit
-  ([release evidence](docs/release-evidence/0.23.0.md)).
+  through a browser capture; from the server, Google blocked AI Mode with a captcha at release time
+  ([release evidence](docs/release-evidence/0.23.0.md)). ChatGPT, Perplexity and Gemini were all measured live on
+  0.27.0 (Dec 3, 2026: one question, 18 citations, 14 checked, $0.035 in total).
 - **Support scores are a signal, not a verdict:** 97.9 % on the hand-labeled set, 67 % on harder out-of-domain pairs.
 - **Small local models write short reports;** a larger model gives fuller ones.
 - **Measured alone so far:** head-to-head benchmark runs against other research agents are not part of this release.

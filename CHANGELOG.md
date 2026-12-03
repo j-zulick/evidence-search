@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-03
+
+Operator clients, spend controls and fixes. Measured first as 0.28.0-rc.1 on https://serpvet.com ([evidence](docs/release-evidence/0.28.0.md)).
+
 ### Added
 
 - **PageVet page guard in the Komodo stack, opt-in** (profile `pagevet`): PageVet 0.5.0 (pinned image), read-only,
@@ -16,6 +20,9 @@ All notable changes to this project are documented here. The format follows
   `clients.json`, keeps the client's token, and still refuses paid tools unless `OPERATOR_CLIENT_PAID=yes`.
   `OPERATOR_CLIENT=grant` adds tools to a client without touching its limits; `OPERATOR_CLIENT=list` prints ids,
   tools and limits only. `grounded_answer` counts as a paid tool.
+- **Google-grounded answers can be turned on in the Komodo stack:** the stack passes `GEMINI_API_KEY` to the gateway
+  (empty = off, as before) with a daily cap of 20 billed grounded searches (`RESEARCH_GROUNDING_DAILY_QUERY_CAP`). It also
+  passes `RESEARCH_ANSWER_ENGINES_DAILY_USD`, so the answer-engine spend cap can be lowered below $2 a day.
 
 ### Fixed
 
