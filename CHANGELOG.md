@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.30.0-rc.1] - 2026-12-03
+
+First pre-release of 0.30.0, for live measurement: the page guard on PageVet 1.0.0, and token files a host user can collect.
+
 ### Changed
 
 - **The page guard in the Komodo stack runs PageVet 1.0.0** (was 0.5.0; `required` and policy `high` unchanged). PageVet 1.0.0
