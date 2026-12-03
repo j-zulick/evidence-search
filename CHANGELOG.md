@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Escaped text in job listings and cleared pages is decoded once.** `&amp;lt;` now reads as `&lt;`, not `<`
+  (company job boards and the clearance reader decoded `&amp;` first, then the entity it produced).
+- **The claim checker splits text in linear time.** Whitespace is collapsed before sentences and clauses are split,
+  so a passage with very long runs of spaces can't slow it down.
 - **Page guard answers from older PageVet versions** no longer fail every call: the gateway accepts `removed` as
   counts per channel (summed) and `max_severity: null`. The evidence guide says to use PageVet 0.5.0 or later.
 

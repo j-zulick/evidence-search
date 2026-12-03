@@ -44,7 +44,9 @@ const solved = (cookies = [{ name: 'cf_clearance', value: 'abc', domain: '.examp
 test('byparr policy: off by default, on, invalid', () => {
   assert.equal(byparrPolicy({}), null); assert.equal(BP().endpoint, 'http://172.17.0.1:8191'); assert.throws(() => byparrPolicy({ RESEARCH_BYPARR_ENABLED: '1' }));
 });
-test('domainOf + htmlToText', () => { assert.equal(domainOf('https://a.b.example.com/x'), 'example.com'); assert.equal(htmlToText('<script>x</script><p>a&amp;b</p>'), 'a&b'); });
+test('domainOf + htmlToText', () => { assert.equal(domainOf('https://a.b.example.com/x'), 'example.com'); assert.equal(htmlToText('<script>x</script><p>a&amp;b</p>'), 'a&b');
+  // An escaped entity stays one level escaped: &amp;lt; is the text "&lt;", not "<".
+  assert.equal(htmlToText('<p>use &amp;lt;b&amp;gt; for bold</p>'), 'use &lt;b&gt; for bold'); });
 test('clearance: solve caches cookies with expiry; per-domain interval enforced', async () => {
   let t = 1_800_000_000_000; const m = new ClearanceManager({ policy: BP(), now: () => t, fetchImpl: async () => solved() });
   assert.equal((await m.solve('https://www.example.com/p')).status, 'ok');

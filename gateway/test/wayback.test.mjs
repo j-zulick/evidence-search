@@ -43,10 +43,11 @@ test('safeToArchive refuses credentials, sensitive params, odd ports, IPs and in
   for (const u of ['https://u:p@x.org/', 'https://x.org/?token=1', 'https://x.org/?api_key=1', 'https://x.org/?sig=1', 'https://x.org:8443/', 'http://10.0.0.1/', 'https://intranet.local/', 'ftp://x.org/', 'https://[::1]/'])
     assert.equal(safeToArchive(u).ok, false, u);
 });
+const isArchiveOrg = (u) => { const h = new URL(u).hostname; return h === 'archive.org' || h.endsWith('.archive.org'); };
 test('disabled by default: research_archive refuses and sends nothing', async () => {
   const { f, calls } = ia(); const { jobs, job } = await finished({}, f);
   const r = await jobs.handle('c1', 'research_archive', jobSchemas.research_archive.parse({ job_id: job.id }));
-  assert.equal(r.status, 'wayback_disabled'); assert.ok(!calls.some(c => c.u.includes('archive.org'))); jobs.close();
+  assert.equal(r.status, 'wayback_disabled'); assert.ok(!calls.some(c => isArchiveOrg(c.u))); jobs.close();
 });
 test('enabled without keys: refuses', async () => {
   const { f } = ia(); const { jobs, job } = await finished({ RESEARCH_WAYBACK: 'on' }, f);
@@ -62,7 +63,8 @@ test('enabled + keys: only cited, safe sources are archived; result reaches veri
   const ev = p.events.find(e => e.kind === 'wayback'); assert.equal(ev.data.status, 'archived'); assert.equal(ev.data.source_id, 'S1');
   const saves = calls.filter(c => c.u === 'https://web.archive.org/save');
   assert.equal(saves.length, 1); assert.equal(saves[0].auth, 'LOW ak:sk'); assert.match(saves[0].body, /url=https%3A%2F%2Fex0\.example\.com%2Fp/);
-  assert.ok(!calls.some(c => c.u.includes('archive.org') && String(c.body || '').includes('ex2.example.com')), 'uncited source not sent to archive.org');
+  const sentHost = (c) => { const u = new URLSearchParams(String(c.body || '')).get('url'); return u ? new URL(u).hostname : null; };
+  assert.ok(!calls.some(c => isArchiveOrg(c.u) && sentHost(c) === 'ex2.example.com'), 'uncited source not sent to archive.org');
   const v = await jobs.handle('c1', 'verify_citation', jobSchemas.verify_citation.parse({ job_id: job.id, source_id: 'S1', quote: 'The measured throughput of system 1 was 42 requests per second' }));
   assert.equal(v.evidence_available.wayback, 'https://web.archive.org/web/20261107050000/https://ex0.example.com/p'); assert.equal(v.integrity.cleaned_ok, true);
   const again = await jobs.handle('c1', 'research_archive', jobSchemas.research_archive.parse({ job_id: job.id }));

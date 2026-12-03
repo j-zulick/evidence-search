@@ -68,7 +68,7 @@ test('jobs read the primary source first, label sources and report primary share
   const h = harness({});
   const report = await h.run();
   assert.equal(h.reads[0], 'https://pages.nist.gov/800-63-4/sp800-63b.html');
-  assert.equal(h.reads.length, 2); assert.ok(!h.reads.includes('https://dictionary.cambridge.org/password'));   // page budget spent on better sources
+  assert.equal(h.reads.length, 2); assert.ok(!new Set(h.reads).has('https://dictionary.cambridge.org/password'));   // page budget spent on better sources
   const user = JSON.parse(h.payload().messages[1].content);
   assert.equal(user.sources[0].source_type, 'primary');
   assert.match(h.payload().messages[0].content, /source_type "primary"/);

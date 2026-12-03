@@ -29,14 +29,21 @@ DEFAULTS = {
     "max_claim_chars": 1000,
 }
 
-_SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
+_SENT = re.compile(r"(?<=[.!?]) (?=[A-Z0-9\"'(])")
 # Split compound claims into clauses on generic conjunction boundaries (no word lists: those overfit fixtures).
-_SPLIT = re.compile(r";\s+|,\s+and\s+|\s+and\s+(?:also\s+)?|,\s+but\s+|\s+but\s+", re.I)
+# Both patterns run on text whose whitespace is already collapsed to single spaces (_squash), so they never
+# backtrack over long whitespace runs.
+_SPLIT = re.compile(r"; |, and | and (?:also )?|, but | but ", re.I)
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.split())
 
 
 def sentences(text: str) -> list[str]:
-    parts = [p.strip() for p in _SENT.split(text.strip()) if p.strip()]
-    return parts or [text.strip()]
+    text = _squash(text)
+    parts = [p.strip() for p in _SENT.split(text) if p.strip()]
+    return parts or [text]
 
 
 def windows(text: str, size: int) -> list[str]:
@@ -47,6 +54,7 @@ def windows(text: str, size: int) -> list[str]:
 
 
 def split_claim(claim: str) -> list[str]:
+    claim = _squash(claim)
     parts = [p.strip(" .") for p in _SPLIT.split(claim) if p and p.strip(" .")]
     parts = [p for p in parts if len(p.split()) >= 3]
     return parts if len(parts) > 1 else [claim.strip()]

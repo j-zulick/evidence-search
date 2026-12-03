@@ -149,3 +149,8 @@ test('year-precision dates drop the unknown parts; companies outrank namesake pl
   const company = { meta: { official_website: 'https://co.example', industry: 'automotive', exchange: 'TSE' } };
   assert.ok(orgScore(company) > orgScore(city));
 });
+
+test('job text: an escaped entity is decoded once', () => {
+  const g = normaliseGreenhouse({ jobs: [{ id: 1, title: 'SEO lead', absolute_url: 'https://boards.example.com/j/1', updated_at: '2026-11-01T00:00:00Z', content: '<p>Write &amp;lt;title&amp;gt; tags &amp; meta</p>' }] }, 'examplecorp');
+  assert.equal(g[0].content, 'Write &lt;title&gt; tags & meta');
+});
