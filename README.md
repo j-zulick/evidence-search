@@ -10,6 +10,27 @@
 SerpVet is a self-hosted search and research service. It records what each search engine showed for a query, on each
 device and session, and it backs every research claim with a quote from a saved copy of the page.
 
+<a id="one-finding-you-can-check"></a>
+**One finding you can check.** A saved job from 8 November 2026 asked: *what did PEP 779 change about free-threaded
+Python in 3.14, and is the GIL-free build still optional?* One of the pages it read was a blog post headed "The GIL Is
+Officially Gone". The report did not repeat that. It quoted the PEP itself:
+
+> Phase II would make the free-threaded build officially supported but still optional, and phase III would make the
+> free-threaded build the default.
+
+and listed the headline under *Contradictions*. The decision the evidence supports: free-threading is supported in 3.14
+and still optional. The capture of the PEP ships with the repo, so the quote can be checked offline:
+
+```bash
+node gateway/bin/verify-warc.mjs docs/examples/pep-779/warc/S1.warc.gz \
+  --quote "Phase II would make the free-threaded build officially supported but still optional, and phase III would make the free-threaded build the default."
+# quote: found at UTF-16 offset 1543 · WARC OK
+```
+
+The same job also shows a limit: the support scorer marked one correct finding `unsupported` (0.22), because the claim
+needed two quotes and it scored one. Scores are shown per citation and never used as the verdict
+([the full example](docs/examples/pep-779/)).
+
 **Two ways in:**
 
 - **Compare engines on one search:** [open a saved search on serpvet.com](https://serpvet.com/?q=python+3.14+free+threading&view=engines).
@@ -59,28 +80,6 @@ assistants call tools.
   optional.
 
 ![Asking a question, watching sources get read, then re-checking a citation against the live page](docs/media/demo.gif)
-
-## One finding you can check
-
-A saved job from 8 November 2026 asked: *what did PEP 779 change about free-threaded Python in 3.14, and is the GIL-free
-build still optional?* One of the pages it read was a blog post headed "The GIL Is Officially Gone". The report did not
-repeat that. It quoted the PEP itself:
-
-> Phase II would make the free-threaded build officially supported but still optional, and phase III would make the
-> free-threaded build the default.
-
-and listed the headline under *Contradictions*. The decision the evidence supports: free-threading is supported in 3.14
-and still optional. The capture of the PEP ships with the repo, so the quote can be checked offline:
-
-```bash
-node gateway/bin/verify-warc.mjs docs/examples/pep-779/warc/S1.warc.gz \
-  --quote "Phase II would make the free-threaded build officially supported but still optional, and phase III would make the free-threaded build the default."
-# quote: found at UTF-16 offset 1543 · WARC OK
-```
-
-The same job also shows a limit: the support scorer marked one correct finding `unsupported` (0.22), because the claim
-needed two quotes and it scored one. Scores are shown per citation and never used as the verdict
-([the full example](docs/examples/pep-779/)).
 
 ## Try it with no keys
 
